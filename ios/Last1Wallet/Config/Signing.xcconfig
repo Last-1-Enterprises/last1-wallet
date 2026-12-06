@@ -1,0 +1,25 @@
+// Production bundle id. Do not commit a real team ID.
+// DEVELOPMENT_TEAM stays in Signing.local.xcconfig (gitignored). See docs/M2_APP.md.
+
+WALLET_BUNDLE_IDENTIFIER = app.last1.wallet
+WALLET_UI_TEST_BUNDLE_IDENTIFIER = app.last1.wallet.placeholder.uitests
+WALLET_UNIT_TEST_BUNDLE_IDENTIFIER = app.last1.wallet.placeholder.tests
+
+// Placeholder only. It is not assigned to DEVELOPMENT_TEAM, so an unsigned
+// build does not try to sign with a fake team. A signed build sets
+// DEVELOPMENT_TEAM in Signing.local.xcconfig. See docs/M2_APP.md.
+WALLET_DEVELOPMENT_TEAM = TEAMIDPLACEHOLDER
+
+// Separate from last1.id account sign-in so wallet passkeys stay out of
+// last1.id sign-in sheets. See docs/M2_3_PASSKEY.md.
+WALLET_PASSKEY_RP_ID = wallet.last1.id
+
+// OAuth client id sent to https://auth.last1.id. A slug, not a row UUID.
+// Info.plist copies this into Last1OAuthClientID. See docs/CLIENT_REGISTRATION.md.
+WALLET_OAUTH_CLIENT_ID = last1-wallet
+
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+CODE_SIGNING_REQUIRED = NO
+
+#include? "Signing.local.xcconfig"

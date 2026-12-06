@@ -1,0 +1,164 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Self-hosted l1e runners. Fork pull requests run the workflow file from the
+# fork, so the job `if:` below is defense in depth for same-repo branches. It
+# cannot stop a fork from deleting the guard. Before this repository is public,
+# restrict the l1e runner groups to this repository and selected workflows, and
+# require approval for all outside collaborators' workflows. Do not add
+# pull_request_target. Do not move these jobs to GitHub-hosted runners.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, l1e-linux]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - run: npm ci
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+      - run: npm test
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+      - name: Browser tests
+        run: bash scripts/playwright-linux.sh
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "120000"
+
+  swift:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, l1e-mac]
+    env:
+      LAST1_SIMULATOR_NAME: iPhone 16,iPhone 17,iPhone 16e
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Use the installed Xcode
+        run: bash scripts/use-installed-xcode.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          architecture: arm64
+      - name: Build the Swift package for a generic iOS device
+        run: >
+          bash "$GITHUB_WORKSPACE/scripts/retry-on-kill.sh"
+          xcodebuild build
+          -scheme Last1WalletCore
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/derived-last1-swift-device"
+          -jobs 2
+          -skipPackagePluginValidation
+          -skipMacroValidation
+          COMPILER_INDEX_STORE_ENABLE=NO
+          SWIFT_ENABLE_EXPLICIT_MODULES=NO
+          CODE_SIGNING_ALLOWED=NO
+        working-directory: swift/Last1WalletCore
+      - name: Build the Swift package and its tests for macOS
+        run: swift build -j 2 --build-tests --package-path swift/Last1WalletCore
+      - name: Swift package tests on the iOS simulator
+        run: bash swift/ci-ios-test.sh
+      - name: Stop leftover Simulator and xcodebuild
+        if: always()
+        run: bash scripts/ci-simulator.sh stop
+      - name: Remove Swift derived data
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/derived-last1-swift" "$RUNNER_TEMP/derived-last1-swift-device"
+      - run: npm ci
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+      - run: npx tsc -p ts/packages/core/tsconfig.json
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+      - name: Cross-language acceptance and backup checks
+        run: node scripts/cross-language.mjs
+
+  ios-app:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, l1e-mac]
+    env:
+      LAST1_SIMULATOR_NAME: iPhone 16,iPhone 17,iPhone 16e
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Use the installed Xcode
+        run: bash scripts/use-installed-xcode.sh
+      - name: Unsigned Debug device build
+        run: bash scripts/ios-device-build.sh Debug "$RUNNER_TEMP/derived-last1-ios-debug"
+      - name: Unsigned Release device build
+        run: bash scripts/ios-device-build.sh Release "$RUNNER_TEMP/derived-last1-ios-release"
+      - name: Built Info.plist skips export-compliance questions
+        run: |
+          set -eu
+          check_plist() {
+            plist="$1"
+            if [ ! -f "$plist" ]; then
+              echo "missing built Info.plist: $plist" >&2
+              exit 1
+            fi
+            value=$(plutil -extract ITSAppUsesNonExemptEncryption raw -o - "$plist")
+            bundle=$(plutil -extract CFBundleIdentifier raw -o - "$plist")
+            echo "$plist bundle=$bundle ITSAppUsesNonExemptEncryption=$value"
+            if [ "$value" != "false" ]; then
+              echo "ITSAppUsesNonExemptEncryption must be false" >&2
+              exit 1
+            fi
+            if plutil -extract ITSEncryptionExportComplianceCode raw -o - "$plist" >/dev/null 2>&1; then
+              echo "ITSEncryptionExportComplianceCode is present and must stay absent" >&2
+              exit 1
+            fi
+            if [ "$bundle" != "app.last1.wallet" ]; then
+              echo "bundle id changed" >&2
+              exit 1
+            fi
+            if plutil -extract CFBundleURLTypes raw -o - "$plist" >/dev/null 2>&1; then
+              echo "CFBundleURLTypes must stay absent. The redirect is https://wallet.last1.id/oauth/callback" >&2
+              exit 1
+            fi
+            client=$(plutil -extract Last1OAuthClientID raw -o - "$plist")
+            if [ "$client" != "last1-wallet" ]; then
+              echo "Last1OAuthClientID must be the slug last1-wallet" >&2
+              exit 1
+            fi
+          }
+          entitlements="ios/Last1Wallet/Last1Wallet/Last1Wallet.entitlements"
+          grep -q 'applinks:$(WALLET_PASSKEY_RP_ID)' "$entitlements"
+          grep -q 'webcredentials:$(WALLET_PASSKEY_RP_ID)' "$entitlements"
+          grep -q 'WALLET_PASSKEY_RP_ID = wallet.last1.id' ios/Last1Wallet/Config/Signing.xcconfig
+          check_plist "$RUNNER_TEMP/derived-last1-ios-debug/Build/Products/Debug-iphoneos/Last1Wallet.app/Info.plist"
+          check_plist "$RUNNER_TEMP/derived-last1-ios-release/Build/Products/Release-iphoneos/Last1Wallet.app/Info.plist"
+      - name: Wallet unit tests, then onboarding UI tests
+        run: bash ios/ci-ui-test.sh
+      - name: Stop leftover Simulator and xcodebuild
+        if: always()
+        run: bash scripts/ci-simulator.sh stop
+      - name: Remove derived data
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/derived-last1-ios-debug" "$RUNNER_TEMP/derived-last1-ios-release" "$RUNNER_TEMP/derived-last1-ios"
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-ui-screenshots
+          path: ${{ runner.temp }}/last1-ui-screenshots
+          if-no-files-found: error

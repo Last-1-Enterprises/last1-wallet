@@ -1,0 +1,387 @@
+import XCTest
+
+@MainActor
+final class OnboardingUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testOnboardingRequiresARecoveryMethod() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        XCTAssertTrue(element(app, "welcome.value").waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "credentials.list").exists)
+
+        app.buttons["setup.passkey"].tap()
+        XCTAssertTrue(element(app, "setup.passkey.unavailable").waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "credentials.list").exists)
+        let dismiss = app.buttons["setup.passkey.dismiss"]
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+        dismiss.tap()
+
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.phrase").waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "credentials.list").exists)
+
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+        assertConfirmationPositions(app)
+        app.buttons["recovery.confirm.submit"].tap()
+        let mismatch = app.navigationBars["Mismatch"]
+        XCTAssertTrue(mismatch.waitForExistence(timeout: 5) || app.staticTexts["Mismatch"].exists)
+        XCTAssertFalse(element(app, "credentials.list").exists)
+    }
+
+    func testWrongWordsDoNotFinishSetup() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.acknowledge").waitForExistence(timeout: 5))
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+
+        for index in 0..<3 {
+            let field = app.textFields["recovery.confirm.field.\(index)"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText("incorrect")
+        }
+        app.buttons["recovery.confirm.submit"].tap()
+        let mismatch = app.navigationBars["Mismatch"]
+        XCTAssertTrue(mismatch.waitForExistence(timeout: 5) || app.staticTexts["Mismatch"].exists)
+        XCTAssertFalse(element(app, "credentials.list").exists)
+    }
+
+    func testRelaunchMidFlowDoesNotCreateTheWallet() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-reset-wallet"]
+        app.launch()
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.acknowledge").waitForExistence(timeout: 5))
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+        app.terminate()
+
+        let again = XCUIApplication()
+        again.launch()
+        XCTAssertTrue(again.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        XCTAssertFalse(element(again, "credentials.list").exists)
+        XCTAssertFalse(element(again, "recovery.required").exists)
+    }
+
+    func testCredentialListShowsATestCredential() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-reset-wallet", "-ui-test-accept-confirmation"]
+        app.launch()
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.word.1").waitForExistence(timeout: 5))
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+        app.buttons["recovery.confirm.submit"].tap()
+
+        XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "credentials.empty").waitForExistence(timeout: 5))
+        let add = app.buttons["credentials.addTest"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let row = app.buttons["credential.row"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(element(app, "credential.detail").waitForExistence(timeout: 5))
+        XCTAssertEqual(element(app, "credential.holderBinding").label, "software")
+        XCTAssertEqual(element(app, "credential.status").label, "valid")
+        XCTAssertTrue(element(app, "credential.claim.proof_of_age").label.contains("example"))
+    }
+
+    func testDisclosurePickerShowsAQR() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-reset-wallet", "-ui-test-accept-confirmation"]
+        app.launch()
+        openCredentialList(app)
+        let row = app.buttons["credential.row"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(element(app, "credential.detail").waitForExistence(timeout: 5))
+        let present = element(app, "present.open")
+        XCTAssertTrue(present.waitForExistence(timeout: 5))
+        present.tap()
+        XCTAssertTrue(element(app, "present.picker").waitForExistence(timeout: 5))
+        let proof = app.switches["present.claim.proof_of_age"]
+        XCTAssertTrue(proof.waitForExistence(timeout: 5))
+        let off = String(describing: proof.value ?? "")
+        XCTAssertTrue(off == "0" || off == "off" || off == "false")
+        proof.tap()
+        let request = element(app, "present.request")
+        if !request.waitForExistence(timeout: 2) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(request.waitForExistence(timeout: 5))
+        let code = verifierRequestCode(aud: "verifier-ui-test", exp: 2_000_000_000, nonce: "nonce-ui-test")
+        request.tap()
+        request.typeText(code)
+        if app.keyboards.buttons["Return"].exists {
+            app.keyboards.buttons["Return"].tap()
+        }
+        let shown = element(app, "present.audience.value")
+        let typed = (request.value as? String) ?? ""
+        XCTAssertTrue(shown.waitForExistence(timeout: 5), "Verifier ID did not appear. field=\(typed)")
+        XCTAssertEqual(shown.label, "claims to be verifier-ui-test")
+        let qr = element(app, "present.qr")
+        let show = app.buttons["present.show"]
+        XCTAssertTrue(show.waitForExistence(timeout: 5))
+        show.tap()
+        if !qr.waitForExistence(timeout: 15) {
+            let detail = element(app, "present.message").exists ? element(app, "present.message").label : "no message"
+            let picker = element(app, "present.picker").exists
+            let codeScreen = element(app, "present.code").exists
+            XCTFail("Presentation QR did not appear. picker=\(picker) code=\(codeScreen) \(detail)")
+        }
+        XCTAssertFalse(element(app, "present.inactive").exists)
+        XCTAssertFalse(app.staticTexts["given_name"].exists)
+    }
+
+    func testInjectedScanShowsOnlyTheDisclosedClaim() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-reset-wallet", "-ui-test-accept-confirmation", "-ui-test-scan"]
+        app.launch()
+        openCredentialList(app)
+        let verify = app.buttons["verifier.open"]
+        XCTAssertTrue(verify.waitForExistence(timeout: 5))
+        verify.tap()
+        XCTAssertTrue(element(app, "verifier.request").waitForExistence(timeout: 10))
+        let advanced = app.buttons["verifier.advanced"]
+        // Advanced sits below the request QR, so it is not loaded until the list scrolls.
+        for _ in 0..<4 where !advanced.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(advanced.waitForExistence(timeout: 5))
+        reveal(advanced, in: app)
+        advanced.tap()
+        let vct = app.textFields["verifier.vct"]
+        XCTAssertTrue(vct.waitForExistence(timeout: 5))
+        XCTAssertEqual(enteredText(vct), "")
+        reveal(vct, in: app)
+        vct.tap()
+        vct.typeText("https://example.test/vct/last1")
+        if app.keyboards.buttons["Return"].exists {
+            app.keyboards.buttons["Return"].tap()
+        }
+        let inject = app.buttons["verifier.inject"]
+        XCTAssertTrue(inject.waitForExistence(timeout: 5))
+        reveal(inject, in: app)
+        inject.tap()
+        let status = element(app, "verifier.status")
+        XCTAssertTrue(status.waitForExistence(timeout: 15))
+        XCTAssertEqual(status.label, "valid")
+        XCTAssertTrue(element(app, "verifier.claim.proof_of_age").label.contains("example"))
+        XCTAssertFalse(element(app, "verifier.claim.given_name").exists)
+    }
+
+    private func openCredentialList(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.acknowledge").waitForExistence(timeout: 5))
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+        app.buttons["recovery.confirm.submit"].tap()
+        XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
+        let add = app.buttons["credentials.addTest"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        XCTAssertTrue(app.buttons["credential.row"].waitForExistence(timeout: 15))
+    }
+
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-reset-wallet"]
+        app.launch()
+        return app
+    }
+
+    private func assertConfirmationPositions(_ app: XCUIApplication) {
+        let positions = element(app, "recovery.confirm.positions")
+        XCTAssertTrue(positions.waitForExistence(timeout: 5))
+        let stored = (positions.value as? String) ?? ""
+        let numbers = stored.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        XCTAssertEqual(numbers.count, 3, "positions value was \(stored)")
+        XCTAssertTrue(numbers.allSatisfy { Int($0) != nil })
+        XCTAssertFalse(positions.label.contains("confirm-positions"))
+        let head = numbers.dropLast().joined(separator: ", ")
+        XCTAssertEqual(positions.label, "Confirm words \(head) and \(numbers[numbers.count - 1])")
+    }
+
+    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier]
+    }
+
+    /// The CI phone is short. A control can report itself as hittable while its
+    /// center sits under the home indicator, so a tap never focuses it.
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        let screen = app.frame
+        for _ in 0..<6 {
+            let frame = element.frame
+            if frame.isEmpty || frame.minY > 140 && frame.maxY < screen.height - 180 { return }
+            if frame.maxY >= screen.height - 180 {
+                app.swipeUp()
+            } else {
+                app.swipeDown()
+            }
+        }
+    }
+
+    /// iOS reports an empty field's placeholder as its value.
+    private func enteredText(_ field: XCUIElement) -> String {
+        let value = ((field.value as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let placeholder = (field.placeholderValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !placeholder.isEmpty, value == placeholder { return "" }
+        return value
+    }
+
+    private func verifierRequestCode(aud: String, exp: Int, nonce: String) -> String {
+        let payload = #"{"aud":"\#(aud)","exp":\#(exp),"nonce":"\#(nonce)"}"#
+        let encoded = Data(payload.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return "L1R1." + encoded
+    }
+}
+
+@MainActor
+final class BrandScreenshotUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testBrandScreenshots() throws {
+        for style in ["light", "dark"] {
+            try captureWelcomeAndPhrase(style)
+            try captureWalletScreens(style)
+        }
+        try captureExpiredRequest()
+    }
+
+    private func captureWelcomeAndPhrase(_ style: String) throws {
+        let app = launch(style, extra: [])
+        XCTAssertTrue(element(app, "welcome.value").waitForExistence(timeout: 20))
+        settle()
+        try saveShot("welcome-\(style)")
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.phrase").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "recovery.word.1").waitForExistence(timeout: 5))
+        settle()
+        try saveShot("recovery-phrase-\(style)")
+        app.terminate()
+    }
+
+    private func captureWalletScreens(_ style: String) throws {
+        let app = launch(style, extra: ["-ui-test-accept-confirmation", "-ui-screenshots"])
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(app.buttons["recovery.acknowledge"].waitForExistence(timeout: 5))
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+        app.buttons["recovery.confirm.submit"].tap()
+        XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "credentials.empty").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "backup.nudge").waitForExistence(timeout: 5))
+        settle()
+        if style == "light" {
+            try saveShot("backup-banner-light")
+        }
+        try saveShot("credentials-empty-\(style)")
+
+        let settings = app.buttons["settings.open"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let security = element(app, "settings.security")
+        XCTAssertTrue(
+            app.navigationBars["Security"].waitForExistence(timeout: 5)
+                || security.waitForExistence(timeout: 2)
+        )
+        // List cells below the fold are not in the tree until they scroll on-screen.
+        for _ in 0..<6 where !security.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(security.waitForExistence(timeout: 5))
+        settle()
+        try saveShot("settings-security-\(style)")
+        let back = app.navigationBars["Security"].buttons["Credentials"]
+        if back.waitForExistence(timeout: 2) {
+            back.tap()
+        } else {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+        XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 5))
+
+        let verify = app.buttons["verifier.open"]
+        XCTAssertTrue(verify.waitForExistence(timeout: 5))
+        verify.tap()
+        XCTAssertTrue(element(app, "verifier.request").waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "verifier.countdown").waitForExistence(timeout: 5))
+        settle()
+        try saveShot("verify-\(style)")
+        app.terminate()
+    }
+
+    private func captureExpiredRequest() throws {
+        let app = launch("light", extra: ["-ui-test-accept-confirmation", "-ui-screenshots", "-ui-screenshot-expired"])
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(app.buttons["recovery.acknowledge"].waitForExistence(timeout: 5))
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+        app.buttons["recovery.confirm.submit"].tap()
+        XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
+        let verify = app.buttons["verifier.open"]
+        XCTAssertTrue(verify.waitForExistence(timeout: 5))
+        verify.tap()
+        let countdown = element(app, "verifier.countdown")
+        XCTAssertTrue(countdown.waitForExistence(timeout: 10))
+        XCTAssertEqual(countdown.label, "This request has expired.")
+        XCTAssertFalse(element(app, "verifier.request").exists)
+        let renew = app.buttons["verifier.newRequest"]
+        XCTAssertTrue(renew.waitForExistence(timeout: 5))
+        if renew.frame.maxY > app.frame.height - 80 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        settle()
+        try saveShot("verify-expired-light")
+        app.terminate()
+    }
+
+    private func launch(_ style: String, extra: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-reset-wallet", "-ui-appearance-\(style)"] + extra
+        app.launch()
+        return app
+    }
+
+    private func settle() {
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
+    private func saveShot(_ name: String) throws {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        let directory = FileManager.default
+            .urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("screenshots", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("\(name).png")
+        try shot.pngRepresentation.write(to: url, options: .atomic)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier]
+    }
+}

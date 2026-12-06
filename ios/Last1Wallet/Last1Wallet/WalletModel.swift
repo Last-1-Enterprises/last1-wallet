@@ -1,0 +1,1568 @@
+@preconcurrency import AuthenticationServices
+import Foundation
+import LocalAuthentication
+import Last1WalletCore
+import UIKit
+
+@MainActor
+final class WalletModel: ObservableObject {
+    enum Stage: Equatable {
+        case onboarding
+        case ready
+        case needsRecovery
+    }
+
+    @Published private(set) var stage: Stage = .onboarding
+    @Published private(set) var credentials: [StoredCredential] = []
+    @Published private(set) var identityBatches: [CredentialBatch] = []
+    @Published private(set) var notice: String?
+    @Published private(set) var keyBackend: KeyBackend = SecureEnclaveKeyStore.backend
+    @Published private(set) var verifierID = ""
+    @Published private(set) var verifierRequestQR = ""
+    @Published private(set) var verifierRequestCode = ""
+    @Published private(set) var verifierRequestExpiresAt: Date?
+    @Published private(set) var passkeyUnlockEnabled = false
+    @Published private(set) var passkeyMessage: String?
+    @Published private(set) var passkeyInFlight = false
+    @Published private(set) var backupNudge: String?
+    @Published private(set) var statusMessage: String?
+    @Published private(set) var passkeyRecoveryEnabled = false
+
+    let environment: WalletEnvironment
+    /// Slug sent as OAuth `client_id`. From Info.plist `Last1OAuthClientID`, or `last1-wallet` when that value is empty.
+    let oauthClientID: String
+    /// True only after the id_token verifies. A callback alone does not set this.
+    @Published private(set) var authorizationReturned = false
+    /// Counts authorization codes accepted for the single-use pending record.
+    @Published private(set) var callbackAcceptCount = 0
+    @Published private(set) var authorizationMessage: String?
+    /// True from "Get my Last1 ID credential" until the batch is stored or the attempt fails.
+    @Published private(set) var issuanceInFlight = false
+    @Published private(set) var issuanceMessage: String?
+    private var authorization = OAuthAuthorization()
+    private var webAuth: IssuerWebAuth?
+    /// Tests replace the token exchange. The default fetches the live JWKS and verifies the id_token.
+    var redeemAuthorization: (@MainActor (String, OAuthPending) async -> Void)?
+    private var records: CredentialRecordStore?
+    private var requests: VerifierRequestBook?
+    private var openRequest: VerifierRequest?
+    private var statusCache: [String: StatusCacheEntry] = [:]
+    private var statusCheckedAt: [String: Int] = [:]
+    private var revokingBatches: Set<String> = []
+    #if DEBUG
+    var setupFailureAfterHolderKey: WalletError?
+    /// Runs after the nonce is burned and before the presentation check. Tests use it to overlap two verifies.
+    var verificationPause: (@MainActor () async throws -> Void)?
+    #endif
+
+    init(environment: WalletEnvironment = .live) {
+        self.environment = environment
+        let configured = Bundle.main.object(forInfoDictionaryKey: "Last1OAuthClientID") as? String
+        self.oauthClientID = Last1OAuthClient.clientID(configured: configured)
+        #if DEBUG
+        if environment == .live, ProcessInfo.processInfo.arguments.contains("-reset-wallet") {
+            WalletFiles.reset(environment)
+        }
+        #endif
+    }
+
+    var backupFileURL: URL? {
+        let url = environment.backupURL
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    var keyBackendLabel: String {
+        switch keyBackend {
+        case .secureEnclave:
+            return "Secure Enclave"
+        case .simulatorSoftwareFallback:
+            return "Simulator software key"
+        }
+    }
+
+    /// Signs in to Last1 ID, then downloads the identity credential batch with the access token.
+    func getLast1IDCredential() {
+        guard !issuanceInFlight else { return }
+        guard stage == .ready else {
+            issuanceMessage = "Open your wallet, then try again."
+            return
+        }
+        issuanceMessage = nil
+        authorizationMessage = nil
+        issuanceInFlight = true
+        startIssuerAuthorization()
+    }
+
+    /// Starts the Last1 ID authorization in `ASWebAuthenticationSession` with the https callback.
+    func startIssuerAuthorization() {
+        let pending = authorization.begin(clientID: oauthClientID)
+        let box = IssuerAuthBox()
+        box.model = self
+        let webAuth = IssuerWebAuth { url, error in
+            Task { @MainActor in
+                box.model?.completeIssuerSession(callbackURL: url, error: error)
+            }
+        }
+        self.webAuth = webAuth
+        guard webAuth.start(pending.authorizeURL) else {
+            authorization.clear()
+            authorizationReturned = false
+            authorizationMessage = "Sign-in could not be completed."
+            issuanceInFlight = false
+            return
+        }
+    }
+
+    /// Records a pending authorization without opening a browser. Tests use the returned state.
+    func prepareIssuerAuthorization() -> OAuthPending {
+        authorization.begin(clientID: oauthClientID)
+    }
+
+    func receiveAuthorizationCallback(_ url: URL) {
+        switch authorization.consume(url) {
+        case .ignored:
+            return
+        case .providerError(let code):
+            authorizationReturned = false
+            authorizationMessage = code == "access_denied" ? "Sign-in was cancelled." : "Sign-in could not be completed."
+            issuanceInFlight = false
+        case .rejected(let message):
+            authorizationReturned = false
+            authorizationMessage = message
+            issuanceInFlight = false
+        case .code(let code, let pending):
+            callbackAcceptCount += 1
+            let hook = redeemAuthorization
+            Task { @MainActor in
+                if let hook {
+                    await hook(code, pending)
+                } else {
+                    await self.redeemLive(code: code, pending: pending)
+                }
+            }
+        }
+    }
+
+    func completeIssuerSession(callbackURL: URL?, error: Error?) {
+        if let callbackURL {
+            receiveAuthorizationCallback(callbackURL)
+            return
+        }
+        authorization.clear()
+        let cancelled = (error as NSError?)?.domain == ASWebAuthenticationSessionError.errorDomain
+            && (error as NSError?)?.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
+        authorizationMessage = cancelled ? "Sign-in was cancelled." : "Sign-in could not be completed."
+        authorizationReturned = false
+        issuanceInFlight = false
+    }
+
+    private func redeemLive(code: String, pending: OAuthPending) async {
+        do {
+            let pins = try TrustStore.bundled().oauthKeys
+            let jwks = try await fetchRS256JWKS()
+            let tokens = try await fetchOAuthTokens(
+                tokenEndpoint: URL(string: Last1OAuthClient.issuer + "/oauth/token")!,
+                clientID: pending.clientID,
+                code: code,
+                redirectURI: pending.redirectURI,
+                verifier: pending.verifier
+            )
+            _ = try verifyIDToken(
+                tokens.idToken,
+                pins: pins,
+                jwks: jwks,
+                issuer: Last1OAuthClient.issuer,
+                audience: pending.clientID,
+                nonce: pending.nonce,
+                now: Int(Date().timeIntervalSince1970)
+            )
+            authorizationReturned = true
+            authorizationMessage = nil
+            if issuanceInFlight {
+                await downloadIdentityCredential(bearer: tokens.accessToken)
+            }
+        } catch let error as WalletError {
+            authorizationReturned = false
+            authorizationMessage = error.message
+            issuanceInFlight = false
+        } catch {
+            authorizationReturned = false
+            authorizationMessage = "Sign-in could not be completed."
+            issuanceInFlight = false
+        }
+    }
+
+    /// Runs after a verified sign-in. The bearer is used for this download only and is not stored.
+    func downloadIdentityCredential(bearer: String, trust: TrustStore? = nil, transport: (any OpenID4VCITransport)? = nil) async {
+        defer { issuanceInFlight = false }
+        guard stage == .ready else {
+            issuanceMessage = "Open your wallet, then try again."
+            return
+        }
+        do {
+            _ = try await issueIdentityBatch(origin: Last1OAuthClient.issuer, bearer: bearer, trust: trust, transport: transport)
+            issuanceMessage = nil
+        } catch {
+            issuanceMessage = identityIssuanceMessage(error)
+        }
+    }
+
+    /// The newest identity batch that is not revoked.
+    var activeIdentityBatch: CredentialBatch? {
+        identityBatches.last { !$0.revoked }
+    }
+
+    /// Claims the identity credential can disclose, read from one stored copy.
+    var identityClaims: [StoredClaim] {
+        guard let copy = activeIdentityBatch?.copies.first else { return [] }
+        return decodeDisclosureClaims(copy.disclosures)
+    }
+
+    /// Copies that have not been given to any verifier yet.
+    var identityCopiesUnused: Int {
+        guard let batch = activeIdentityBatch else { return 0 }
+        let now = Int(Date().timeIntervalSince1970)
+        return batch.copies.filter { !$0.revoked && now < $0.exp && !batch.assignedJtis.contains($0.jti) }.count
+    }
+
+    /// Presents the Last1 ID credential as QR frames. Each verifier gets its own copy.
+    func presentIdentity(disclose: [String], request: VerifierRequest, trust: TrustStore? = nil) async throws -> HeldPresentation {
+        let result = try await presentFromBatch(request: request, disclose: disclose, trust: trust)
+        let frames = try PresentationQR.encode(result.presentation)
+        return HeldPresentation(
+            frames: frames,
+            audience: request.aud,
+            nonce: request.nonce,
+            expiresAt: Date(timeIntervalSince1970: TimeInterval(request.expiresAt))
+        )
+    }
+
+    func bootstrap() {
+        if stage == .ready { return }
+        WalletFiles.removeStaleBackupTemps(environment)
+        let storedStatus = WalletFiles.loadStatusCache(environment)
+        statusCache = storedStatus.entries
+        statusCheckedAt = storedStatus.checkedAt
+        refreshBackupNudge()
+        switch WalletFiles.readSetup(environment) {
+        case .unreadable:
+            enterRecovery(recoveryNotice)
+            return
+        case .missing:
+            // A database or backup bundle is an existing wallet. Keychain items with
+            // none of those files, and no setup file, protect nothing and are removed.
+            if WalletFiles.databaseExists(environment) || WalletFiles.backupExists(environment) {
+                enterRecovery(recoveryNotice)
+                return
+            }
+            let holderKeys = holderKeyCount(service: environment.holderService)
+            if holderKeys < 0 {
+                enterRecovery(recoveryNotice)
+                return
+            }
+            if WalletFiles.recordKeyExists(environment)
+                || WalletFiles.passkeyWrapExists(environment)
+                || BackupKeyStore.exists(service: environment.backupService)
+                || holderKeys > 0 {
+                do {
+                    try WalletFiles.clearOrphanKeychainItems(environment)
+                } catch {
+                    enterRecovery(recoveryNotice)
+                    return
+                }
+            }
+            stage = .onboarding
+            notice = nil
+            return
+        case .ready(let record):
+            if WalletFiles.databaseExists(environment), !WalletFiles.recordKeyExists(environment) {
+                enterRecovery(WalletFiles.passkeyWrapExists(environment) ? quickUnlockNotice : recoveryNotice)
+                return
+            }
+            do {
+                try openReadyWallet(record)
+            } catch {
+                records = nil
+                credentials = []
+                identityBatches = []
+                enterRecovery(recoveryNotice)
+            }
+        }
+    }
+
+    func completeRecovery(phrase: String) throws {
+        var phrase = phrase
+        defer { phrase.removeAll() }
+        try refuseExistingWallet()
+        let seed = try bip39BackupSeed(phrase: phrase)
+        phrase.removeAll()
+        let now = Int(Date().timeIntervalSince1970)
+        let bundle = try exportBackup(credentials: [], exportedAt: now, key: .bip39Seed(seed))
+        let opened = try decryptBackup(bundle: bundle, key: .bip39Seed(seed))
+        guard opened.credentials.isEmpty else {
+            throw WalletError(code: "malformed", message: "The new backup was not empty.")
+        }
+
+        var createdKeyID: String?
+        var createdBackupKey = false
+        var createdBackup = false
+        var createdStore = false
+        do {
+            WalletFiles.deletePasskeyWrap(environment)
+            WalletFiles.deleteBackupKeyWrap(environment)
+            try BackupKeyStore.save(seed: seed, service: environment.backupService)
+            createdBackupKey = true
+            try WalletFiles.writeBackup(bundle, environment: environment, mode: .createNew)
+            createdBackup = true
+            let created = try SecureEnclaveKeyStore(service: environment.holderService)
+                .generateSigningKey(requireUserPresence: true)
+            createdKeyID = created.id
+            #if DEBUG
+            if let failure = setupFailureAfterHolderKey {
+                setupFailureAfterHolderKey = nil
+                throw failure
+            }
+            #endif
+            try WalletFiles.writeSetup(
+                SetupRecord(id: UUID().uuidString, recovery: "bip39", deviceKeyId: created.id, keyBackend: created.backend.rawValue),
+                environment: environment
+            )
+            createdStore = true
+            let store = try CredentialRecordStore(environment: environment)
+            try store.save([])
+            records = store
+            credentials = []
+            keyBackend = created.backend
+            notice = nil
+            markReady()
+        } catch {
+            if let createdKeyID {
+                try? SecureEnclaveKeyStore(service: environment.holderService).delete(keyId: createdKeyID)
+            }
+            if createdBackupKey {
+                BackupKeyStore.delete(service: environment.backupService)
+            }
+            if createdStore {
+                WalletFiles.deleteRecordKey(environment)
+                WalletFiles.deletePasskeyWrap(environment)
+                WalletFiles.deleteBackupKeyWrap(environment)
+                WalletFiles.removeCreatedStore(environment)
+            }
+            if createdBackup {
+                WalletFiles.removeCreatedBackup(environment)
+            }
+            throw error
+        }
+    }
+
+    func saveCredentials(_ next: [StoredCredential]) throws {
+        guard let records else {
+            throw WalletError(code: "not_found", message: "The wallet is not open.")
+        }
+        let bundle = try sealedBackup(credentials: next)
+        let previous = try records.load()
+        try records.save(next)
+        do {
+            try WalletFiles.writeBackup(bundle, environment: environment, mode: .replaceOwned)
+        } catch {
+            do {
+                try records.save(previous)
+            } catch {
+                throw WalletError(
+                    code: "malformed",
+                    message: "The backup could not be written, and the previous credentials could not be restored."
+                )
+            }
+            throw error
+        }
+        credentials = next
+        notice = nil
+        refreshBackupNudge()
+    }
+
+    #if DEBUG
+    func addTestCredential() {
+        guard records != nil else { return }
+        do {
+            let created = try DebugTestCredential.issue(holderService: environment.holderService)
+            var all = credentials
+            all.append(created)
+            try saveCredentials(all)
+            if let token = created.statusToken, let fetchedAt = created.statusFetchedAt, let maxAge = created.statusMaxAge {
+                statusCache[visibleStatusURI(created)] = StatusCacheEntry(token: token, fetchedAt: fetchedAt, maxAge: maxAge)
+                try WalletFiles.saveStatusCache(statusCache, environment: environment)
+            }
+        } catch {
+            notice = walletScreenMessage(error, fallback: "Could not add a test credential.")
+        }
+    }
+    #endif
+
+    func issueRequest() throws -> (request: VerifierRequest, qr: String, typed: String) {
+        let now = Int(Date().timeIntervalSince1970)
+        var request: VerifierRequest?
+        try updateBook { book in
+            request = book.issue(now: now)
+        }
+        guard let request else {
+            throw WalletError(code: "malformed", message: "The request could not be created.")
+        }
+        let qr = try VerifierRequestCode.qr(request)
+        let typed = try VerifierRequestCode.typed(request)
+        openRequest = request
+        verifierID = request.aud
+        verifierRequestQR = qr
+        verifierRequestCode = typed
+        verifierRequestExpiresAt = Date(timeIntervalSince1970: TimeInterval(request.expiresAt))
+        return (request, qr, typed)
+    }
+
+    /// Issues a request when the screen has none, or when the one on screen has expired.
+    func renewRequestIfNeeded() throws {
+        let now = Int(Date().timeIntervalSince1970)
+        if verifierRequestQR.isEmpty || openRequest == nil || now >= (openRequest?.expiresAt ?? 0) {
+            _ = try issueRequest()
+        }
+    }
+
+    /// Downloads signed status lists for pinned issuers, stored copies, and held credentials.
+    /// The request is the status-list URL only. Credential contents are not sent.
+    /// A failed fetch keeps the cached list. Verification does not call this.
+    func refreshStatusLists() async -> String? {
+        await refreshHeldStatus(trust: nil, refreshing: URLSessionStatusRefresh(), now: Int(Date().timeIntervalSince1970))
+    }
+
+    func refreshHeldStatus(trust: TrustStore?, refreshing: any StatusListRefreshing, now: Int) async -> String? {
+        mergeStatusCacheFromDisk()
+        let storeIsOpen = openStoreForStatusRefresh()
+        do {
+            let pinned = try trust ?? TrustStore.bundled()
+            let credentialURIs = credentials.map { (uri: visibleStatusURI($0), issuer: $0.iss) }
+            let lists = statusListsForBatches(identityBatches, trust: pinned, credentialURIs: credentialURIs)
+            if lists.isEmpty {
+                statusMessage = nil
+                return "No issuer status list is configured."
+            }
+            var firstOffline: String?
+            for list in lists {
+                let keys = pinned.keysByIssuer[list.issuer] ?? []
+                do {
+                    let entry = try await refreshing.refresh(uri: list.uri, keys: keys, now: now)
+                    statusCache[list.uri] = entry
+                    statusCheckedAt[list.uri] = now
+                } catch {
+                    statusCheckedAt[list.uri] = now
+                    if firstOffline == nil {
+                        firstOffline = offlineStatusMessage(fetchedAt: statusCache[list.uri]?.fetchedAt, now: now)
+                    }
+                }
+            }
+            var deletionFailure: WalletError?
+            if storeIsOpen {
+                var batches = identityBatches
+                let holderKeys = SecureEnclaveKeyStore(service: environment.holderService)
+                for index in batches.indices {
+                    let keys = pinned.keysByIssuer[batches[index].issuer] ?? []
+                    do {
+                        try applyCachedStatus(&batches[index], cache: statusCache, keys: keys, now: now, deleteKeys: holderKeys)
+                    } catch let error as WalletError {
+                        deletionFailure = deletionFailure ?? error
+                    }
+                    if let error = sweepUnusableCopies(&batches[index], now: now, deleteKeys: holderKeys) {
+                        deletionFailure = deletionFailure ?? error
+                    }
+                }
+                identityBatches = batches
+                try saveIdentityBatches()
+            }
+            mergeStatusCacheFromDisk()
+            try WalletFiles.saveStatusCache(statusCache, checkedAt: statusCheckedAt, environment: environment)
+            let failureText = deletionFailure.map { walletScreenMessage($0, fallback: "A signing key could not be updated.") }
+            let message = firstOffline ?? failureText
+            statusMessage = message
+            return message
+        } catch {
+            let message = walletScreenMessage(error, fallback: "The status list could not be refreshed.")
+            statusMessage = message
+            return message
+        }
+    }
+
+    func rememberStatusList(uri: String, token: String, fetchedAt: Int, maxAge: Int) throws {
+        mergeStatusCacheFromDisk()
+        statusCache[uri] = StatusCacheEntry(token: token, fetchedAt: fetchedAt, maxAge: maxAge)
+        try WalletFiles.saveStatusCache(statusCache, checkedAt: statusCheckedAt, environment: environment)
+    }
+
+    func statusCacheAge(uri: String, now: Int = Int(Date().timeIntervalSince1970)) -> Int? {
+        guard let fetchedAt = statusCache[uri]?.fetchedAt else { return nil }
+        return statusCacheAgeSeconds(fetchedAt: fetchedAt, now: now)
+    }
+
+    func issueIdentityBatch(origin: String, bearer: String, count: Int = openID4VCIBatchDefault, advertisedBatchSize: Int? = nil, trust: TrustStore? = nil, transport: (any OpenID4VCITransport)? = nil) async throws -> CredentialBatch {
+        guard stage == .ready else {
+            throw WalletError(code: "not_found", message: "The wallet is not open.")
+        }
+        let pinnedTrust = try trust ?? TrustStore.bundled()
+        let service = environment.holderService
+        Self.beginBatchIssuance(service: service)
+        defer { Self.endBatchIssuance(service: service) }
+        let keys = SecureEnclaveKeyStore(service: service)
+        let authentication = BatchAuthentication()
+        #if !targetEnvironment(simulator)
+        try await authenticateBatch(authentication.context)
+        #endif
+        let now = Int(Date().timeIntervalSince1970)
+        let origin = try issuerOrigin(origin)
+        let client = transport ?? URLSessionOpenID4VCI(origin: origin)
+        let advertised: Int
+        if let session = client as? URLSessionOpenID4VCI {
+            advertised = try await session.identityBatchSize()
+        } else {
+            advertised = advertisedBatchSize ?? 1
+        }
+        let batch = try await Last1WalletCore.issueIdentityBatch(
+            origin: origin,
+            bearer: bearer,
+            count: count,
+            now: now,
+            vct: origin + "/vct/identity",
+            transport: client,
+            trust: pinnedTrust,
+            advertisedBatchSize: advertised,
+            deleteKeys: keys,
+            makeKey: {
+                let createdKey = try keys.generateSigningKey(requireUserPresence: true, authenticationContext: authentication.context)
+                let id = createdKey.id
+                let signer = HolderSigner { try keys.sign(keyId: id, data: $0, authenticationContext: authentication.context) }
+                return (keyId: id, jwk: createdKey.jwk, signer: signer)
+            }
+        )
+        do {
+            try storeIdentityBatch(batch)
+        } catch {
+            for copy in batch.copies {
+                try? keys.deleteHolderKey(copy.holderKeyId)
+            }
+            throw error
+        }
+        return batch
+    }
+
+    private func storeIdentityBatch(_ batch: CredentialBatch) throws {
+        guard stage == .ready else {
+            throw WalletError(code: "not_found", message: "The wallet is not open.")
+        }
+        try rejectStoredCopies(identityBatches + [batch])
+        identityBatches.append(batch)
+        do {
+            try saveIdentityBatches()
+        } catch {
+            identityBatches.removeLast()
+            throw error
+        }
+    }
+
+    func revokeIdentityBatch(id: String, origin: String, bearer: String, transport: (any OpenID4VCITransport)? = nil) async throws {
+        guard identityBatches.contains(where: { $0.batchId == id }) else {
+            throw WalletError(code: "not_found", message: "The batch is not on this device.")
+        }
+        let origin = try issuerOrigin(origin)
+        revokingBatches.insert(id)
+        defer { revokingBatches.remove(id) }
+        let client = transport ?? URLSessionOpenID4VCI(origin: origin)
+        try await postBatchRevocation(origin: origin, batchId: id, bearer: bearer, transport: client)
+        guard let index = identityBatches.firstIndex(where: { $0.batchId == id }) else {
+            throw WalletError(code: "not_found", message: "The batch is not on this device.")
+        }
+        var revoked = identityBatches[index]
+        let keys = SecureEnclaveKeyStore(service: environment.holderService)
+        do {
+            try markBatchRevoked(&revoked, keys: keys)
+            identityBatches[index] = revoked
+            try saveIdentityBatches()
+        } catch {
+            identityBatches[index] = revoked
+            try saveIdentityBatches()
+            throw error
+        }
+    }
+
+    /// Presents one copy. `request` is the challenge from `resolveVerifierRequest`
+    /// (a signed request object, or the unsigned `L1R1` code). The audience and nonce come only from that request.
+    /// A signed request's presentation audience is the authenticated `client_id`. An unsigned request is shown as an unverified verifier.
+    /// A batch that already has this verifier is used before a new copy is assigned from an earlier batch.
+    /// A new audience is refused for `batchNewAudienceInterval` seconds after the previous new audience,
+    /// so a rotating audience cannot drain the batch. The same audience still reuses its copy.
+    /// A missing or stale status list leaves the copy presentable and reports `not_checked`.
+    /// An unreadable status token fails this presentation and does not assign a different copy.
+    func presentFromBatch(request: VerifierRequest, disclose: [String], trust: TrustStore? = nil) async throws -> BatchPresentation {
+        guard stage == .ready else {
+            throw WalletError(code: "not_found", message: "The wallet is not open.")
+        }
+        let now = Int(Date().timeIntervalSince1970)
+        if now >= request.expiresAt {
+            throw WalletError(code: "request_expired", message: "The verifier request has expired.")
+        }
+        guard !request.aud.isEmpty, !request.aud.contains(" "), !request.nonce.isEmpty, !request.nonce.contains(" ") else {
+            throw WalletError(code: "malformed", message: "The verifier request could not be read.")
+        }
+        let pinnedTrust = try trust ?? TrustStore.bundled()
+        let holderKeys = SecureEnclaveKeyStore(service: environment.holderService)
+        var batches = identityBatches
+        var chosen: (index: Int, copy: BatchCopy, needsRefill: Bool)?
+        var reported: WalletError?
+        let eligible = batches.indices.filter { !batches[$0].revoked && !revokingBatches.contains(batches[$0].batchId) }
+        let preferred = eligible.filter { batches[$0].assignedAudience[request.aud] != nil }
+        let fresh = eligible.filter { batches[$0].assignedAudience[request.aud] == nil }
+        for index in preferred + fresh {
+            let keys = pinnedTrust.keysByIssuer[batches[index].issuer] ?? []
+            do {
+                try applyCachedStatus(&batches[index], cache: statusCache, keys: keys, now: now, deleteKeys: holderKeys)
+            } catch let error as WalletError {
+                reported = reported ?? error
+            }
+            if let error = sweepUnusableCopies(&batches[index], now: now, deleteKeys: holderKeys) {
+                reported = reported ?? error
+            }
+            if batches[index].revoked { continue }
+            let selection: PairwiseSelection
+            do {
+                selection = try selectPairwise(batch: &batches[index], audience: request.aud, now: now, newAudienceInterval: batchNewAudienceInterval, deleteKeys: holderKeys)
+            } catch let error as WalletError where error.code == "batch_exhausted" {
+                continue
+            } catch let error as WalletError {
+                reported = error
+                break
+            }
+            guard let copy = batches[index].copies.first(where: { $0.jti == selection.jti && !$0.revoked && !$0.statusUnreadable && now < $0.exp }) else { continue }
+            chosen = (index, copy, selection.needsRefill)
+            break
+        }
+        let previous = identityBatches
+        identityBatches = batches
+        do {
+            try saveIdentityBatches()
+        } catch {
+            identityBatches = previous
+            throw error
+        }
+        if let reported, (chosen == nil || reported.code == "keychain") {
+            throw reported
+        }
+        guard let chosen else {
+            throw WalletError(code: "batch_exhausted", message: "The identity batch needs a refill.")
+        }
+        let records = try chosen.copy.disclosures.map { try disclosureRecord(from: $0) }
+        let service = environment.holderService
+        let keyId = chosen.copy.holderKeyId
+        let sdJwt = chosen.copy.sdJwt
+        let audience = request.aud
+        let nonce = request.nonce
+        let presentation = try await Task.detached {
+            try Self.signPresentation(
+                service: service,
+                keyId: keyId,
+                sdJwt: sdJwt,
+                disclosures: records,
+                disclose: disclose,
+                audience: audience,
+                nonce: nonce,
+                iat: now
+            )
+        }.value
+        return BatchPresentation(presentation: presentation, needsRefill: chosen.needsRefill, jti: chosen.copy.jti)
+    }
+
+    private func authenticateBatch(_ context: LAContext) async throws {
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            throw WalletError(code: "keychain", message: "The device could not authenticate this batch.")
+        }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Issue your identity credentials") { success, _ in
+                if success {
+                    continuation.resume()
+                } else {
+                    continuation.resume(throwing: WalletError(code: "keychain", message: "The device could not authenticate this batch."))
+                }
+            }
+        }
+    }
+
+    func present(credential: StoredCredential, disclose: [String], request: VerifierRequest) async throws -> HeldPresentation {
+        if presentationBlockedForReissue(credential) {
+            throw WalletError(code: "needs_reissue", message: "This credential needs a new signing key before it can be presented. The backup did not include the Secure Enclave key.")
+        }
+        let now = Int(Date().timeIntervalSince1970)
+        if now >= request.expiresAt {
+            throw WalletError(code: "request_expired", message: "The verifier request has expired.")
+        }
+        guard !request.aud.isEmpty, !request.aud.contains(" "), !request.nonce.isEmpty else {
+            throw WalletError(code: "malformed", message: "The verifier request could not be read.")
+        }
+        let service = environment.holderService
+        let keyId = credential.holderKeyId
+        let sdJwt = credential.sdJwt
+        let disclosures = try disclosureRecords(credential.disclosures)
+        let audience = request.aud
+        let nonce = request.nonce
+        let presentation = try await Task.detached {
+            try Self.signPresentation(
+                service: service,
+                keyId: keyId,
+                sdJwt: sdJwt,
+                disclosures: disclosures,
+                disclose: disclose,
+                audience: audience,
+                nonce: nonce,
+                iat: now
+            )
+        }.value
+        let frames = try PresentationQR.encode(presentation)
+        return HeldPresentation(
+            frames: frames,
+            audience: audience,
+            nonce: nonce,
+            expiresAt: Date(timeIntervalSince1970: TimeInterval(request.expiresAt))
+        )
+    }
+
+    func verify(presentation: String, vct: String) async throws -> VerifiedScan {
+        let now = Int(Date().timeIntervalSince1970)
+        let vct = vct.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !vct.isEmpty else {
+            throw WalletError(code: "malformed", message: "Enter the credential type.")
+        }
+        let binding = try unverifiedKeyBinding(presentation)
+        let aud = try requestBook().aud
+        let burnedDisplayed = openRequest?.nonce == binding.nonce
+        // Burn the nonce on the shared book before any await. A later failure does not put it back.
+        try updateBook { book in
+            try book.consume(nonce: binding.nonce, now: now)
+        }
+        if burnedDisplayed {
+            _ = try issueRequest()
+        }
+        #if DEBUG
+        if let verificationPause {
+            try await verificationPause()
+        }
+        #endif
+        guard binding.audience == aud else {
+            throw WalletError(code: "aud_mismatch", message: "KB-JWT aud does not match")
+        }
+        let result = try await verifyPresentationOffline(
+            presentation,
+            options: try verifierOptions(audience: aud, nonce: binding.nonce, vct: vct, now: now)
+        )
+        let disclosed = result.status == "revoked" ? [] : result.disclosed
+        return VerifiedScan(disclosed: disclosed, holderBinding: result.holderBinding, status: result.status, statusCacheAge: result.statusCacheAge)
+    }
+
+    #if DEBUG
+    func debugScanFrames() async throws -> [String] {
+        guard let credential = credentials.first else {
+            throw WalletError(code: "not_found", message: "Add a credential before the test scan.")
+        }
+        guard let request = openRequest else {
+            throw WalletError(code: "malformed", message: "Issue a verifier request before the test scan.")
+        }
+        let now = Int(Date().timeIntervalSince1970)
+        let service = environment.holderService
+        let keyId = credential.holderKeyId
+        let sdJwt = credential.sdJwt
+        let disclosures = try disclosureRecords(credential.disclosures)
+        let presentation = try await Task.detached {
+            try Self.signPresentation(
+                service: service,
+                keyId: keyId,
+                sdJwt: sdJwt,
+                disclosures: disclosures,
+                disclose: ["proof_of_age"],
+                audience: request.aud,
+                nonce: request.nonce,
+                iat: now
+            )
+        }.value
+        var frames = try PresentationQR.encode(presentation)
+        frames.reverse()
+        return frames
+    }
+    #endif
+
+    nonisolated private static func signPresentation(service: String, keyId: String, sdJwt: String, disclosures: [DisclosureRecord], disclose: [String], audience: String, nonce: String, iat: Int) throws -> String {
+        let keys = SecureEnclaveKeyStore(service: service)
+        let signer = HolderSigner { data in
+            try keys.sign(keyId: keyId, data: data)
+        }
+        return try presentCredential(
+            sdJwt: sdJwt,
+            disclosures: disclosures,
+            disclose: disclose,
+            holder: signer,
+            aud: audience,
+            nonce: nonce,
+            iat: iat
+        )
+    }
+
+    private func requestBook() throws -> VerifierRequestBook {
+        if let requests { return requests }
+        let created = VerifierRequestBook(aud: try WalletFiles.verifierAudience(environment))
+        requests = created
+        return created
+    }
+
+    /// Applies a synchronous book change and stores that result. Callers do not write an older copy back after an await.
+    private func updateBook(_ body: (inout VerifierRequestBook) throws -> Void) throws {
+        var book = try requestBook()
+        try body(&book)
+        requests = book
+    }
+
+    private func verifierOptions(audience: String, nonce: String, vct: String, now: Int) throws -> VerifyOptions {
+        var trust = try TrustStore.bundled()
+        #if DEBUG
+        trust.keysByIssuer[DebugTestIssuer.iss] = [try DebugTestIssuer.jwk()]
+        #endif
+        return VerifyOptions(
+            expectedAud: audience,
+            expectedNonce: nonce,
+            expectedVct: vct,
+            now: now,
+            jwksByIssuer: trust.keysByIssuer,
+            statusLists: statusCache,
+            offline: true,
+            kbMaxAgeSeconds: PresentationQR.lifetimeSeconds
+        )
+    }
+
+    func readBackupBundle() throws -> BackupBundle {
+        let data = try Data(contentsOf: environment.backupURL)
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw WalletError(code: "malformed", message: "The backup file could not be read.")
+        }
+        return try parseBackupBundle(object)
+    }
+
+    private func sealedBackup(credentials: [StoredCredential]) throws -> BackupBundle {
+        let seed = try BackupKeyStore.load(service: environment.backupService)
+        let rows = try credentials.map(backupCredential(from:))
+        let bundle = try exportBackup(
+            credentials: rows,
+            exportedAt: Int(Date().timeIntervalSince1970),
+            key: .bip39Seed(seed)
+        )
+        let opened = try decryptBackup(bundle: bundle, key: .bip39Seed(seed))
+        guard opened.credentials.count == rows.count else {
+            throw WalletError(code: "malformed", message: "The backup did not include every credential.")
+        }
+        return bundle
+    }
+
+    private static let issuanceLock = NSLock()
+    private static var issuanceDepth: [String: Int] = [:]
+
+    static func beginBatchIssuance(service: String) {
+        issuanceLock.lock()
+        issuanceDepth[service, default: 0] += 1
+        issuanceLock.unlock()
+    }
+
+    static func endBatchIssuance(service: String) {
+        issuanceLock.lock()
+        let next = (issuanceDepth[service] ?? 1) - 1
+        if next > 0 {
+            issuanceDepth[service] = next
+        } else {
+            issuanceDepth[service] = nil
+        }
+        issuanceLock.unlock()
+    }
+
+    static func batchIssuanceInFlight(service: String) -> Bool {
+        issuanceLock.lock()
+        defer { issuanceLock.unlock() }
+        return (issuanceDepth[service] ?? 0) > 0
+    }
+
+    private func sweepStoredHolderState(now: Int, deviceKeyId: String) {
+        let keys = SecureEnclaveKeyStore(service: environment.holderService)
+        for index in identityBatches.indices {
+            _ = sweepUnusableCopies(&identityBatches[index], now: now, deleteKeys: keys)
+        }
+        let referenced = Set(credentials.map(\.holderKeyId) + identityBatches.flatMap { $0.copies.map(\.holderKeyId) })
+        if let ids = try? keys.holderKeyIds() {
+            for id in ids where id != deviceKeyId && !referenced.contains(id) {
+                try? keys.delete(keyId: id)
+            }
+        }
+        try? saveIdentityBatches()
+    }
+
+    private func saveIdentityBatches() throws {
+        guard let records else {
+            throw WalletError(code: "not_found", message: "The wallet is not open.")
+        }
+        try records.saveBatches(identityBatches)
+    }
+
+    private func refuseExistingWallet() throws {
+        let holders = holderKeyCount(service: environment.holderService)
+        if holders < 0 {
+            throw WalletError(code: "keychain", message: "The signing keys could not be read.")
+        }
+        if WalletFiles.protectsStoredWallet(environment)
+            || WalletFiles.recordKeyExists(environment)
+            || BackupKeyStore.exists(service: environment.backupService)
+            || holders > 0 {
+            throw WalletError(
+                code: "wallet_exists",
+                message: "A wallet is already on this device. Setup will not replace it."
+            )
+        }
+    }
+
+    func portableBackupData() throws -> Data {
+        guard let walletID = currentWalletID() else {
+            throw WalletError(code: "not_found", message: "The wallet is not open.")
+        }
+        let seed = try BackupKeyStore.load(service: environment.backupService)
+        let rows = try credentials.map(backupCredential(from:))
+        let wrap = try WalletFiles.loadBackupKeyWrap(environment)
+        let bundle = try exportPortableBackup(
+            credentials: rows,
+            exportedAt: Int(Date().timeIntervalSince1970),
+            walletID: walletID,
+            key: .bip39Seed(seed),
+            passkeyWrap: wrap
+        )
+        return try JSONSerialization.data(withJSONObject: portableBackupObject(bundle), options: [.sortedKeys])
+    }
+
+    func notePortableBackupSaved() {
+        let record = BackupHealthRecord(
+            savedAt: Int(Date().timeIntervalSince1970),
+            credentialIDs: credentials.map(\.credentialId)
+        )
+        try? WalletFiles.saveBackupHealth(record, environment: environment)
+        refreshBackupNudge()
+    }
+
+    func restorePortableBackup(data: Data, phrase: String) throws {
+        try refuseRestoreOverExistingWallet()
+        var phrase = phrase
+        defer { phrase.removeAll() }
+        let seed = try bip39BackupSeed(phrase: phrase)
+        phrase.removeAll()
+        try restorePortableBackup(data: data, seed: seed, verifiedWrap: nil, prf: nil)
+    }
+
+    func restorePortableBackup(data: Data, prf: Data) throws {
+        try refuseRestoreOverExistingWallet()
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw WalletError(code: "malformed", message: "The backup file could not be read.")
+        }
+        let bundle = try parsePortableBackup(object)
+        guard let wrap = bundle.passkeyWrap else {
+            throw WalletError(code: "not_found", message: "This backup has no passkey recovery. Use the 24-word phrase.")
+        }
+        let seed = try unwrapBackupKey(wrap, prf: prf, walletID: bundle.walletID)
+        try restorePortableBackup(data: data, seed: seed, verifiedWrap: wrap, prf: prf)
+    }
+
+    func addPasskeyBackupRecovery(using authorizer: any PasskeyAuthorizing = PlatformPasskeyAuthorizer()) async {
+        guard beginPasskey() else { return }
+        defer { endPasskey() }
+        guard stage == .ready, let walletID = currentWalletID() else {
+            passkeyMessage = "A 24-word recovery phrase is required before passkey recovery can be added."
+            return
+        }
+        do {
+            let seed = try BackupKeyStore.load(service: environment.backupService)
+            let material = preparePasskeyRegistration()
+            let salt = material.salt
+            let nonce = material.nonce
+            let existing = try WalletFiles.loadPasskeyWrap(environment)
+            let ceremony: PasskeyCeremony
+            if let existing {
+                ceremony = try await authorizer.assert(challenge: passkeyChallenge(), credentialID: existing.credentialID, prfSalt: salt)
+                guard ceremony.credentialID == existing.credentialID else {
+                    passkeyMessage = credentialMismatchMessage
+                    return
+                }
+            } else {
+                var created = try await authorizer.create(
+                    challenge: material.challenge,
+                    userID: material.userID,
+                    displayName: PasskeyRelyingParty.name,
+                    prfSalt: salt
+                )
+                if created.prfSupported, created.prfOutput == nil {
+                    created = try await authorizer.assert(challenge: passkeyChallenge(), credentialID: created.credentialID, prfSalt: salt)
+                }
+                ceremony = created
+            }
+            guard ceremony.prfSupported, let prf = ceremony.prfOutput else {
+                passkeyMessage = "This passkey did not return a PRF output. The 24-word phrase is still the way to restore a backup."
+                return
+            }
+            let wrapped = try wrapBackupKey(seed: seed, prf: prf, credentialID: ceremony.credentialID, walletID: walletID, salt: salt, nonce: nonce)
+            try WalletFiles.saveBackupKeyWrap(wrapped, environment)
+            passkeyRecoveryEnabled = true
+            passkeyMessage = "Passkey recovery can open a backup saved in Files. It does not replace the 24-word phrase. Restored credentials need a new signing key."
+        } catch is CancellationError {
+            passkeyMessage = canceledPasskeyMessage
+        } catch let error as ASAuthorizationError where error.code == .canceled {
+            passkeyMessage = canceledPasskeyMessage
+        } catch {
+            passkeyMessage = "Passkey recovery could not be added. The 24-word phrase is unchanged."
+        }
+    }
+
+    func usePasskeyUnlock(using authorizer: any PasskeyAuthorizing = PlatformPasskeyAuthorizer()) async {
+        if passkeyUnlockEnabled {
+            await assertPasskeyUnlock(using: authorizer)
+        } else {
+            await addPasskeyUnlock(using: authorizer)
+        }
+    }
+
+    func addPasskeyUnlock(using authorizer: any PasskeyAuthorizing) async {
+        guard beginPasskey() else { return }
+        defer { endPasskey() }
+        guard stage == .ready else {
+            passkeyMessage = "A 24-word recovery phrase is required before a passkey can be added."
+            return
+        }
+        guard let walletID = currentWalletID() else {
+            passkeyMessage = "This wallet could not be identified, so the passkey was not stored."
+            return
+        }
+        let material = preparePasskeyRegistration()
+        do {
+            let created = try await authorizer.create(
+                challenge: material.challenge,
+                userID: material.userID,
+                displayName: "Last1 Wallet",
+                prfSalt: material.salt
+            )
+            guard created.prfSupported else {
+                passkeyMessage = PasskeyRecordKeyWrap.unsupportedMessage
+                return
+            }
+            var prf = created.prfOutput
+            let credentialID = created.credentialID
+            if prf == nil {
+                guard !credentialID.isEmpty else {
+                    passkeyMessage = "Passkey quick unlock could not be completed. The 24-word phrase is unchanged."
+                    return
+                }
+                let asserted = try await authorizer.assert(
+                    challenge: passkeyChallenge(),
+                    credentialID: credentialID,
+                    prfSalt: material.salt
+                )
+                if asserted.credentialID != credentialID {
+                    passkeyMessage = credentialMismatchMessage
+                    return
+                }
+                prf = asserted.prfOutput
+            }
+            guard let prf else {
+                passkeyMessage = "This passkey supports PRF, but it did not return an output. Nothing was stored. The 24-word phrase is unchanged."
+                return
+            }
+            let recordKey = try WalletFiles.copyRecordKey(environment)
+            let result = try passkeyUnlockFromCeremony(
+                recordKey: recordKey,
+                credentialID: credentialID,
+                prf: prf,
+                prfSupported: true,
+                walletID: walletID,
+                salt: material.salt,
+                nonce: material.nonce
+            )
+            switch result {
+            case .unsupported:
+                passkeyMessage = PasskeyRecordKeyWrap.unsupportedMessage
+            case .wrapped(let wrapped):
+                try WalletFiles.savePasskeyWrap(wrapped, environment)
+                passkeyUnlockEnabled = true
+                passkeyMessage = "Passkey quick unlock is on for this device. It does not replace the 24-word phrase, and it does not survive a lost device. This passkey is not a signing key."
+            }
+        } catch is CancellationError {
+            passkeyMessage = canceledPasskeyMessage
+        } catch let error as ASAuthorizationError where error.code == .canceled {
+            passkeyMessage = canceledPasskeyMessage
+        } catch {
+            passkeyMessage = "Passkey quick unlock could not be completed. The 24-word phrase is unchanged."
+        }
+    }
+
+    func assertPasskeyUnlock(using authorizer: any PasskeyAuthorizing = PlatformPasskeyAuthorizer()) async {
+        guard beginPasskey() else { return }
+        defer { endPasskey() }
+        guard stage == .ready || stage == .needsRecovery else {
+            passkeyMessage = "A 24-word recovery phrase is required before a passkey can be used."
+            return
+        }
+        let wasLocked = stage == .needsRecovery
+        do {
+            guard let wrapped = try WalletFiles.loadPasskeyWrap(environment) else {
+                passkeyUnlockEnabled = false
+                passkeyMessage = "No passkey quick unlock is stored. The 24-word phrase is unchanged."
+                return
+            }
+            guard let walletID = currentWalletID() else {
+                passkeyMessage = "This wallet could not be identified, so the passkey was not used."
+                return
+            }
+            let ceremony = try await authorizer.assert(
+                challenge: passkeyChallenge(),
+                credentialID: wrapped.credentialID,
+                prfSalt: wrapped.salt
+            )
+            guard ceremony.credentialID == wrapped.credentialID else {
+                passkeyMessage = credentialMismatchMessage
+                return
+            }
+            guard ceremony.prfSupported, let prf = ceremony.prfOutput else {
+                passkeyMessage = PasskeyRecordKeyWrap.unsupportedMessage
+                return
+            }
+            let recordKey = try unwrapRecordKey(wrapped, prf: prf, walletID: walletID)
+            try WalletFiles.matchOrRestoreRecordKey(recordKey, environment)
+            if wasLocked {
+                try reopenAfterQuickUnlock()
+                passkeyMessage = "Passkey quick unlock restored the store key on this device. It does not replace the 24-word phrase, and it does not survive a lost device."
+            } else {
+                passkeyMessage = "Passkey quick unlock matched the store key on this device. It does not replace the 24-word phrase."
+            }
+        } catch let error as WalletError where error.code == "decrypt_failed" {
+            passkeyMessage = "This passkey did not unlock the store key. The 24-word phrase is unchanged."
+        } catch let error as WalletError where error.code == "passkey_wrap" || error.code == "store_unreadable" {
+            passkeyMessage = walletScreenMessage(error, fallback: "Passkey quick unlock could not be completed. The 24-word phrase is unchanged.")
+        } catch is CancellationError {
+            passkeyMessage = canceledPasskeyMessage
+        } catch let error as ASAuthorizationError where error.code == .canceled {
+            passkeyMessage = canceledPasskeyMessage
+        } catch {
+            passkeyMessage = "Passkey quick unlock could not be completed. The 24-word phrase is unchanged."
+        }
+    }
+
+    func removePasskeyUnlock() {
+        guard beginPasskey() else { return }
+        defer { endPasskey() }
+        WalletFiles.deletePasskeyWrap(environment)
+        passkeyUnlockEnabled = false
+        passkeyMessage = "Passkey quick unlock was removed from this wallet. The passkey stays in the password manager. The 24-word phrase is unchanged."
+    }
+
+    func beginPasskey() -> Bool {
+        guard !passkeyInFlight else { return false }
+        passkeyInFlight = true
+        return true
+    }
+
+    func endPasskey() {
+        passkeyInFlight = false
+    }
+
+    private func currentWalletID() -> String? {
+        guard case .ready(let record) = WalletFiles.readSetup(environment), !record.id.isEmpty else { return nil }
+        return record.id
+    }
+
+    private func reopenAfterQuickUnlock() throws {
+        guard case .ready(let record) = WalletFiles.readSetup(environment) else {
+            throw WalletError(code: "store_unreadable", message: "The wallet setup could not be read.")
+        }
+        try openReadyWallet(record)
+    }
+
+    private func openReadyWallet(_ record: SetupRecord) throws {
+        let store = try CredentialRecordStore(environment: environment)
+        credentials = try store.load()
+        identityBatches = try store.loadBatches()
+        records = store
+        keyBackend = KeyBackend(rawValue: record.keyBackend) ?? SecureEnclaveKeyStore.backend
+        if !Self.batchIssuanceInFlight(service: environment.holderService) {
+            sweepStoredHolderState(now: Int(Date().timeIntervalSince1970), deviceKeyId: record.deviceKeyId)
+        }
+        notice = nil
+        markReady()
+    }
+
+    private func markReady() {
+        passkeyUnlockEnabled = WalletFiles.passkeyWrapExists(environment)
+        passkeyRecoveryEnabled = (try? WalletFiles.loadBackupKeyWrap(environment)) != nil
+        stage = .ready
+        refreshBackupNudge()
+    }
+
+    private func restorePortableBackup(data: Data, seed: Data, verifiedWrap: PasskeyWrappedBackupKey?, prf: Data?) throws {
+        try refuseRestoreOverExistingWallet()
+        guard seed.count == 64 else {
+            throw WalletError(code: "malformed", message: "backup seed must be 64 bytes")
+        }
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw WalletError(code: "malformed", message: "The backup file could not be read.")
+        }
+        let bundle = try parsePortableBackup(object)
+        if bundle.v != portableBackupVersion {
+            throw WalletError(code: "malformed", message: "This backup file is not a version 2 wallet backup.")
+        }
+        let expected = bundle.walletID
+        if let verifiedWrap, let prf {
+            let openedSeed = try unwrapBackupKey(verifiedWrap, prf: prf, walletID: expected)
+            guard openedSeed == seed else {
+                throw WalletError(code: "decrypt_failed", message: "The passkey wrap does not open this backup.")
+            }
+        }
+        let opened = try decryptPortableBackup(bundle: bundle, key: .bip39Seed(seed), walletID: expected)
+        let restored = opened.credentials.map { credential -> StoredCredential in
+            StoredCredential(
+                credentialId: credential.credentialId,
+                sdJwt: credential.sdJwt,
+                disclosures: credential.disclosures.map(\.disclosure),
+                holderKeyId: "",
+                holderBinding: credential.holderBinding,
+                status: "needs re-issue",
+                statusIndex: credential.statusIndex,
+                statusURI: credential.statusURI,
+                vct: credential.vct,
+                iss: credential.iss,
+                claims: [],
+                needsReissue: true
+            )
+        }
+        try installRestoredWallet(seed: seed, walletID: expected, credentials: restored)
+        var recoveryNote = ""
+        if let verifiedWrap {
+            do {
+                try WalletFiles.saveBackupKeyWrap(verifiedWrap, environment)
+                passkeyRecoveryEnabled = true
+            } catch {
+                recoveryNote = " Passkey recovery was not set up on this device. The 24-word phrase still opens this wallet."
+            }
+        }
+        let health = BackupHealthRecord(savedAt: opened.exportedAt, credentialIDs: restored.map(\.credentialId))
+        try? WalletFiles.saveBackupHealth(health, environment: environment)
+        refreshBackupNudge()
+        notice = "Backup restored. These credentials need a new signing key before they can be presented. The Secure Enclave key was not in the backup." + recoveryNote
+    }
+
+    /// Restore installs a wallet only when this device does not already have one.
+    private func refuseRestoreOverExistingWallet() throws {
+        if stage == .ready || records != nil || currentWalletID() != nil || WalletFiles.protectsStoredWallet(environment) {
+            throw WalletError(
+                code: "wallet_exists",
+                message: "A wallet is already on this device. Restore will not replace it."
+            )
+        }
+    }
+
+    private func mergeStatusCacheFromDisk() {
+        let stored = WalletFiles.loadStatusCache(environment)
+        for (uri, entry) in stored.entries {
+            if let current = statusCache[uri], current.fetchedAt >= entry.fetchedAt {
+                continue
+            }
+            statusCache[uri] = entry
+        }
+        for (uri, checked) in stored.checkedAt {
+            if let current = statusCheckedAt[uri], current >= checked {
+                continue
+            }
+            statusCheckedAt[uri] = checked
+        }
+    }
+
+    /// Opens the credential store when the record key is available. A locked or missing store skips batch work.
+    private func openStoreForStatusRefresh() -> Bool {
+        if records != nil { return true }
+        guard WalletFiles.databaseExists(environment), WalletFiles.recordKeyExists(environment) else {
+            return false
+        }
+        do {
+            let store = try CredentialRecordStore(environment: environment)
+            let loaded = try store.load()
+            let batches = try store.loadBatches()
+            records = store
+            credentials = loaded
+            identityBatches = batches
+            return true
+        } catch {
+            records = nil
+            return false
+        }
+    }
+
+    private func installRestoredWallet(seed: Data, walletID: String, credentials restored: [StoredCredential]) throws {
+        try refuseExistingWallet()
+        var createdKeyID: String?
+        var createdBackupKey = false
+        var createdBackup = false
+        var createdStore = false
+        do {
+            try BackupKeyStore.save(seed: seed, service: environment.backupService)
+            createdBackupKey = true
+            let rows = try restored.map(backupCredential(from:))
+            let bundle = try exportBackup(credentials: rows, exportedAt: Int(Date().timeIntervalSince1970), key: .bip39Seed(seed))
+            try WalletFiles.writeBackup(bundle, environment: environment, mode: .createNew)
+            createdBackup = true
+            let created = try SecureEnclaveKeyStore(service: environment.holderService).generateSigningKey(requireUserPresence: true)
+            createdKeyID = created.id
+            try WalletFiles.writeSetup(
+                SetupRecord(id: walletID, recovery: "bip39", deviceKeyId: created.id, keyBackend: created.backend.rawValue),
+                environment: environment
+            )
+            createdStore = true
+            let store = try CredentialRecordStore(environment: environment)
+            try store.save(restored)
+            records = store
+            credentials = restored
+            keyBackend = created.backend
+            notice = nil
+            markReady()
+        } catch {
+            if let createdKeyID {
+                try? SecureEnclaveKeyStore(service: environment.holderService).delete(keyId: createdKeyID)
+            }
+            if createdBackupKey {
+                BackupKeyStore.delete(service: environment.backupService)
+            }
+            if createdStore {
+                WalletFiles.deleteRecordKey(environment)
+                WalletFiles.removeCreatedStore(environment)
+            }
+            if createdBackup {
+                WalletFiles.removeCreatedBackup(environment)
+            }
+            throw error
+        }
+    }
+
+    private func refreshBackupNudge() {
+        let health = WalletFiles.loadBackupHealth(environment)
+        backupNudge = BackupHealth.nudge(
+            savedAt: health?.savedAt,
+            savedCredentialIDs: Set(health?.credentialIDs ?? []),
+            currentCredentialIDs: Set(credentials.map(\.credentialId)),
+            now: Int(Date().timeIntervalSince1970)
+        )
+    }
+
+    private func enterRecovery(_ message: String) {
+        notice = message
+        passkeyUnlockEnabled = WalletFiles.passkeyWrapExists(environment)
+        stage = .needsRecovery
+    }
+
+    private var recoveryNotice: String {
+        "This wallet is already on this device, but it could not be opened. Starting setup again would erase it, so this screen does not create a new wallet."
+    }
+
+    private var quickUnlockNotice: String {
+        "The store key is missing on this device. Passkey quick unlock can restore it here. It does not replace the 24-word phrase, and it does not survive a lost device."
+    }
+
+    private var canceledPasskeyMessage: String {
+        "Passkey quick unlock was canceled. The 24-word phrase is unchanged."
+    }
+
+    private var credentialMismatchMessage: String {
+        "This passkey does not match the one stored for this wallet. The 24-word phrase is unchanged."
+    }
+}
+
+private final class BatchAuthentication: @unchecked Sendable {
+    let context = SecureEnclaveKeyStore.batchAuthenticationContext()
+}
+
+struct BatchPresentation: Equatable {
+    var presentation: String
+    var needsRefill: Bool
+    var jti: String
+}
+
+struct HeldPresentation: Equatable {
+    var frames: [String]
+    var audience: String
+    var nonce: String
+    var expiresAt: Date
+}
+
+struct VerifiedScan: Equatable {
+    var disclosed: [DisclosedClaim]
+    var holderBinding: String?
+    var status: String
+    var statusCacheAge: Int?
+}
+
+func scanStatusLabel(_ scan: VerifiedScan) -> String {
+    switch scan.status {
+    case "valid":
+        return "valid"
+    case "revoked":
+        return "revoked"
+    case "not_checked":
+        let age = readableCacheAge(scan.statusCacheAge ?? 0)
+        return "not checked (stale cache, \(age) old)"
+    default:
+        return "not checked"
+    }
+}
+
+func coversSensitiveScreen(sceneIsActive: Bool) -> Bool {
+    !sceneIsActive
+}
+
+protocol StatusListRefreshing: Sendable {
+    /// Fetches one status-list URL. Callers must not pass credential contents.
+    func refresh(uri: String, keys: [PublicJWK], now: Int) async throws -> StatusCacheEntry
+}
+
+struct URLSessionStatusRefresh: StatusListRefreshing {
+    func refresh(uri: String, keys: [PublicJWK], now: Int) async throws -> StatusCacheEntry {
+        let session = URLSession(configuration: .ephemeral)
+        return try await refreshStatusList(uri: uri, keys: keys, now: now, session: session)
+    }
+}
+
+func statusCacheAgeSeconds(fetchedAt: Int, now: Int) -> Int {
+    max(0, now - fetchedAt)
+}
+
+func readableCacheAge(_ seconds: Int) -> String {
+    let seconds = max(0, seconds)
+    if seconds < 60 {
+        return seconds == 1 ? "1 second" : "\(seconds) seconds"
+    }
+    if seconds < 3_600 {
+        let minutes = seconds / 60
+        let remainder = seconds % 60
+        let minuteText = minutes == 1 ? "1 minute" : "\(minutes) minutes"
+        if remainder == 0 { return minuteText }
+        let secondText = remainder == 1 ? "1 second" : "\(remainder) seconds"
+        return "\(minuteText), \(secondText)"
+    }
+    let hours = seconds / 3_600
+    let minutes = (seconds % 3_600) / 60
+    let hourText = hours == 1 ? "1 hour" : "\(hours) hours"
+    if minutes == 0 { return hourText }
+    let minuteText = minutes == 1 ? "1 minute" : "\(minutes) minutes"
+    return "\(hourText), \(minuteText)"
+}
+
+func offlineStatusMessage(fetchedAt: Int?, now: Int) -> String {
+    guard let fetchedAt else {
+        return "The status list could not be refreshed, and there is no cached list."
+    }
+    let age = readableCacheAge(statusCacheAgeSeconds(fetchedAt: fetchedAt, now: now))
+    return "The status list could not be refreshed. The cached list is \(age) old."
+}
+
+enum BackupHealth {
+    /// A saved file older than this gets a nudge. 30 days.
+    static let staleAfterSeconds = 30 * 24 * 60 * 60
+
+    static func nudge(savedAt: Int?, savedCredentialIDs: Set<String>, currentCredentialIDs: Set<String>, now: Int) -> String? {
+        guard let savedAt else {
+            return "No backup is saved in Files yet. Save one when you can. The 24-word phrase stays the way to restore it."
+        }
+        if !currentCredentialIDs.isSubset(of: savedCredentialIDs) {
+            return "New credentials are not in the saved backup."
+        }
+        if now - savedAt >= staleAfterSeconds {
+            return "The saved backup is more than 30 days old."
+        }
+        return nil
+    }
+}
+
+enum StatusRefreshTask {
+    static let identifier = "app.last1.wallet.status-refresh"
+}
+
+/// Screen text for a wallet error. The error code and the core message stay as they are.
+/// Message for a failed "Get my Last1 ID credential". `untrusted_issuer` means this build does not pin
+/// the server's credential key yet (see docs/CLIENT_REGISTRATION.md).
+func identityIssuanceMessage(_ error: Error) -> String {
+    if let walletError = error as? WalletError {
+        switch walletError.code {
+        case "untrusted_issuer":
+            return "Last1 ID sent your credential, but this version of Last1 Wallet cannot check Last1 ID's signature yet. Update the app, then try again."
+        case "invalid_token", "insufficient_scope", "access_denied", "unauthorized_client":
+            return "Last1 ID did not allow this wallet to download your credential. Try again later."
+        case "credential_request_denied":
+            return "Your Last1 ID has nothing to put in a credential yet. Verify your email, phone, or ID at last1.id, then try again."
+        case "issuer_not_configured":
+            return "Last1 ID cannot issue credentials right now. Try again later."
+        default:
+            break
+        }
+    }
+    return walletScreenMessage(error, fallback: "Your Last1 ID credential could not be downloaded.")
+}
+
+func walletScreenMessage(_ error: Error, fallback: String) -> String {
+    guard let walletError = error as? WalletError else { return fallback }
+    switch walletError.code {
+    case "holder_key_reused":
+        return "Restore tried to reuse the original signing key. Each credential needs a new signing key."
+    case "keychain" where mentionsHolderKey(walletError.message):
+        return "The signing key could not be used on this device."
+    case "not_found" where mentionsHolderKey(walletError.message):
+        return "The signing key is not on this device."
+    case "malformed" where mentionsHolderKey(walletError.message):
+        return "A signing key needs you to confirm on this device."
+    default:
+        if mentionsHolderKey(walletError.message) {
+            return "The signing key could not be used. Try again."
+        }
+        guard let first = walletError.message.first, first.isUppercase else { return fallback }
+        return walletError.message
+    }
+}
+
+private func mentionsHolderKey(_ message: String) -> Bool {
+    message.range(of: "holder key", options: .caseInsensitive) != nil
+}
+
+final class IssuerAuthBox: @unchecked Sendable {
+    weak var model: WalletModel?
+}
+
+final class IssuerWebAuth: NSObject, ASWebAuthenticationPresentationContextProviding, @unchecked Sendable {
+    private var session: ASWebAuthenticationSession?
+    private let onFinish: @Sendable (URL?, Error?) -> Void
+
+    init(onFinish: @escaping @Sendable (URL?, Error?) -> Void) {
+        self.onFinish = onFinish
+    }
+
+    func start(_ url: URL) -> Bool {
+        let onFinish = self.onFinish
+        let session = ASWebAuthenticationSession(
+            url: url,
+            callback: .https(host: Last1OAuthClient.redirectHost, path: Last1OAuthClient.redirectPath),
+            completionHandler: { callbackURL, error in
+                onFinish(callbackURL, error)
+            }
+        )
+        session.presentationContextProvider = self
+        self.session = session
+        return session.start()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        if let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) {
+            return window
+        }
+        return ASPresentationAnchor()
+    }
+}

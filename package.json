@@ -1,0 +1,21 @@
+{
+  "name": "last1-wallet",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "ts/packages/core",
+    "ts/packages/cli"
+  ],
+  "scripts": {
+    "test": "npm test -w @last1/wallet-core && npm test -w @last1/wallet-cli",
+    "test:browsers": "npm run build -w @last1/wallet-core && playwright test",
+    "generate-vectors": "npm run build -w @last1/wallet-core && node scripts/generate-vectors.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1"
+  }
+}

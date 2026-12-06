@@ -1,0 +1,412 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		E10000000000000000000018 /* Last1WalletHostApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000017 /* Last1WalletHostApp.swift */; };
+		E1000000000000000000001C /* HolderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000001B /* HolderTests.swift */; };
+		E1000000000000000000001E /* VectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000001D /* VectorTests.swift */; };
+		E1000000000000000000002B /* AcceptanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000002A /* AcceptanceTests.swift */; };
+		E1000000000000000000002D /* BackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000002C /* BackupTests.swift */; };
+		E1000000000000000000002F /* SoftwareHolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000002E /* SoftwareHolder.swift */; };
+		E10000000000000000000031 /* PresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000030 /* PresentationTests.swift */; };
+		E10000000000000000000020 /* Vectors in Resources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000001F /* Vectors */; };
+		E10000000000000000000026 /* Last1WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = E1000000000000000000000D /* Last1WalletCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		E10000000000000000000028 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E10000000000000000000002;
+			remoteInfo = Last1WalletHost;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		E10000000000000000000004 /* Last1WalletHost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Last1WalletHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000005 /* Last1WalletHostTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Last1WalletHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000017 /* Last1WalletHostApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Last1WalletHostApp.swift; sourceTree = "<group>"; };
+		E10000000000000000000019 /* Last1WalletHost.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Last1WalletHost.entitlements; sourceTree = "<group>"; };
+		E1000000000000000000001A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		E1000000000000000000001B /* HolderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HolderTests.swift; path = ../Tests/Last1WalletCoreTests/HolderTests.swift; sourceTree = SOURCE_ROOT; };
+		E1000000000000000000001D /* VectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VectorTests.swift; path = ../Tests/Last1WalletCoreTests/VectorTests.swift; sourceTree = SOURCE_ROOT; };
+		E1000000000000000000002A /* AcceptanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AcceptanceTests.swift; path = ../Tests/Last1WalletCoreTests/AcceptanceTests.swift; sourceTree = SOURCE_ROOT; };
+		E1000000000000000000002C /* BackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BackupTests.swift; path = ../Tests/Last1WalletCoreTests/BackupTests.swift; sourceTree = SOURCE_ROOT; };
+		E1000000000000000000002E /* SoftwareHolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SoftwareHolder.swift; path = ../Tests/Last1WalletCoreTests/SoftwareHolder.swift; sourceTree = SOURCE_ROOT; };
+		E10000000000000000000030 /* PresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PresentationTests.swift; path = ../Tests/Last1WalletCoreTests/PresentationTests.swift; sourceTree = SOURCE_ROOT; };
+		E1000000000000000000001F /* Vectors */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Vectors; path = ../Tests/Last1WalletCoreTests/Vectors; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		E10000000000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E10000000000000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E10000000000000000000026 /* Last1WalletCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		E10000000000000000000021 /* Last1WalletHost */ = {
+			isa = PBXGroup;
+			children = (
+				E10000000000000000000017 /* Last1WalletHostApp.swift */,
+				E10000000000000000000019 /* Last1WalletHost.entitlements */,
+				E1000000000000000000001A /* Info.plist */,
+			);
+			path = Last1WalletHost;
+			sourceTree = "<group>";
+		};
+		E10000000000000000000022 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				E1000000000000000000001B /* HolderTests.swift */,
+				E1000000000000000000001D /* VectorTests.swift */,
+				E1000000000000000000002A /* AcceptanceTests.swift */,
+				E1000000000000000000002C /* BackupTests.swift */,
+				E1000000000000000000002E /* SoftwareHolder.swift */,
+				E10000000000000000000030 /* PresentationTests.swift */,
+				E1000000000000000000001F /* Vectors */,
+			);
+			name = Tests;
+			sourceTree = "<group>";
+		};
+		E10000000000000000000023 = {
+			isa = PBXGroup;
+			children = (
+				E10000000000000000000021 /* Last1WalletHost */,
+				E10000000000000000000022 /* Tests */,
+				E10000000000000000000024 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E10000000000000000000024 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				E10000000000000000000004 /* Last1WalletHost.app */,
+				E10000000000000000000005 /* Last1WalletHostTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E10000000000000000000002 /* Last1WalletHost */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E1000000000000000000000E /* Build configuration list for PBXNativeTarget "Last1WalletHost" */;
+			buildPhases = (
+				E10000000000000000000006 /* Sources */,
+				E10000000000000000000007 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Last1WalletHost;
+			productName = Last1WalletHost;
+			productReference = E10000000000000000000004 /* Last1WalletHost.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E10000000000000000000003 /* Last1WalletHostTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E1000000000000000000000F /* Build configuration list for PBXNativeTarget "Last1WalletHostTests" */;
+			buildPhases = (
+				E10000000000000000000008 /* Sources */,
+				E10000000000000000000009 /* Frameworks */,
+				E1000000000000000000000A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E10000000000000000000027 /* PBXTargetDependency */,
+			);
+			name = Last1WalletHostTests;
+			packageProductDependencies = (
+				E1000000000000000000000D /* Last1WalletCore */,
+			);
+			productName = Last1WalletHostTests;
+			productReference = E10000000000000000000005 /* Last1WalletHostTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = E10000000000000000000010 /* Build configuration list for PBXProject "Last1WalletHost" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = E10000000000000000000023;
+			packageReferences = (
+				E1000000000000000000000B /* XCLocalSwiftPackageReference ".." */,
+			);
+			productRefGroup = E10000000000000000000024 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E10000000000000000000002 /* Last1WalletHost */,
+				E10000000000000000000003 /* Last1WalletHostTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E1000000000000000000000A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E10000000000000000000020 /* Vectors in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		E10000000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E10000000000000000000018 /* Last1WalletHostApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E10000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E1000000000000000000001C /* HolderTests.swift in Sources */,
+				E1000000000000000000001E /* VectorTests.swift in Sources */,
+				E1000000000000000000002B /* AcceptanceTests.swift in Sources */,
+				E1000000000000000000002D /* BackupTests.swift in Sources */,
+				E1000000000000000000002F /* SoftwareHolder.swift in Sources */,
+				E10000000000000000000031 /* PresentationTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		E10000000000000000000027 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E10000000000000000000002 /* Last1WalletHost */;
+			targetProxy = E10000000000000000000028 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		E10000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		E10000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		E10000000000000000000013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = Last1WalletHost/Last1WalletHost.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Last1WalletHost/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = last1.wallet.host;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		E10000000000000000000014 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = Last1WalletHost/Last1WalletHost.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Last1WalletHost/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = last1.wallet.host;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		E10000000000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = last1.wallet.host.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Last1WalletHost.app/Last1WalletHost";
+			};
+			name = Debug;
+		};
+		E10000000000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = last1.wallet.host.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Last1WalletHost.app/Last1WalletHost";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		E1000000000000000000000E /* Build configuration list for PBXNativeTarget "Last1WalletHost" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E10000000000000000000013 /* Debug */,
+				E10000000000000000000014 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E1000000000000000000000F /* Build configuration list for PBXNativeTarget "Last1WalletHostTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E10000000000000000000015 /* Debug */,
+				E10000000000000000000016 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E10000000000000000000010 /* Build configuration list for PBXProject "Last1WalletHost" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E10000000000000000000011 /* Debug */,
+				E10000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		E1000000000000000000000B /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E1000000000000000000000D /* Last1WalletCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E1000000000000000000000B /* XCLocalSwiftPackageReference ".." */;
+			productName = Last1WalletCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = E10000000000000000000001 /* Project object */;
+}

@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://wallet.example.test/vector.schema.json",
+  "title": "Last1 wallet test vector file",
+  "type": "object",
+  "required": ["spec", "vectors"],
+  "additionalProperties": false,
+  "properties": {
+    "spec": { "type": "string", "minLength": 1 },
+    "vectors": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/vector" }
+    }
+  },
+  "definitions": {
+    "vector": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["disclosure-digest", "reconstruct", "presentation", "unlinkable-pair"] },
+        "disclosure": { "type": "string" },
+        "digest": { "type": "string" },
+        "payload": { "type": "object" },
+        "disclosures": { "type": "array", "items": { "type": "string" } },
+        "expected": {},
+        "absent": { "type": "array", "items": { "type": "string" } },
+        "presentation": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "$ref": "#/definitions/sdJwtSegments" }
+          ]
+        },
+        "aud": { "type": "string" },
+        "nonce": { "type": "string" },
+        "now": { "type": "number" },
+        "jwksByIssuer": { "type": "object" },
+        "status": { "type": "object" },
+        "expect": { "type": "string" },
+        "profile": { "enum": ["last1", "sd-jwt"] },
+        "expectedVct": { "type": "string" },
+        "disclosureCount": { "type": "number" },
+        "presentClaims": { "type": "object" },
+        "absentClaims": { "type": "array", "items": { "type": "string" } },
+        "absentPlaintext": { "type": "array", "items": { "type": "string" } },
+        "left": { "type": "object" },
+        "right": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "disclosure-digest" } }, "required": ["kind"] },
+          "then": { "required": ["disclosure", "digest"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "reconstruct" } }, "required": ["kind"] },
+          "then": { "required": ["payload", "disclosures", "expected"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "presentation" } }, "required": ["kind"] },
+          "then": { "required": ["presentation", "aud", "nonce", "now", "jwksByIssuer", "expect"] }
+        },
+        {
+          "if": {
+            "allOf": [
+              { "properties": { "kind": { "const": "presentation" } }, "required": ["kind"] },
+              { "not": { "properties": { "profile": { "const": "sd-jwt" } }, "required": ["profile"] } }
+            ]
+          },
+          "then": { "required": ["status"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "unlinkable-pair" } }, "required": ["kind"] },
+          "then": { "required": ["left", "right", "now", "jwksByIssuer", "status"] }
+        }
+      ]
+    },
+    "sdJwtSegments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        ]
+      }
+    }
+  }
+}

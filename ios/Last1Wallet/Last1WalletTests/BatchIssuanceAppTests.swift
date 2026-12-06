@@ -1,0 +1,416 @@
+import XCTest
+import Security
+@_spi(Testing) import Last1WalletCore
+@testable import Last1Wallet
+
+@MainActor
+final class BatchIssuanceAppTests: XCTestCase {
+    private var environment: WalletEnvironment!
+
+    override func setUpWithError() throws {
+        let base = try XCTUnwrap(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+        environment = WalletEnvironment(
+            root: base.appendingPathComponent("last1-wallet-tests/\(UUID().uuidString)", isDirectory: true),
+            holderService: "last1.wallet.test.holder.\(UUID().uuidString)",
+            storeService: "last1.wallet.test.store.\(UUID().uuidString)",
+            backupService: "last1.wallet.test.backup.\(UUID().uuidString)"
+        )
+    }
+
+    override func tearDownWithError() throws {
+        if let environment {
+            WalletFiles.reset(environment)
+        }
+        environment = nil
+    }
+
+    func testHolderProofsComeFromTheKeyStore() throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let keys = SecureEnclaveKeyStore(service: environment.holderService)
+        let origin = "https://auth.last1.id"
+        let nonce = "dummyNonceValue12"
+        let now = Int(Date().timeIntervalSince1970)
+        var proofs: [HolderProof] = []
+        for _ in 0..<2 {
+            let created = try keys.generateSigningKey(requireUserPresence: true)
+            let proof = try openID4VCIProof(
+                keyId: created.id,
+                jwk: created.jwk,
+                audience: origin,
+                nonce: nonce,
+                iat: now,
+                signer: HolderSigner { try keys.sign(keyId: created.id, data: $0) }
+            )
+            proofs.append(proof)
+        }
+        XCTAssertNotEqual(proofs[0].jwk.x, proofs[1].jwk.x)
+        for proof in proofs {
+            let checked = try validateHolderProof(proof.jwt, audience: origin, nonce: nonce, now: now)
+            XCTAssertEqual(checked.x, proof.jwk.x)
+            XCTAssertEqual(try keys.sign(keyId: proof.keyId, data: Data("ping".utf8)).count, 64)
+            try keys.delete(keyId: proof.keyId)
+            XCTAssertThrowsError(try keys.publicJWK(keyId: proof.keyId))
+        }
+        #if targetEnvironment(simulator)
+        XCTAssertEqual(SecureEnclaveKeyStore.backend, .simulatorSoftwareFallback)
+        #else
+        XCTAssertEqual(SecureEnclaveKeyStore.backend, .secureEnclave)
+        #endif
+        XCTAssertEqual(model.identityBatches, [])
+    }
+
+    func testGetLast1IDCredentialStoresAndPresentsTheBatch() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareP256Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+
+        let placeholder = TrustStore(placeholders: [origin])
+        await model.downloadIdentityCredential(bearer: "session-token", trust: placeholder, transport: IssuingTransport(issuer: issuer, origin: origin))
+        XCTAssertNil(model.activeIdentityBatch)
+        XCTAssertTrue(model.issuanceMessage?.contains("cannot check") == true)
+        XCTAssertFalse(model.issuanceInFlight)
+
+        let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
+        await model.downloadIdentityCredential(bearer: "session-token", trust: trust, transport: IssuingTransport(issuer: issuer, origin: origin))
+        XCTAssertNil(model.issuanceMessage)
+        let batch = try XCTUnwrap(model.activeIdentityBatch)
+        XCTAssertEqual(model.identityCopiesUnused, batch.copies.count)
+        XCTAssertEqual(model.identityClaims, decodeDisclosureClaims(batch.copies[0].disclosures))
+
+        let now = Int(Date().timeIntervalSince1970)
+        let request = VerifierRequest(nonce: "verifier-nonce-get", aud: "https://verifier-get.example.test", expiresAt: now + 300)
+        let held = try await model.presentIdentity(disclose: [], request: request, trust: trust)
+        XCTAssertFalse(held.frames.isEmpty)
+        XCTAssertEqual(held.audience, request.aud)
+        XCTAssertEqual(model.identityCopiesUnused, batch.copies.count - 1)
+    }
+
+    func testIdentityIssuanceMessagesExplainServerDenials() {
+        XCTAssertTrue(identityIssuanceMessage(WalletError(code: "credential_request_denied", message: "x")).contains("nothing to put"))
+        XCTAssertTrue(identityIssuanceMessage(WalletError(code: "untrusted_issuer", message: "x")).contains("Update the app"))
+        XCTAssertEqual(identityIssuanceMessage(URLError(.notConnectedToInternet)), "Your Last1 ID credential could not be downloaded.")
+    }
+
+    func testIssuePresentAndRevokeDeleteHolderKeys() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let baseline = keychainCount(service: environment.holderService)
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareP256Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+        let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
+        let failing = StatusTransport(status: 500)
+        do {
+            _ = try await model.issueIdentityBatch(origin: origin, bearer: "session-token", count: 1, trust: trust, transport: failing)
+            XCTFail("expected the issuer error")
+        } catch let error as WalletError {
+            XCTAssertEqual(error.code, "server_error")
+        }
+        XCTAssertEqual(model.identityBatches, [])
+        XCTAssertEqual(keychainCount(service: environment.holderService), baseline)
+
+        let issuing = IssuingTransport(issuer: issuer, origin: origin)
+        let batch = try await model.issueIdentityBatch(origin: origin, bearer: "session-token", count: 2, advertisedBatchSize: 2, trust: trust, transport: issuing)
+        issuing.forcedJti = batch.copies[0].jti
+        do {
+            _ = try await model.issueIdentityBatch(origin: origin, bearer: "session-token", count: 1, trust: trust, transport: issuing)
+            XCTFail("expected the stored batch to reject the duplicate")
+        } catch let error as WalletError {
+            XCTAssertEqual(error.code, "duplicate_jti")
+        }
+        issuing.forcedJti = nil
+        XCTAssertEqual(keychainCount(service: environment.holderService), baseline + 2)
+        XCTAssertEqual(batch.copies.count, 2)
+        XCTAssertEqual(keychainCount(service: environment.holderService), baseline + 2)
+        let relaunch = WalletModel(environment: environment)
+        relaunch.bootstrap()
+        XCTAssertEqual(relaunch.identityBatches.map(\.batchId), [batch.batchId])
+
+        let now = Int(Date().timeIntervalSince1970)
+        let first = VerifierRequest(nonce: "verifier-nonce-1", aud: "https://verifier-a.example.test", expiresAt: now + 300)
+        let presented = try await model.presentFromBatch(request: first, disclose: [], trust: trust)
+        let binding = try unverifiedKeyBinding(presented.presentation)
+        XCTAssertEqual(binding.audience, first.aud)
+        XCTAssertEqual(binding.nonce, first.nonce)
+        let again = try await model.presentFromBatch(request: first, disclose: [], trust: trust)
+        XCTAssertEqual(again.jti, presented.jti)
+        let second = VerifierRequest(nonce: "verifier-nonce-2", aud: "https://verifier-b.example.test", expiresAt: now + 300)
+        do {
+            _ = try await model.presentFromBatch(request: second, disclose: [], trust: trust)
+            XCTFail("expected the audience limit")
+        } catch let error as WalletError {
+            XCTAssertEqual(error.code, "audience_rate_limited")
+        }
+        XCTAssertEqual(keychainCount(service: environment.holderService), baseline + 2)
+        let expired = VerifierRequest(nonce: "verifier-nonce-3", aud: "https://verifier-c.example.test", expiresAt: now - 1)
+        do {
+            _ = try await model.presentFromBatch(request: expired, disclose: [], trust: trust)
+            XCTFail("expected an expired request")
+        } catch let error as WalletError {
+            XCTAssertEqual(error.code, "request_expired")
+        }
+
+        let revoking = StatusTransport(status: 200, body: try JSONSerialization.data(withJSONObject: [
+            "batch_id": batch.batchId,
+            "status": "revoked",
+        ]))
+        try await model.revokeIdentityBatch(id: batch.batchId, origin: origin, bearer: "session-token", transport: revoking)
+        XCTAssertEqual(model.identityBatches.first?.revoked, true)
+        XCTAssertEqual(keychainCount(service: environment.holderService), baseline)
+    }
+
+    func testPresentIsBlockedWhileRevokeIsInFlight() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let baseline = keychainCount(service: environment.holderService)
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareP256Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+        let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
+        let batch = try await model.issueIdentityBatch(
+            origin: origin,
+            bearer: "session-token",
+            count: 2,
+            advertisedBatchSize: 2,
+            trust: trust,
+            transport: IssuingTransport(issuer: issuer, origin: origin)
+        )
+        let gate = HoldingRevoke(batchId: batch.batchId)
+        let revoke = Task { try await model.revokeIdentityBatch(id: batch.batchId, origin: origin, bearer: "session-token", transport: gate) }
+        for _ in 0..<50 where !gate.isWaiting {
+            await Task.yield()
+        }
+        XCTAssertTrue(gate.isWaiting)
+        let now = Int(Date().timeIntervalSince1970)
+        let request = VerifierRequest(nonce: "verifier-nonce-1", aud: "https://verifier-a.example.test", expiresAt: now + 300)
+        do {
+            _ = try await model.presentFromBatch(request: request, disclose: [], trust: trust)
+            XCTFail("expected the in-flight revoke to block presentation")
+        } catch let error as WalletError {
+            XCTAssertEqual(error.code, "batch_exhausted")
+        }
+        gate.release()
+        try await revoke.value
+        XCTAssertEqual(model.identityBatches.first?.revoked, true)
+        XCTAssertEqual(keychainCount(service: environment.holderService), baseline)
+    }
+
+    func testLaunchSweepRemovesExpiredCopiesAndUnreferencedHolderKeys() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let baseline = keychainCount(service: environment.holderService)
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareP256Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+        let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
+        _ = try await model.issueIdentityBatch(
+            origin: origin,
+            bearer: "session-token",
+            count: 2,
+            advertisedBatchSize: 2,
+            trust: trust,
+            transport: IssuingTransport(issuer: issuer, origin: origin)
+        )
+        let store = try CredentialRecordStore(environment: environment)
+        var stored = try store.loadBatches()
+        let expiredJti = stored[0].copies[0].jti
+        let expiredKey = stored[0].copies[0].holderKeyId
+        let keptKey = stored[0].copies[1].holderKeyId
+        stored[0].copies[0].exp = 1
+        try store.saveBatches(stored)
+        let keys = SecureEnclaveKeyStore(service: environment.holderService)
+        let orphan = try keys.generateSigningKey(requireUserPresence: true)
+        let relaunch = WalletModel(environment: environment)
+        relaunch.bootstrap()
+        XCTAssertEqual(relaunch.stage, .ready)
+        let copies = try XCTUnwrap(relaunch.identityBatches.first).copies
+        XCTAssertFalse(copies.contains(where: { $0.holderKeyId == expiredKey }))
+        XCTAssertTrue(copies.contains(where: { $0.holderKeyId == keptKey }))
+        XCTAssertTrue(try XCTUnwrap(relaunch.identityBatches.first).assignedJtis.contains(expiredJti))
+        XCTAssertThrowsError(try keys.publicJWK(keyId: orphan.id))
+        XCTAssertThrowsError(try keys.publicJWK(keyId: expiredKey))
+        XCTAssertNoThrow(try keys.publicJWK(keyId: keptKey))
+        XCTAssertEqual(keychainCount(service: environment.holderService), baseline + 1)
+    }
+
+    func testBootstrapDoesNotSweepAnOpenWalletOrAnIssuanceInFlight() throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let keys = SecureEnclaveKeyStore(service: environment.holderService)
+        let pending = try keys.generateSigningKey(requireUserPresence: true)
+        model.bootstrap()
+        XCTAssertEqual(model.stage, .ready)
+        XCTAssertNoThrow(try keys.publicJWK(keyId: pending.id))
+
+        WalletModel.beginBatchIssuance(service: environment.holderService)
+        defer { WalletModel.endBatchIssuance(service: environment.holderService) }
+        let other = WalletModel(environment: environment)
+        other.bootstrap()
+        XCTAssertEqual(other.stage, .ready)
+        XCTAssertNoThrow(try keys.publicJWK(keyId: pending.id))
+        try keys.delete(keyId: pending.id)
+    }
+
+    func testPresentationPrefersTheBatchAlreadyAssignedToTheVerifier() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareP256Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+        let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
+        let transport = IssuingTransport(issuer: issuer, origin: origin)
+        let first = try await model.issueIdentityBatch(origin: origin, bearer: "session-token", count: 1, trust: trust, transport: transport)
+        let second = try await model.issueIdentityBatch(origin: origin, bearer: "session-token", count: 1, trust: trust, transport: transport)
+        let store = try CredentialRecordStore(environment: environment)
+        var stored = try store.loadBatches()
+        let audience = "https://verifier-a.example.test"
+        stored[1].assignedAudience[audience] = stored[1].copies[0].jti
+        stored[1].assignedJtis = [stored[1].copies[0].jti]
+        try store.saveBatches(stored)
+        let relaunch = WalletModel(environment: environment)
+        relaunch.bootstrap()
+        let now = Int(Date().timeIntervalSince1970)
+        let request = VerifierRequest(nonce: "verifier-nonce-assigned", aud: audience, expiresAt: now + 300)
+        let presented = try await relaunch.presentFromBatch(request: request, disclose: [], trust: trust)
+        XCTAssertEqual(presented.jti, second.copies[0].jti)
+        XCTAssertNotEqual(presented.jti, first.copies[0].jti)
+        XCTAssertNil(relaunch.identityBatches[0].assignedAudience[audience])
+        XCTAssertEqual(relaunch.identityBatches[1].assignedAudience[audience], second.copies[0].jti)
+    }
+}
+
+private func keychainCount(service: String) -> Int {
+    let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: service,
+        kSecUseDataProtectionKeychain as String: true,
+        kSecMatchLimit as String: kSecMatchLimitAll,
+        kSecReturnAttributes as String: true,
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound { return 0 }
+    return (item as? [Any])?.count ?? 0
+}
+
+private func compact(_ issued: IssuedCredential) -> String {
+    ([issued.sdJwt] + issued.disclosures.map(\.disclosure)).joined(separator: "~") + "~"
+}
+
+private final class IssuingTransport: OpenID4VCITransport, @unchecked Sendable {
+    let issuer: SoftwareP256Key
+    let origin: String
+    var forcedJti: String?
+    var nextStatusIndex = 0
+    init(issuer: SoftwareP256Key, origin: String) {
+        self.issuer = issuer
+        self.origin = origin
+    }
+
+    func post(path: String, body: Data?, bearer: String) async throws -> OpenID4VCIResponse {
+        if path == "/openid4vci/nonce" {
+            return OpenID4VCIResponse(status: 200, body: Data(#"{"c_nonce":"dummyNonceValue12","nonce":"dummyNonceValue12"}"#.utf8))
+        }
+        let issued = try credentials(body)
+        return OpenID4VCIResponse(status: 200, body: try JSONSerialization.data(withJSONObject: [
+            "batch_id": UUID().uuidString.lowercased(),
+            "credentials": issued,
+        ]))
+    }
+
+    private func credentials(_ body: Data?) throws -> [[String: String]] {
+        let object = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any]
+        let proofs = (object?["proofs"] as? [String: Any])?["jwt"] as? [String] ?? []
+        let now = Int(Date().timeIntervalSince1970)
+        var credentials: [[String: String]] = []
+        for (index, jwt) in proofs.enumerated() {
+            let jwk = try validateHolderProof(jwt, audience: origin, nonce: "dummyNonceValue12", now: now)
+            let issued = try issueSoftwareCredential(
+                issuer: issuer,
+                holder: SoftwareP256Key(),
+                iss: origin,
+                vct: origin + "/vct/identity",
+                statusURI: origin + "/statuslists/list-1",
+                claims: [],
+                now: now,
+                lifetimeSeconds: 86_400,
+                statusIndex: forcedJti == nil ? nextStatusIndex + index : 9,
+                holderPublicJWK: jwk,
+                credentialId: forcedJti
+            )
+            credentials.append(["credential": compact(issued)])
+        }
+        if forcedJti == nil { nextStatusIndex += proofs.count }
+        return credentials
+    }
+}
+
+private final class StatusTransport: OpenID4VCITransport, @unchecked Sendable {
+    let status: Int
+    let body: Data
+    init(status: Int, body: Data = Data()) {
+        self.status = status
+        self.body = body
+    }
+
+    func post(path: String, body: Data?, bearer: String) async throws -> OpenID4VCIResponse {
+        if path == "/openid4vci/nonce" {
+            return OpenID4VCIResponse(status: 200, body: Data(#"{"c_nonce":"dummyNonceValue12","nonce":"dummyNonceValue12"}"#.utf8))
+        }
+        return OpenID4VCIResponse(status: status, body: self.body)
+    }
+}
+
+private final class HoldingRevoke: OpenID4VCITransport, @unchecked Sendable {
+    let batchId: String
+    private let lock = NSLock()
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var waiting = false
+
+    init(batchId: String) {
+        self.batchId = batchId
+    }
+
+    var isWaiting: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return waiting
+    }
+
+    func post(path: String, body: Data?, bearer: String) async throws -> OpenID4VCIResponse {
+        await waitUntilReleased()
+        return OpenID4VCIResponse(status: 200, body: try JSONSerialization.data(withJSONObject: [
+            "batch_id": batchId,
+            "status": "revoked",
+        ]))
+    }
+
+    func release() {
+        lock.lock()
+        let continuation = waiter
+        waiter = nil
+        lock.unlock()
+        continuation?.resume()
+    }
+
+    private func waitUntilReleased() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            store(continuation)
+        }
+    }
+
+    private func store(_ continuation: CheckedContinuation<Void, Never>) {
+        lock.lock()
+        waiting = true
+        waiter = continuation
+        lock.unlock()
+    }
+}

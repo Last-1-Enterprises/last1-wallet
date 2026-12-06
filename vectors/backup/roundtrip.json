@@ -1,0 +1,38 @@
+{
+  "spec": "BIP-39 official test vector (256 zero entropy bits, 23 times abandon, then art) plus example vault blobs from the TypeScript library. Public test data. This phrase is not a recovery phrase for any wallet.",
+  "phraseSource": "BIP-39 test vector",
+  "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+  "phraseSeedHex": "408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840",
+  "prfBase64Url": "ERERERERERERERERERERERERERERERERERERERERERE",
+  "passphrase": "correct horse battery staple",
+  "phraseBundle": {
+    "v": 1,
+    "format": "last1-wallet-backup",
+    "kdf": "hkdf-sha256",
+    "ikm": "bip39",
+    "salt": "LcDuxlHa5kG0pxx2QU_TPA",
+    "iv": "BgmSG69rJfRkIW95",
+    "ciphertext": "eZy0TqpMwA_SMS_fmiw4flWayXzdHy-rPi1HPIoElWX4S5X39KoG6qAH14I1OtFuERX0FPMcM9x2PDXUnD-0fTpxJkHkXqWBr9RdxogP2tJP6KUsmWwnbsPCyyFmKzgi-xFIir-Gk7oUuJnTNJ5q9ojKtIBaPqLU2ohK8VqkL0i1LQC7AKgvxcMKVPWkrMsMJBXAghdKHFBfUnGb6A5esdhGGF0K60gmZ3vFsvLMYl7KMiwTwXVz0_JmmbRnNI9fszzV32zJ0eBmVwee103w0fthCeGSI6BKUPi-D-IfXmtFPiCvj2ujl6n0HzhQF_h8Kt1bwaWFwGrnSA10Uhj-FKhSXkF3qlOPMJKjdcKmkLpEpi1vrJ83DdChg5oBFp9vNvCwM1-0HT7ibmmbrl9_GH_cTRWZQIyGLEC0hChLKf5lgl7aGLthg6W8bZlIg1OSHx1mNoYIhSSULQk3zY_Waqsi9iJVie7MC5Km5wShB_unSJGRJ5Bq6LLwuECScnz1tBzTkxLeR1fYU6eMdx9UZ3weYSKFsmzcuy8GxcWptkqNFSvuzG8lZaJle-A9dfFfOwLR6Ix7yu-gALQaTEIFyIkBsKG8doMK-aN1-1RPjdeB2w4vTmBLrshMHggsOHtjCEDwh3iNA8v7H8JjaM0If1vSYRlWGyCGO47RpbgXwByRoxpYB4hIPHr5LO_uidrZ8HZ1RvRi3HzqXEW1VoSrjMcj6lk_VN7fbXQtGBgP3TzG8QjuufyYAUP5i0Nsp3_Ayh1FZGRXiFu9e-N3NtFNr9qNuWDEa_ZjKoMv1zLVC4YPV6oQ-HyaLPkeItUj5QR647jkSvAK"
+  },
+  "prfBundle": {
+    "v": 1,
+    "format": "last1-wallet-backup",
+    "kdf": "hkdf-sha256",
+    "ikm": "prf",
+    "salt": "LWGr4l1K8ljhAxPKFG7acQ",
+    "iv": "BHt2R35td_FvBggx",
+    "ciphertext": "Yfr1BZ3Z28TLnj0cWUrWDxyZWebwyKi2tId9J5h7PHPHVuIGjDwMV_Gw03yvE7dyNH7WOnDZCzjzz-umeGYfrGulJsWFQjCAXX1VvaLk0o13Oq9k9kUr4xJkWHUZqSfVkRxQFAEFsJ6XDjCgmVKPXEMxxd6yxiQOqRAiRVjbcaXleK-BlMxrtBGdHfS9QMOOQ9qK1uIDI88hDMlvs6jRN_n06jih1pUV2hAC6JlOpdvCBNEmiKGI5K-T37-5m9mHqroZB2LnPVx3Mv5xYtIZ5wZRbMHOhBSYqfs5IXg3DtSlO5dctjfMf5LumGVtxqk4h2_umkWgGxgCKhTAPjC64qwGI1JAqZkQM7cjIdp4oblXjCeSNSCDTitPKo2Yx5fBhoZjalxQirgOYqDK9NIVkFCkHsSdDZZQjqHWiPWD-I0Bb4KHZcEzN2EZBDhRw1dOueshW9c3nq1Q8gBvaA6cbH_1IIEtU_HIAXmLGcOgScSj9yXD_-cpi4B4SfwRhr0MbaLwXzOUqO2m2BEaqyf2CbyTWLjNK6p-mPCQNGO2NVDtdcv1k26u_D9Yu8KV0U_KB0vxgeCgdzO6pgnSz2HBLU-FIldaZqoVIK-F_3S1q__jlDh3DVvW_9NtX4EqpVnX8eAV5bnUZchaRd7awqhDMDd1AzxmijExBH5p_oc-0_UzqR1Bxne7B6QnrTBvCS-DGG6a7ExHWkJ5ey67Rk59mx1W__ZYGd0Y2IjLJwmn-US63c5fTj-8SYtAddmRHG0G5dqBBoZVDulACg_xn3NWCtEhBVtSrUp_dc4d5fL9UpTNfQU5PseaUGVL6RhgsiflP5CX1zTc"
+  },
+  "expected": {
+    "credentialId": "cred-example",
+    "sdJwt": "example-sdjwt",
+    "vct": "https://credentials.example.test/proof-of-age",
+    "iss": "https://issuer.example.test",
+    "holderBinding": "software",
+    "used": false,
+    "statusIdx": 0
+  },
+  "vaultPassphraseBlob": "{\"v\":2,\"kdf\":\"pbkdf2-sha256\",\"salt\":\"uGjyL_0LBbKKYNaR_zdpGw\",\"iv\":\"rsznvfkd1c7yTNBG\",\"ciphertext\":\"I4qPwwbFCT_-bPQuFf66KTMFdXDZkAuY_Vn30GUSHXAr5pSJZQrlXfWYGjZ3HFJdvbvq1Hkh5RuGdF6uUb6iJ73NEw\",\"iterations\":600000}",
+  "vaultPrfBlob": "{\"v\":2,\"kdf\":\"hkdf-sha256-prf\",\"salt\":\"FeUlrL6zmOypo9Udg04xhw\",\"iv\":\"W5uF4Kn6pNE_2BPZ\",\"ciphertext\":\"BeP-s8bxBe7s25pAk51RGlNVTKNHqbD6Gdt4OoGsjoIRPRjdckuXli6AyFqbAr_6FhTiN6CVivMOXfoJUW820R3D7A\"}",
+  "vaultCredentialId": "cred-example"
+}

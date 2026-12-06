@@ -1,0 +1,15 @@
+node_modules/
+dist/
+playwright-report/
+test-results/
+blob-report/
+.DS_Store
+*.pem
+.env
+.env.*
+.swiftpm/
+.build/
+xcuserdata/
+ios/Last1Wallet/Config/Signing.local.xcconfig
+swift/Last1WalletCore/Tests/Last1WalletCoreTests/Vectors/*
+!swift/Last1WalletCore/Tests/Last1WalletCoreTests/Vectors/.gitkeep

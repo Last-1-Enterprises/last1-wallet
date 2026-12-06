@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Last1 wallet browser harness</title>
+<script type="module">
+  import { EncryptedVault, IndexedDbKeyStore, IndexedDbVaultStore } from "../dist/src/index.js";
+  window.__wallet = { EncryptedVault, IndexedDbKeyStore, IndexedDbVaultStore };
+  window.__ready = true;
+</script>

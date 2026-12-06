@@ -1,0 +1,23 @@
+name: Security
+
+# Pins last1-security single-job scan (squash 495fd7b).
+# Do not pass runs-on: the reusable workflow defaults to the self-hosted
+# l1e-linux / l1e-scan pool. Jobs are Linux-only.
+# Fork PRs are skipped. The reusable workflow is not given secrets.
+# Do not add pull_request_target. Do not pass secrets to the reusable workflow.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: Last-1-Enterprises/last1-security/.github/workflows/security.yml@0f6f13bf0f3631ecd8df600fd96684a45ba5c823
+    with:
+      package_manager: npm

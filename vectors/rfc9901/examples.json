@@ -1,0 +1,179 @@
+{
+  "spec": "RFC 9901 (November 2025), sections 4.2 and 6.3 and Appendix A.1",
+  "vectors": [
+    {
+      "id": "rfc9901-4.2.3-family-name",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJfMjZiYzRMVC1hYzZxMktJNmNCVzVlcyIsICJmYW1pbHlfbmFtZSIsICJNw7ZiaXVzIl0",
+      "digest": "X9yH0Ajrdm1Oij4tWso9UzzKJvPoDxwmuEcO3XAdRC0"
+    },
+    {
+      "id": "rfc9901-4.2.2-nationality-fr",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJsa2x4RjVqTVlsR1RQVW92TU5JdkNBIiwgIkZSIl0",
+      "digest": "w0I8EKcdCtUPkGCNUrfwVp2xEgNjtoIDlOxc9-PlOhs"
+    },
+    {
+      "id": "rfc9901-a1-sub",
+      "kind": "disclosure-digest",
+      "disclosure": "WyIyR0xDNDJzS1F2ZUNmR2ZyeU5STjl3IiwgInN1YiIsICI2YzVjMGE0OS1iNTg5LTQzMWQtYmFlNy0yMTkxMjJhOWVjMmMiXQ",
+      "digest": "X6ZAYOII2vPN40V7xExZwVwz7yRmLNcVwt5DL8RLv4g"
+    },
+    {
+      "id": "rfc9901-a1-given-name",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJlbHVWNU9nM2dTTklJOEVZbnN4QV9BIiwgImdpdmVuX25hbWUiLCAiXHU1OTJhXHU5MGNlIl0",
+      "digest": "ommFAicVT8LGHCB0uywx7fYuo3MHYKO15cz-RZEYM5Q"
+    },
+    {
+      "id": "rfc9901-a1-family-name",
+      "kind": "disclosure-digest",
+      "disclosure": "WyI2SWo3dE0tYTVpVlBHYm9TNXRtdlZBIiwgImZhbWlseV9uYW1lIiwgIlx1NWM3MVx1NzUzMCJd",
+      "digest": "C9inp6YoRaEXR427zYJP7Qrk1WH_8bdwOA_YUrUnGQU"
+    },
+    {
+      "id": "rfc9901-a1-email",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJlSThaV205UW5LUHBOUGVOZW5IZGhRIiwgImVtYWlsIiwgIlwidW51c3VhbCBlbWFpbCBhZGRyZXNzXCJAZXhhbXBsZS5qcCJd",
+      "digest": "Kuet1yAa0HIQvYnOVd59hcViO9Ug6J2kSfqYRBeowvE"
+    },
+    {
+      "id": "rfc9901-a1-phone",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJRZ19PNjR6cUF4ZTQxMmExMDhpcm9BIiwgInBob25lX251bWJlciIsICIrODEtODAtMTIzNC01Njc4Il0",
+      "digest": "s0BKYsLWxQQeU8tVlltM7MKsIRTrEIa1PkJmqxBBf5U"
+    },
+    {
+      "id": "rfc9901-a1-street",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJBSngtMDk1VlBycFR0TjRRTU9xUk9BIiwgInN0cmVldF9hZGRyZXNzIiwgIlx1Njc3MVx1NGVhY1x1OTBmZFx1NmUyZlx1NTMzYVx1ODI5ZFx1NTE2Y1x1NTcxMlx1ZmYxNFx1NGUwMVx1NzZlZVx1ZmYxMlx1MjIxMlx1ZmYxOCJd",
+      "digest": "6aUhzYhZ7SJ1kVmagQAO3u2ETN2CC1aHheZpKnaF0_E"
+    },
+    {
+      "id": "rfc9901-a1-locality",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJQYzMzSk0yTGNoY1VfbEhnZ3ZfdWZRIiwgImxvY2FsaXR5IiwgIlx1Njc3MVx1NGVhY1x1OTBmZCJd",
+      "digest": "rvJd6iq6T5ejmsBMoGwuNXh9qAAFATAci40oidEeVsA"
+    },
+    {
+      "id": "rfc9901-a1-region",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJHMDJOU3JRZmpGWFE3SW8wOXN5YWpBIiwgInJlZ2lvbiIsICJcdTZlMmZcdTUzM2EiXQ",
+      "digest": "PzzcVu0qbMuBGSjulfewzkesD9zutOExn5EWNwkrQ-k"
+    },
+    {
+      "id": "rfc9901-a1-country",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJsa2x4RjVqTVlsR1RQVW92TU5JdkNBIiwgImNvdW50cnkiLCAiSlAiXQ",
+      "digest": "uNHoWYhXsZhVJCNE2Dqy-zqt7t69gJKy5QaFv7GrMX4"
+    },
+    {
+      "id": "rfc9901-a1-birthdate",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJ5eXRWYmRBUEdjZ2wyckk0QzlHU29nIiwgImJpcnRoZGF0ZSIsICIxOTQwLTAxLTAxIl0",
+      "digest": "MMldOFFzB2d0umlmpTIaGerhWdU_PpYfLvKhh_f_9aY"
+    },
+    {
+      "id": "rfc9901-6.3-street",
+      "kind": "disclosure-digest",
+      "disclosure": "WyIyR0xDNDJzS1F2ZUNmR2ZyeU5STjl3IiwgInN0cmVldF9hZGRyZXNzIiwgIlNjaHVsc3RyLiAxMiJd",
+      "digest": "9gjVuXtdFROCgRrtNcGUXmF65rdezi_6Er_j76kmYyM"
+    },
+    {
+      "id": "rfc9901-6.3-locality",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJlbHVWNU9nM2dTTklJOEVZbnN4QV9BIiwgImxvY2FsaXR5IiwgIlNjaHVscGZvcnRhIl0",
+      "digest": "6vh9bq-zS4GKM_7GpggVbYzzu6oOGXrmNVGPHP75Ud0"
+    },
+    {
+      "id": "rfc9901-6.3-region",
+      "kind": "disclosure-digest",
+      "disclosure": "WyI2SWo3dE0tYTVpVlBHYm9TNXRtdlZBIiwgInJlZ2lvbiIsICJTYWNoc2VuLUFuaGFsdCJd",
+      "digest": "KURDPh4ZC19-3tiz-Df39V8eidy1oV3a3H1Da2N0g88"
+    },
+    {
+      "id": "rfc9901-6.3-country",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJlSThaV205UW5LUHBOUGVOZW5IZGhRIiwgImNvdW50cnkiLCAiREUiXQ",
+      "digest": "WN9r9dCBJ8HTCsS2jKASxTjEyW5m5x65_Z_2ro2jfXM"
+    },
+    {
+      "id": "rfc9901-6.3-address",
+      "kind": "disclosure-digest",
+      "disclosure": "WyJRZ19PNjR6cUF4ZTQxMmExMDhpcm9BIiwgImFkZHJlc3MiLCB7Il9zZCI6IFsiNnZoOWJxLXpTNEdLTV83R3BnZ1ZiWXp6dTZvT0dYcm1OVkdQSFA3NVVkMCIsICI5Z2pWdVh0ZEZST0NnUnJ0TmNHVVhtRjY1cmRlemlfNkVyX2o3NmttWXlNIiwgIktVUkRQaDRaQzE5LTN0aXotRGYzOVY4ZWlkeTFvVjNhM0gxRGEyTjBnODgiLCAiV045cjlkQ0JKOEhUQ3NTMmpLQVN4VGpFeVc1bTV4NjVfWl8ycm8yamZYTSJdfV0",
+      "digest": "HvrKX6fPV0v9K_yCVFBiLFHsMaxcD_114Em6VT8x1lg"
+    },
+    {
+      "id": "rfc9901-a1-region-country",
+      "kind": "reconstruct",
+      "payload": {
+        "_sd": [
+          "C9inp6YoRaEXR427zYJP7Qrk1WH_8bdwOA_YUrUnGQU",
+          "Kuet1yAa0HIQvYnOVd59hcViO9Ug6J2kSfqYRBeowvE",
+          "MMldOFFzB2d0umlmpTIaGerhWdU_PpYfLvKhh_f_9aY",
+          "X6ZAYOII2vPN40V7xExZwVwz7yRmLNcVwt5DL8RLv4g",
+          "Y34zmIo0QLLOtdMpXGwjBgLvr17yEhhYT0FGofR-aIE",
+          "fyGp0WTwwPv2JDQln1lSiaeobZsMWA10bQ5989-9DTs",
+          "ommFAicVT8LGHCB0uywx7fYuo3MHYKO15cz-RZEYM5Q",
+          "s0BKYsLWxQQeU8tVlltM7MKsIRTrEIa1PkJmqxBBf5U"
+        ],
+        "iss": "https://issuer.example.com",
+        "iat": 1683000000,
+        "exp": 1883000000,
+        "address": {
+          "_sd": [
+            "6aUhzYhZ7SJ1kVmagQAO3u2ETN2CC1aHheZpKnaF0_E",
+            "AzLlFobkJ2xiaupREPyoJz-9-NSldB6Cgjr7fUyoHzg",
+            "PzzcVu0qbMuBGSjulfewzkesD9zutOExn5EWNwkrQ-k",
+            "b2Dkw0jcIF9rGg8_PF8ZcvncW7zwZj5ryBWvXfrpzek",
+            "cPYJHIZ8Vu-f9CCyVub2UfgEk8jvvXezwK1p_JneeXQ",
+            "glT3hrSU7fSWgwF5UDZmWwBTw32gnUldIhi8hGVCaV4",
+            "rvJd6iq6T5ejmsBMoGwuNXh9qAAFATAci40oidEeVsA",
+            "uNHoWYhXsZhVJCNE2Dqy-zqt7t69gJKy5QaFv7GrMX4"
+          ]
+        },
+        "_sd_alg": "sha-256"
+      },
+      "disclosures": [
+        "WyJHMDJOU3JRZmpGWFE3SW8wOXN5YWpBIiwgInJlZ2lvbiIsICJcdTZlMmZcdTUzM2EiXQ",
+        "WyJsa2x4RjVqTVlsR1RQVW92TU5JdkNBIiwgImNvdW50cnkiLCAiSlAiXQ"
+      ],
+      "expected": {
+        "iss": "https://issuer.example.com",
+        "iat": 1683000000,
+        "exp": 1883000000,
+        "address": {
+          "region": "港区",
+          "country": "JP"
+        }
+      },
+      "absent": ["given_name", "family_name", "email", "phone_number", "birthdate", "street_address", "locality"]
+    },
+    {
+      "id": "rfc9901-6.3-recursive-street",
+      "kind": "reconstruct",
+      "payload": {
+        "_sd": ["HvrKX6fPV0v9K_yCVFBiLFHsMaxcD_114Em6VT8x1lg"],
+        "iss": "https://issuer.example.com",
+        "iat": 1683000000,
+        "exp": 1883000000,
+        "sub": "6c5c0a49-b589-431d-bae7-219122a9ec2c",
+        "_sd_alg": "sha-256"
+      },
+      "disclosures": [
+        "WyJRZ19PNjR6cUF4ZTQxMmExMDhpcm9BIiwgImFkZHJlc3MiLCB7Il9zZCI6IFsiNnZoOWJxLXpTNEdLTV83R3BnZ1ZiWXp6dTZvT0dYcm1OVkdQSFA3NVVkMCIsICI5Z2pWdVh0ZEZST0NnUnJ0TmNHVVhtRjY1cmRlemlfNkVyX2o3NmttWXlNIiwgIktVUkRQaDRaQzE5LTN0aXotRGYzOVY4ZWlkeTFvVjNhM0gxRGEyTjBnODgiLCAiV045cjlkQ0JKOEhUQ3NTMmpLQVN4VGpFeVc1bTV4NjVfWl8ycm8yamZYTSJdfV0",
+        "WyIyR0xDNDJzS1F2ZUNmR2ZyeU5STjl3IiwgInN0cmVldF9hZGRyZXNzIiwgIlNjaHVsc3RyLiAxMiJd"
+      ],
+      "expected": {
+        "iss": "https://issuer.example.com",
+        "iat": 1683000000,
+        "exp": 1883000000,
+        "sub": "6c5c0a49-b589-431d-bae7-219122a9ec2c",
+        "address": {
+          "street_address": "Schulstr. 12"
+        }
+      },
+      "absent": ["locality", "region", "country"]
+    }
+  ]
+}

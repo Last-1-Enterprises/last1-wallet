@@ -1,0 +1,29 @@
+{
+  "issuers": [
+    {
+      "iss": "https://auth.last1.id",
+      "placeholder": false,
+      "source": "https://auth.last1.id/.well-known/jwt-vc-issuer",
+      "fetched": "2026-12-05",
+      "kid": "b2t2Qb5krscahEL4deUCVf4TLYy2zLjlDpGGt-Xkcrc",
+      "x": "UDgR1WrpME4JAwh0yt6QZN62rWFa5NAFXcuLORPFhvA",
+      "y": "k_DpnzW15EpNhQX1znNyw_tHf9vCyzEOx7JzXXBQdCo",
+      "thumbprint": "b2t2Qb5krscahEL4deUCVf4TLYy2zLjlDpGGt-Xkcrc",
+      "statusURI": ""
+    }
+  ],
+  "oauth_jwks": [
+    {
+      "iss": "https://auth.last1.id",
+      "source": "https://auth.last1.id/.well-known/jwks.json",
+      "fetched": "2026-11-18",
+      "kty": "RSA",
+      "alg": "RS256",
+      "use": "sig",
+      "kid": "last1-prod-rs256-v1",
+      "e": "AQAB",
+      "n": "iFBcx8xJOCOS9eKtdxYFrVs0kPcDG_MPNId1cqDt65BlSvs4nzCvXkw7suhfYnpBiEw2kdFm93nKRJJpheVRrCio20KN7OWwkkAhauW0qgRwz9aLl0CJqFSqLoFSa9TrluhrwxlwV5iv_UKtGauI8khZkyF7ukvwLefXBQjdY9UpCA0u5_kZcN_H5bJQuHSXCRp7tw9xL8OKM8JO3Mhsyw0g_ps3GIgYAVfnOcz6fmYPkRk4ebAm8uKRhpF5wDCTIJnwXYpQZSsPnk-8Bh1Jw1v7zfOyAyvhoVFlqt8zkQ2H01_QmAMDF8DRO1Z0hQX1FKH7yZEZ-dAE1nhD8GZmmw",
+      "thumbprint": "y-2os_UQyvyQy0mpbl_WCnP-94q73uXniilf7fgczfs"
+    }
+  ]
+}
