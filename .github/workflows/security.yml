@@ -18,6 +18,6 @@ permissions:
 jobs:
   security:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    uses: Last-1-Enterprises/last1-security/.github/workflows/security.yml@0f6f13bf0f3631ecd8df600fd96684a45ba5c823
+    uses: Last-1-Enterprises/last1-security/.github/workflows/security.yml@1886dbb8994e8d3674211f9b2f2223a6bf5b633d
     with:
       package_manager: npm

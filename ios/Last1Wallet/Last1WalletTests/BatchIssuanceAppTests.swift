@@ -44,11 +44,11 @@ final class BatchIssuanceAppTests: XCTestCase {
             )
             proofs.append(proof)
         }
-        XCTAssertNotEqual(proofs[0].jwk.x, proofs[1].jwk.x)
+        XCTAssertNotEqual(proofs[0].jwk.pub, proofs[1].jwk.pub)
         for proof in proofs {
             let checked = try validateHolderProof(proof.jwt, audience: origin, nonce: nonce, now: now)
-            XCTAssertEqual(checked.x, proof.jwk.x)
-            XCTAssertEqual(try keys.sign(keyId: proof.keyId, data: Data("ping".utf8)).count, 64)
+            XCTAssertEqual(checked.pub, proof.jwk.pub)
+            XCTAssertEqual(try keys.sign(keyId: proof.keyId, data: Data("ping".utf8)).count, Last1OAuthJOSE.mlDSA65SignatureByteCount)
             try keys.delete(keyId: proof.keyId)
             XCTAssertThrowsError(try keys.publicJWK(keyId: proof.keyId))
         }
@@ -64,7 +64,7 @@ final class BatchIssuanceAppTests: XCTestCase {
         let model = WalletModel(environment: environment)
         try model.completeRecovery(phrase: try generateRecoveryPhrase())
         let origin = "https://auth.last1.id"
-        let issuer = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
         var issuerJWK = issuer.publicJWK
         issuerJWK.kid = jwkThumbprint(issuerJWK)
 
@@ -100,7 +100,7 @@ final class BatchIssuanceAppTests: XCTestCase {
         try model.completeRecovery(phrase: try generateRecoveryPhrase())
         let baseline = keychainCount(service: environment.holderService)
         let origin = "https://auth.last1.id"
-        let issuer = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
         var issuerJWK = issuer.publicJWK
         issuerJWK.kid = jwkThumbprint(issuerJWK)
         let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
@@ -169,7 +169,7 @@ final class BatchIssuanceAppTests: XCTestCase {
         try model.completeRecovery(phrase: try generateRecoveryPhrase())
         let baseline = keychainCount(service: environment.holderService)
         let origin = "https://auth.last1.id"
-        let issuer = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
         var issuerJWK = issuer.publicJWK
         issuerJWK.kid = jwkThumbprint(issuerJWK)
         let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
@@ -206,7 +206,7 @@ final class BatchIssuanceAppTests: XCTestCase {
         try model.completeRecovery(phrase: try generateRecoveryPhrase())
         let baseline = keychainCount(service: environment.holderService)
         let origin = "https://auth.last1.id"
-        let issuer = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
         var issuerJWK = issuer.publicJWK
         issuerJWK.kid = jwkThumbprint(issuerJWK)
         let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
@@ -262,7 +262,7 @@ final class BatchIssuanceAppTests: XCTestCase {
         let model = WalletModel(environment: environment)
         try model.completeRecovery(phrase: try generateRecoveryPhrase())
         let origin = "https://auth.last1.id"
-        let issuer = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
         var issuerJWK = issuer.publicJWK
         issuerJWK.kid = jwkThumbprint(issuerJWK)
         let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
@@ -306,11 +306,11 @@ private func compact(_ issued: IssuedCredential) -> String {
 }
 
 private final class IssuingTransport: OpenID4VCITransport, @unchecked Sendable {
-    let issuer: SoftwareP256Key
+    let issuer: SoftwareMLDSA65Key
     let origin: String
     var forcedJti: String?
     var nextStatusIndex = 0
-    init(issuer: SoftwareP256Key, origin: String) {
+    init(issuer: SoftwareMLDSA65Key, origin: String) {
         self.issuer = issuer
         self.origin = origin
     }
@@ -335,7 +335,7 @@ private final class IssuingTransport: OpenID4VCITransport, @unchecked Sendable {
             let jwk = try validateHolderProof(jwt, audience: origin, nonce: "dummyNonceValue12", now: now)
             let issued = try issueSoftwareCredential(
                 issuer: issuer,
-                holder: SoftwareP256Key(),
+                holder: SoftwareMLDSA65Key(),
                 iss: origin,
                 vct: origin + "/vct/identity",
                 statusURI: origin + "/statuslists/list-1",

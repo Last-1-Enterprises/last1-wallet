@@ -4,20 +4,22 @@ import LocalAuthentication
 import Security
 
 public enum KeyBackend: String, Sendable {
-    /// Secure Enclave P-256. Used on a device build.
+    /// Secure Enclave ML-DSA-65. Used on a device build.
     case secureEnclave
-    /// CryptoKit P-256 stored in the Keychain. Used only when the process is the iOS simulator.
+    /// CryptoKit `MLDSA65` software key. Used only when the process is the iOS simulator.
     case simulatorSoftwareFallback
 }
 
-/// One P-256 key per credential.
+/// One ML-DSA-65 key per credential.
 ///
 /// Device builds create the key in the Secure Enclave with user presence and `.privateKeyUsage`,
 /// and `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`. The keychain item holds the enclave
-/// key reference (`dataRepresentation`), which is not the raw scalar.
+/// key reference (`dataRepresentation`), which is not the 32-byte seed.
 ///
-/// SIMULATOR ONLY: `targetEnvironment(simulator)` uses CryptoKit `P256.Signing` because the
+/// SIMULATOR ONLY: `targetEnvironment(simulator)` uses CryptoKit `MLDSA65` because the
 /// simulator has no Secure Enclave. A device or macOS build never takes that branch.
+/// Simulator keys are software keys. Credentials issued from them must set
+/// `holder_binding` to `software`.
 public struct SecureEnclaveKeyStore: Sendable {
     public let service: String
 
@@ -66,19 +68,22 @@ public struct SecureEnclaveKeyStore: Sendable {
         let jwk: PublicJWK
         let stored: Data
         #if targetEnvironment(simulator)
-        let key = P256.Signing.PrivateKey()
-        jwk = Last1WalletCore.publicJWK(key.publicKey)
-        stored = key.rawRepresentation
+        let key = SoftwareMLDSA65Key()
+        jwk = key.publicJWK
+        stored = key.seedRepresentation
         #else
         let access = try Self.holderAccessControl()
-        let key: SecureEnclave.P256.Signing.PrivateKey
+        let key: SecureEnclave.MLDSA65.PrivateKey
         do {
-            key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access, authenticationContext: authenticationContext ?? Self.presentationAuthenticationContext())
+            key = try SecureEnclave.MLDSA65.PrivateKey(
+                accessControl: access,
+                authenticationContext: authenticationContext ?? Self.presentationAuthenticationContext()
+            )
         } catch {
-            throw WalletError(code: "keychain", message: "Secure Enclave key creation failed")
+            throw WalletError(code: "keychain", message: "Secure Enclave ML-DSA-65 key creation failed")
         }
-        jwk = Last1WalletCore.publicJWK(key.publicKey)
-        stored = key.dataRepresentation
+        jwk = Last1WalletCore.publicJWK(raw: Data(key.publicKey.rawRepresentation))
+        stored = Data(key.dataRepresentation)
         #endif
         try writeKeychain(account: id, data: stored)
         return HolderPublicKey(id: id, jwk: jwk, backend: Self.backend)
@@ -87,18 +92,23 @@ public struct SecureEnclaveKeyStore: Sendable {
     public func sign(keyId: String, data: Data, authenticationContext: LAContext? = nil) throws -> Data {
         let stored = try readKeychain(account: keyId)
         #if targetEnvironment(simulator)
-        let key = try SoftwareP256Key(rawRepresentation: stored)
+        let key = try SoftwareMLDSA65Key(seedRepresentation: stored)
         return try key.sign(data)
         #else
-        let key: SecureEnclave.P256.Signing.PrivateKey
+        let key: SecureEnclave.MLDSA65.PrivateKey
         do {
             let context = authenticationContext ?? Self.presentationAuthenticationContext()
-            key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: stored, authenticationContext: context)
-            return try key.signature(for: data).rawRepresentation
+            key = try SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: stored, authenticationContext: context)
+            let signature = try key.signature(for: data)
+            let bytes = mldsaSignatureBytes(signature)
+            guard bytes.count == Last1OAuthJOSE.mlDSA65SignatureByteCount else {
+                throw WalletError(code: "signature_invalid", message: "ML-DSA-65 signatures are \(Last1OAuthJOSE.mlDSA65SignatureByteCount) bytes")
+            }
+            return bytes
         } catch let error as WalletError {
             throw error
         } catch {
-            throw WalletError(code: "keychain", message: "Secure Enclave signing failed")
+            throw WalletError(code: "keychain", message: "Secure Enclave ML-DSA-65 signing failed")
         }
         #endif
     }
@@ -106,14 +116,14 @@ public struct SecureEnclaveKeyStore: Sendable {
     public func publicJWK(keyId: String) throws -> PublicJWK {
         let stored = try readKeychain(account: keyId)
         #if targetEnvironment(simulator)
-        return try SoftwareP256Key(rawRepresentation: stored).publicJWK
+        return try SoftwareMLDSA65Key(seedRepresentation: stored).publicJWK
         #else
-        let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: stored, authenticationContext: nil)
-        return Last1WalletCore.publicJWK(key.publicKey)
+        let key = try SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: stored, authenticationContext: nil)
+        return Last1WalletCore.publicJWK(raw: Data(key.publicKey.rawRepresentation))
         #endif
     }
 
-    /// Raw key bytes exist only for the simulator fallback. A device key reference is not returned.
+    /// Seed bytes exist only for the simulator software key. A device key reference is not returned.
     public func simulatorFallbackKeyBytes(keyId: String) throws -> Data {
         guard Self.backend == .simulatorSoftwareFallback else {
             throw WalletError(code: "export_forbidden", message: "Secure Enclave key bytes are not available")
@@ -188,4 +198,24 @@ public struct HolderPublicKey: Sendable, Equatable {
         self.jwk = jwk
         self.backend = backend
     }
+}
+
+func publicJWK(raw: Data) -> PublicJWK {
+    PublicJWK(pub: raw.base64URLEncodedString())
+}
+
+func mldsaSignatureBytes<S>(_ signature: S) -> Data {
+    if let data = signature as? Data {
+        return data
+    }
+    if let bytes = signature as? any ContiguousBytes {
+        return bytes.withUnsafeBytes { Data($0) }
+    }
+    let mirror = Mirror(reflecting: signature)
+    for child in mirror.children where child.label == "rawRepresentation" {
+        if let data = child.value as? Data {
+            return data
+        }
+    }
+    return Data()
 }

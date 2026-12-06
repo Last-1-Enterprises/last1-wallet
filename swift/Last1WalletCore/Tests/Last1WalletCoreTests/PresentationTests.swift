@@ -33,7 +33,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(segments.count, 3)
         let headerData = try XCTUnwrap(Data(base64URLEncoded: segments[0]))
         let payloadData = try XCTUnwrap(Data(base64URLEncoded: segments[1]))
-        XCTAssertEqual(String(data: headerData, encoding: .utf8), "{\"alg\":\"ES256\",\"typ\":\"kb+jwt\"}")
+        XCTAssertEqual(String(data: headerData, encoding: .utf8), "{\"alg\":\"ML-DSA-65\",\"typ\":\"kb+jwt\"}")
         let hash = sha256Base64URL(Data(compact.utf8))
         XCTAssertEqual(
             String(data: payloadData, encoding: .utf8),
@@ -46,8 +46,8 @@ final class PresentationTests: XCTestCase {
     }
 
     func testFreshPresentationPerVerifier() throws {
-        let holder = SoftwareP256Key()
-        let issuer = SoftwareP256Key()
+        let holder = SoftwareMLDSA65Key()
+        let issuer = SoftwareMLDSA65Key()
         let now = 1_700_000_000
         let issued = try issue(holder: holder, issuer: issuer, now: now, revoked: false)
         let left = try presentCredential(
@@ -106,8 +106,8 @@ final class PresentationTests: XCTestCase {
         await assertCode("aud_mismatch") {
             try await verifyPresentation(fixture.presentation, options: wrongAud)
         }
-        let holder = SoftwareP256Key()
-        let issuer = SoftwareP256Key()
+        let holder = SoftwareMLDSA65Key()
+        let issuer = SoftwareMLDSA65Key()
         let now = 1_700_000_000
         let issued = try issue(holder: holder, issuer: issuer, now: now, revoked: false)
         let expired = try presentCredential(
@@ -222,8 +222,8 @@ final class PresentationTests: XCTestCase {
         let sizedTyped = try VerifierRequestCode.typed(sized)
         XCTAssertLessThan(sizedTyped.count, sizedQR.count)
         XCTAssertEqual(try VerifierRequestCode.decode(sizedTyped), sized)
-        let holder = SoftwareP256Key()
-        let issuer = SoftwareP256Key()
+        let holder = SoftwareMLDSA65Key()
+        let issuer = SoftwareMLDSA65Key()
         let issued = try issue(holder: holder, issuer: issuer, now: now, revoked: false)
         let presentation = try presentCredential(
             sdJwt: issued.sdJwt,
@@ -262,8 +262,8 @@ final class PresentationTests: XCTestCase {
 
     func testBundledTrustStorePinsOnlyTheLast1IDKey() throws {
         let store = try TrustStore.bundled()
-        XCTAssertEqual(store.placeholders, [])
-        XCTAssertEqual(Array(store.keysByIssuer.keys), ["https://auth.last1.id"])
+        XCTAssertEqual(store.placeholders, ["https://auth.last1.id"])
+        XCTAssertTrue(store.keysByIssuer.isEmpty)
         XCTAssertTrue(store.statusURIByIssuer.isEmpty)
     }
 
@@ -310,7 +310,7 @@ final class PresentationTests: XCTestCase {
     func testStatusListSignedByTheWrongKeyAndCacheMissAreRejected() async throws {
         let fixture = try issued(disclose: ["age_over_18"], revoked: false)
         let decoded = try decodeJWT(fixture.issued.statusToken)
-        let other = SoftwareP256Key()
+        let other = SoftwareMLDSA65Key()
         let forged = try signJWT(
             header: decoded.header,
             payload: decoded.payload,
@@ -341,7 +341,7 @@ final class PresentationTests: XCTestCase {
         await assertCode("cache_miss") {
             try await verifyPresentationOffline(fixture.presentation, options: options)
         }
-        var otherJWK = SoftwareP256Key().publicJWK
+        var otherJWK = SoftwareMLDSA65Key().publicJWK
         otherJWK.kid = "other-kid"
         let matched = try authenticatedStatusList(
             token: fixture.issued.statusToken,
@@ -363,8 +363,8 @@ final class PresentationTests: XCTestCase {
     }
 
     private func issued(disclose: [String], revoked: Bool) throws -> (presentation: String, options: VerifyOptions, issued: IssuedCredential) {
-        let holder = SoftwareP256Key()
-        let issuer = SoftwareP256Key()
+        let holder = SoftwareMLDSA65Key()
+        let issuer = SoftwareMLDSA65Key()
         let now = 1_700_000_000
         let issued = try issue(holder: holder, issuer: issuer, now: now, revoked: revoked)
         let presentation = try presentCredential(
@@ -379,7 +379,7 @@ final class PresentationTests: XCTestCase {
         return (presentation, try options(issued, now: now, nonce: "nonce-present"), issued)
     }
 
-    private func issue(holder: SoftwareP256Key, issuer: SoftwareP256Key, now: Int, revoked: Bool) throws -> IssuedCredential {
+    private func issue(holder: SoftwareMLDSA65Key, issuer: SoftwareMLDSA65Key, now: Int, revoked: Bool) throws -> IssuedCredential {
         try issueSoftwareCredential(
             issuer: issuer,
             holder: holder,
@@ -418,7 +418,7 @@ final class PresentationTests: XCTestCase {
         return [header, parts[1], parts[2]].joined(separator: ".")
     }
 
-    private func signer(_ key: SoftwareP256Key) -> HolderSigner {
+    private func signer(_ key: SoftwareMLDSA65Key) -> HolderSigner {
         HolderSigner { try key.sign($0) }
     }
 

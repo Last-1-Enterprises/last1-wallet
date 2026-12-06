@@ -1,5 +1,5 @@
 import { sha256Base64Url, timingSafeEqual } from "../encoding.js";
-import { importPublicJwk } from "../es256.js";
+import { importPublicJwk } from "../mldsa.js";
 import { WalletError } from "../errors.js";
 import { assertPublicJwk } from "../jwk.js";
 import { decodeJwt, verifyJwt } from "../jwt.js";
@@ -83,7 +83,7 @@ export async function verifyPresentation(presentation: string, options: VerifyOp
   if (claims.vct !== options.expectedVct) throw new WalletError("vct_mismatch", "vct does not match the expected credential type");
   checkTime(claims, options.now);
   const holderJwk = holderJwkFrom(claims);
-  const holderKey = await importPublicJwk(holderJwk);
+  const holderKey = importPublicJwk(holderJwk);
   await verifyKeyBinding(split, holderKey, options);
   if (profile === "sd-jwt" && ("holder_binding" in claims || "status" in claims)) {
     throw new WalletError("profile_mismatch", "sd-jwt profile cannot verify a Last1 credential");
@@ -124,7 +124,7 @@ async function issuerKeyFor(
   issuerJwt: string,
   jwksByIssuer: Record<string, { keys: PublicJwk[] }>,
   profile: PresentationProfile,
-): Promise<{ crypto: CryptoKey; issuer: string }> {
+): Promise<{ crypto: Uint8Array; issuer: string }> {
   const unverified = decodeJwt(issuerJwt);
   const iss = requiredString(unverified.payload.iss, "iss");
   const set = jwksByIssuer[iss];
@@ -139,7 +139,7 @@ async function issuerKeyFor(
   } else {
     throw new WalletError("malformed", "issuer JWT kid is required");
   }
-  return { crypto: await importPublicJwk(assertPublicJwk(jwk)), issuer: iss };
+  return { crypto: importPublicJwk(assertPublicJwk(jwk)), issuer: iss };
 }
 
 function checkTime(claims: Record<string, unknown>, now: number): void {
@@ -164,7 +164,7 @@ function holderBindingFor(claims: Record<string, unknown>, profile: Presentation
 
 async function verifyKeyBinding(
   split: { issuerJwt: string; disclosures: string[]; kbJwt: string | null },
-  holderKey: CryptoKey,
+  holderKey: Uint8Array,
   options: VerifyOptions,
 ): Promise<void> {
   const kb = await verifyJwt(split.kbJwt ?? "", holderKey, { typ: "kb+jwt" });
@@ -187,7 +187,7 @@ async function verifyKeyBinding(
 async function checkStatus(
   claims: Record<string, unknown>,
   options: VerifyOptions,
-  issuerKey: CryptoKey,
+  issuerKey: Uint8Array,
 ): Promise<"valid"> {
   if (!isRecord(claims.status) || !isRecord(claims.status.status_list)) {
     throw new WalletError("malformed", "status.status_list is required");

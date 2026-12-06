@@ -9,7 +9,9 @@ import Foundation
 public enum PresentationQR {
     public static let lifetimeSeconds = 120
     public static let chunkBytes = 180
-    public static let maxParts = 64
+    /// ML-DSA-65 presentations zlib-compress to about 13 KiB, which is about 74
+    /// frames at `chunkBytes`.
+    public static let maxParts = 128
     public static let maxCompressedBytes = 262_144
 
     public static func encode(_ presentation: String, chunkBytes: Int = PresentationQR.chunkBytes) throws -> [String] {

@@ -91,8 +91,7 @@ mkdir -p "$derived"
 
 read -r UDID OWNED < <(sim prepare)
 
-echo "Building tests for simulator ${UDID} (${LAST1_SIMULATOR_NAME:-unpinned})"
-xcrun simctl list devices | grep -F "${UDID}" || true
+echo "Building tests for simulator ${UDID}"
 xcodebuild build-for-testing \
   -project "${ROOT}/ios/Last1Wallet/Last1Wallet.xcodeproj" \
   -scheme Last1Wallet \

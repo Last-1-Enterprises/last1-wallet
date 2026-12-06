@@ -37,7 +37,7 @@
           ]
         }
       },
-      "expect": "valid",
+      "expect": "alg_invalid",
       "disclosureCount": 3,
       "presentClaims": {
         "nationalities": [

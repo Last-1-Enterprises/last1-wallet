@@ -18,6 +18,7 @@
 		A10000000000000000000082 /* VerifyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000072 /* VerifyView.swift */; };
 		A10000000000000000000083 /* QRImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000073 /* QRImage.swift */; };
 		A10000000000000000000084 /* QRScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000074 /* QRScanner.swift */; };
+		A100000000000000000000F2 /* WalletQR.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F1 /* WalletQR.swift */; };
 		A100000000000000000000A2 /* PasskeyAuthorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A1 /* PasskeyAuthorization.swift */; };
 		A100000000000000000000E2 /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000E1 /* Brand.swift */; };
 		A100000000000000000000A4 /* PasskeyUnlockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A3 /* PasskeyUnlockTests.swift */; };
@@ -25,9 +26,36 @@
 		A10000000000000000000048 /* OnboardingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003A /* OnboardingUITests.swift */; };
 		A10000000000000000000063 /* WalletProtectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061 /* WalletProtectionTests.swift */; };
 		A10000000000000000000092 /* BatchIssuanceAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000091 /* BatchIssuanceAppTests.swift */; };
+		A100000000000000000000F4 /* WalletQRTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F3 /* WalletQRTests.swift */; };
 		A1000000000000000000006D /* Last1WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000000D /* Last1WalletCore */; };
 		A10000000000000000000026 /* Last1WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000000D /* Last1WalletCore */; };
 		A100000000000000000000C2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C1 /* Assets.xcassets */; };
+		C10000000000000000000011 /* CBOR.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* CBOR.swift */; };
+		C10000000000000000000012 /* PasskeyError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PasskeyError.swift */; };
+		C10000000000000000000013 /* PasskeyAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000003 /* PasskeyAlgorithm.swift */; };
+		C10000000000000000000014 /* WebAuthnPasskey.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* WebAuthnPasskey.swift */; };
+		C10000000000000000000015 /* PasskeyRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000005 /* PasskeyRecord.swift */; };
+		C10000000000000000000016 /* PasskeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000006 /* PasskeyStore.swift */; };
+		C10000000000000000000017 /* PasskeyKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000007 /* PasskeyKeyStore.swift */; };
+		C10000000000000000000018 /* PasskeyUserVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000008 /* PasskeyUserVerification.swift */; };
+		C10000000000000000000019 /* PasskeyProviderCeremony.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000009 /* PasskeyProviderCeremony.swift */; };
+		C1000000000000000000001A /* PasskeyIdentitySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000000A /* PasskeyIdentitySync.swift */; };
+		C1000000000000000000001B /* PasskeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000000B /* PasskeysView.swift */; };
+		C30000000000000000000001 /* PasskeyProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000000C /* PasskeyProviderTests.swift */; };
+		C20000000000000000000011 /* CBOR.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* CBOR.swift */; };
+		C20000000000000000000012 /* PasskeyError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PasskeyError.swift */; };
+		C20000000000000000000013 /* PasskeyAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000003 /* PasskeyAlgorithm.swift */; };
+		C20000000000000000000014 /* WebAuthnPasskey.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* WebAuthnPasskey.swift */; };
+		C20000000000000000000015 /* PasskeyRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000005 /* PasskeyRecord.swift */; };
+		C20000000000000000000016 /* PasskeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000006 /* PasskeyStore.swift */; };
+		C20000000000000000000017 /* PasskeyKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000007 /* PasskeyKeyStore.swift */; };
+		C20000000000000000000018 /* PasskeyUserVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000008 /* PasskeyUserVerification.swift */; };
+		C20000000000000000000019 /* PasskeyProviderCeremony.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000009 /* PasskeyProviderCeremony.swift */; };
+		C2000000000000000000001A /* PasskeyIdentitySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000000A /* PasskeyIdentitySync.swift */; };
+		C2000000000000000000001B /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000E1 /* Brand.swift */; };
+		C2000000000000000000001C /* CredentialProviderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* CredentialProviderViewController.swift */; };
+		C2000000000000000000001D /* PasskeyProviderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000003 /* PasskeyProviderViews.swift */; };
+		C20000000000000000000043 /* Last1PasskeyProvider.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C20000000000000000000001 /* Last1PasskeyProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -45,7 +73,28 @@
 			remoteGlobalIDString = A10000000000000000000002;
 			remoteInfo = Last1Wallet;
 		};
+		C20000000000000000000040 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C20000000000000000000010;
+			remoteInfo = Last1PasskeyProvider;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C20000000000000000000042 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C20000000000000000000043 /* Last1PasskeyProvider.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000004 /* Last1Wallet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Last1Wallet.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -62,6 +111,8 @@
 		A10000000000000000000072 /* VerifyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerifyView.swift; sourceTree = "<group>"; };
 		A10000000000000000000073 /* QRImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRImage.swift; sourceTree = "<group>"; };
 		A10000000000000000000074 /* QRScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
+		A100000000000000000000F1 /* WalletQR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQR.swift; sourceTree = "<group>"; };
+		A100000000000000000000F3 /* WalletQRTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQRTests.swift; sourceTree = "<group>"; };
 		A100000000000000000000A1 /* PasskeyAuthorization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyAuthorization.swift; sourceTree = "<group>"; };
 		A100000000000000000000E1 /* Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brand.swift; sourceTree = "<group>"; };
 		A100000000000000000000A3 /* PasskeyUnlockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyUnlockTests.swift; sourceTree = "<group>"; };
@@ -73,6 +124,23 @@
 		A10000000000000000000091 /* BatchIssuanceAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchIssuanceAppTests.swift; sourceTree = "<group>"; };
 		A1000000000000000000003B /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		A100000000000000000000C1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C10000000000000000000001 /* CBOR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CBOR.swift; sourceTree = "<group>"; };
+		C10000000000000000000002 /* PasskeyError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyError.swift; sourceTree = "<group>"; };
+		C10000000000000000000003 /* PasskeyAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyAlgorithm.swift; sourceTree = "<group>"; };
+		C10000000000000000000004 /* WebAuthnPasskey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnPasskey.swift; sourceTree = "<group>"; };
+		C10000000000000000000005 /* PasskeyRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyRecord.swift; sourceTree = "<group>"; };
+		C10000000000000000000006 /* PasskeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyStore.swift; sourceTree = "<group>"; };
+		C10000000000000000000007 /* PasskeyKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyKeyStore.swift; sourceTree = "<group>"; };
+		C10000000000000000000008 /* PasskeyUserVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyUserVerification.swift; sourceTree = "<group>"; };
+		C10000000000000000000009 /* PasskeyProviderCeremony.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyProviderCeremony.swift; sourceTree = "<group>"; };
+		C1000000000000000000000A /* PasskeyIdentitySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyIdentitySync.swift; sourceTree = "<group>"; };
+		C1000000000000000000000B /* PasskeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeysView.swift; sourceTree = "<group>"; };
+		C1000000000000000000000C /* PasskeyProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyProviderTests.swift; sourceTree = "<group>"; };
+		C20000000000000000000001 /* Last1PasskeyProvider.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Last1PasskeyProvider.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C20000000000000000000002 /* CredentialProviderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialProviderViewController.swift; sourceTree = "<group>"; };
+		C20000000000000000000003 /* PasskeyProviderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyProviderViews.swift; sourceTree = "<group>"; };
+		C20000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C20000000000000000000005 /* Last1PasskeyProvider.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Last1PasskeyProvider.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,6 +167,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C20000000000000000000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -106,6 +181,8 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000051 /* Last1Wallet */,
+				C10000000000000000000050 /* Passkeys */,
+				C20000000000000000000050 /* Last1PasskeyProvider */,
 				A10000000000000000000052 /* Last1WalletUITests */,
 				A1000000000000000000006C /* Last1WalletTests */,
 				A10000000000000000000053 /* Config */,
@@ -117,6 +194,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000004 /* Last1Wallet.app */,
+				C20000000000000000000001 /* Last1PasskeyProvider.appex */,
 				A10000000000000000000005 /* Last1WalletUITests.xctest */,
 				A10000000000000000000062 /* Last1WalletTests.xctest */,
 			);
@@ -138,7 +216,9 @@
 				A10000000000000000000072 /* VerifyView.swift */,
 				A10000000000000000000073 /* QRImage.swift */,
 				A10000000000000000000074 /* QRScanner.swift */,
+				A100000000000000000000F1 /* WalletQR.swift */,
 				A100000000000000000000A1 /* PasskeyAuthorization.swift */,
+				C1000000000000000000000B /* PasskeysView.swift */,
 				A10000000000000000000038 /* Info.plist */,
 				A10000000000000000000039 /* Last1Wallet.entitlements */,
 				A100000000000000000000C1 /* Assets.xcassets */,
@@ -161,6 +241,8 @@
 				A10000000000000000000091 /* BatchIssuanceAppTests.swift */,
 				A100000000000000000000A3 /* PasskeyUnlockTests.swift */,
 				B100000000000000000000B1 /* M24BackupStatusTests.swift */,
+				C1000000000000000000000C /* PasskeyProviderTests.swift */,
+				A100000000000000000000F3 /* WalletQRTests.swift */,
 			);
 			path = Last1WalletTests;
 			sourceTree = "<group>";
@@ -173,6 +255,34 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		C10000000000000000000050 /* Passkeys */ = {
+			isa = PBXGroup;
+			children = (
+				C10000000000000000000001 /* CBOR.swift */,
+				C10000000000000000000002 /* PasskeyError.swift */,
+				C10000000000000000000003 /* PasskeyAlgorithm.swift */,
+				C10000000000000000000004 /* WebAuthnPasskey.swift */,
+				C10000000000000000000005 /* PasskeyRecord.swift */,
+				C10000000000000000000006 /* PasskeyStore.swift */,
+				C10000000000000000000007 /* PasskeyKeyStore.swift */,
+				C10000000000000000000008 /* PasskeyUserVerification.swift */,
+				C10000000000000000000009 /* PasskeyProviderCeremony.swift */,
+				C1000000000000000000000A /* PasskeyIdentitySync.swift */,
+			);
+			path = Passkeys;
+			sourceTree = "<group>";
+		};
+		C20000000000000000000050 /* Last1PasskeyProvider */ = {
+			isa = PBXGroup;
+			children = (
+				C20000000000000000000002 /* CredentialProviderViewController.swift */,
+				C20000000000000000000003 /* PasskeyProviderViews.swift */,
+				C20000000000000000000004 /* Info.plist */,
+				C20000000000000000000005 /* Last1PasskeyProvider.entitlements */,
+			);
+			path = Last1PasskeyProvider;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -183,10 +293,12 @@
 				A10000000000000000000006 /* Sources */,
 				A10000000000000000000007 /* Frameworks */,
 				A100000000000000000000C3 /* Resources */,
+				C20000000000000000000042 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C20000000000000000000041 /* PBXTargetDependency */,
 			);
 			name = Last1Wallet;
 			packageProductDependencies = (
@@ -233,6 +345,22 @@
 			productReference = A10000000000000000000062 /* Last1WalletTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		C20000000000000000000010 /* Last1PasskeyProvider */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C20000000000000000000032 /* Build configuration list for PBXNativeTarget "Last1PasskeyProvider" */;
+			buildPhases = (
+				C20000000000000000000020 /* Sources */,
+				C20000000000000000000021 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Last1PasskeyProvider;
+			productName = Last1PasskeyProvider;
+			productReference = C20000000000000000000001 /* Last1PasskeyProvider.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -268,6 +396,7 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000000002 /* Last1Wallet */,
+				C20000000000000000000010 /* Last1PasskeyProvider */,
 				A10000000000000000000003 /* Last1WalletUITests */,
 				A10000000000000000000066 /* Last1WalletTests */,
 			);
@@ -302,7 +431,19 @@
 				A10000000000000000000082 /* VerifyView.swift in Sources */,
 				A10000000000000000000083 /* QRImage.swift in Sources */,
 				A10000000000000000000084 /* QRScanner.swift in Sources */,
+				A100000000000000000000F2 /* WalletQR.swift in Sources */,
 				A100000000000000000000A2 /* PasskeyAuthorization.swift in Sources */,
+				C10000000000000000000011 /* CBOR.swift in Sources */,
+				C10000000000000000000012 /* PasskeyError.swift in Sources */,
+				C10000000000000000000013 /* PasskeyAlgorithm.swift in Sources */,
+				C10000000000000000000014 /* WebAuthnPasskey.swift in Sources */,
+				C10000000000000000000015 /* PasskeyRecord.swift in Sources */,
+				C10000000000000000000016 /* PasskeyStore.swift in Sources */,
+				C10000000000000000000017 /* PasskeyKeyStore.swift in Sources */,
+				C10000000000000000000018 /* PasskeyUserVerification.swift in Sources */,
+				C10000000000000000000019 /* PasskeyProviderCeremony.swift in Sources */,
+				C1000000000000000000001A /* PasskeyIdentitySync.swift in Sources */,
+				C1000000000000000000001B /* PasskeysView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -322,6 +463,28 @@
 				A10000000000000000000092 /* BatchIssuanceAppTests.swift in Sources */,
 				A100000000000000000000A4 /* PasskeyUnlockTests.swift in Sources */,
 				B100000000000000000000B2 /* M24BackupStatusTests.swift in Sources */,
+				C30000000000000000000001 /* PasskeyProviderTests.swift in Sources */,
+				A100000000000000000000F4 /* WalletQRTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C20000000000000000000020 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2000000000000000000001C /* CredentialProviderViewController.swift in Sources */,
+				C2000000000000000000001D /* PasskeyProviderViews.swift in Sources */,
+				C2000000000000000000001B /* Brand.swift in Sources */,
+				C20000000000000000000011 /* CBOR.swift in Sources */,
+				C20000000000000000000012 /* PasskeyError.swift in Sources */,
+				C20000000000000000000013 /* PasskeyAlgorithm.swift in Sources */,
+				C20000000000000000000014 /* WebAuthnPasskey.swift in Sources */,
+				C20000000000000000000015 /* PasskeyRecord.swift in Sources */,
+				C20000000000000000000016 /* PasskeyStore.swift in Sources */,
+				C20000000000000000000017 /* PasskeyKeyStore.swift in Sources */,
+				C20000000000000000000018 /* PasskeyUserVerification.swift in Sources */,
+				C20000000000000000000019 /* PasskeyProviderCeremony.swift in Sources */,
+				C2000000000000000000001A /* PasskeyIdentitySync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -338,6 +501,11 @@
 			target = A10000000000000000000002 /* Last1Wallet */;
 			targetProxy = A10000000000000000000067 /* PBXContainerItemProxy */;
 		};
+		C20000000000000000000041 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C20000000000000000000010 /* Last1PasskeyProvider */;
+			targetProxy = C20000000000000000000040 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -351,7 +519,7 @@
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
 				GCC_DYNAMIC_NO_PIC = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -368,7 +536,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_VERSION = 6.0;
@@ -395,6 +563,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -418,6 +587,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -428,7 +598,7 @@
 			buildSettings = {
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_UI_TEST_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -446,7 +616,7 @@
 			buildSettings = {
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_UI_TEST_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -465,7 +635,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_UNIT_TEST_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -484,7 +654,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_UNIT_TEST_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -494,6 +664,56 @@
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Last1Wallet.app/Last1Wallet";
+			};
+			name = Release;
+		};
+		C20000000000000000000030 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Last1PasskeyProvider/Last1PasskeyProvider.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Last1PasskeyProvider/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_PASSKEY_PROVIDER_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C20000000000000000000031 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Last1PasskeyProvider/Last1PasskeyProvider.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Last1PasskeyProvider/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_PASSKEY_PROVIDER_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -532,6 +752,15 @@
 			buildConfigurations = (
 				A10000000000000000000011 /* Debug */,
 				A10000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C20000000000000000000032 /* Build configuration list for PBXNativeTarget "Last1PasskeyProvider" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C20000000000000000000030 /* Debug */,
+				C20000000000000000000031 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

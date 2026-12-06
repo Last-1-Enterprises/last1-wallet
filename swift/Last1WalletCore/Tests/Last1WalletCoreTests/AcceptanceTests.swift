@@ -43,7 +43,7 @@ final class AcceptanceTests: XCTestCase {
         let b = try await verifyPresentation(right, options: options(second, aud: verifierB, nonce: "nonce-b"))
         XCTAssertNotEqual(a.claims["sub"]?.string, b.claims["sub"]?.string)
         XCTAssertNotEqual(a.claims["jti"]?.string, b.claims["jti"]?.string)
-        XCTAssertNotEqual(a.claims["cnf"]?["jwk"]?["x"]?.string, b.claims["cnf"]?["jwk"]?["x"]?.string)
+        XCTAssertNotEqual(a.claims["cnf"]?["jwk"]?["pub"]?.string, b.claims["cnf"]?["jwk"]?["pub"]?.string)
         XCTAssertNotEqual(first.statusIndex, second.statusIndex)
         let salts = Set(first.salts + second.salts)
         XCTAssertEqual(salts.count, first.salts.count + second.salts.count)
@@ -59,14 +59,14 @@ final class AcceptanceTests: XCTestCase {
         let dump = holder.serverDump()
         let dumpText = try XCTUnwrap(String(data: try JSONSerialization.data(withJSONObject: dump), encoding: .utf8))
         XCTAssertFalse(dumpText.contains("holderPrivateKey"))
-        XCTAssertTrue(decodedDumpContains(dump, key: holder.issuerKey.rawRepresentation))
+        XCTAssertTrue(decodedDumpContains(dump, key: holder.issuerKey.seedRepresentation))
         XCTAssertFalse(decodedDumpContains(dump, key: holderKey))
         let parts = presentation.split(separator: "~", omittingEmptySubsequences: false).map(String.init)
         let kb = try XCTUnwrap(parts.last)
         let sdPart = parts.dropLast().joined(separator: "~") + "~"
         let issuer = holder.issuerKey
         let forged = try signJWT(
-            header: .object([("alg", .string("ES256")), ("typ", .string("kb+jwt"))]),
+            header: .object([("alg", .string("ML-DSA-65")), ("typ", .string("kb+jwt"))]),
             payload: .object([
                 ("iat", .number(Double(now))),
                 ("aud", .string(verifierA)),
@@ -100,13 +100,13 @@ final class AcceptanceTests: XCTestCase {
         let prf = try XCTUnwrap(Data(base64URLEncoded: fixtureString("prfBase64Url")))
         let phraseBundle = try holder.exportBackup(exportedAt: now, key: .bip39(phrase: phrase))
         let prfBundle = try holder.exportBackup(exportedAt: now, key: .prf(prf))
-        let oldX = record.devicePublicJwk.x
+        let oldPub = record.devicePublicJwk.pub
         holder.wipe()
         let fromPhrase = try holder.restoreBackup(bundle: phraseBundle, key: .bip39(phrase: phrase))
         XCTAssertEqual(fromPhrase.count, 1)
         XCTAssertEqual(fromPhrase[0].needsReissue, true)
         XCTAssertEqual(fromPhrase[0].sdJwt, record.sdJwt)
-        XCTAssertNotEqual(fromPhrase[0].devicePublicJwk.x, oldX)
+        XCTAssertNotEqual(fromPhrase[0].devicePublicJwk.pub, oldPub)
         XCTAssertThrowsError(try holder.present(credentialId: record.credentialId, verifierId: verifierA, nonce: "n", disclose: ["age_over_18"], now: now)) { error in
             XCTAssertEqual((error as? WalletError)?.code, "needs_reissue")
         }
@@ -114,8 +114,8 @@ final class AcceptanceTests: XCTestCase {
         let fromPrf = try holder.restoreBackup(bundle: prfBundle, key: .prf(prf))
         XCTAssertEqual(fromPrf[0].needsReissue, true)
         XCTAssertEqual(fromPrf[0].credentialId, record.credentialId)
-        XCTAssertNotEqual(fromPrf[0].devicePublicJwk.x, fromPhrase[0].devicePublicJwk.x)
-        XCTAssertNotEqual(fromPrf[0].devicePublicJwk.x, record.boundPublicJwk.x)
+        XCTAssertNotEqual(fromPrf[0].devicePublicJwk.pub, fromPhrase[0].devicePublicJwk.pub)
+        XCTAssertNotEqual(fromPrf[0].devicePublicJwk.pub, record.boundPublicJwk.pub)
         XCTAssertEqual(BlockingProtocol.hits, 0)
     }
 

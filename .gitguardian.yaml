@@ -3,6 +3,4 @@ version: 2
 secret:
   ignored_paths:
     - "vectors/**"
-    # Published Last1 ID public JWKs only (no private `d`). GitGuardian flagged
-    # the ES256 issuer pin on PR #26; that was a false positive.
-    - "swift/Last1WalletCore/Sources/Last1WalletCore/Trust/issuers.json"
+    - "swift/Last1WalletCore/Tests/Last1WalletCoreTests/OAuthVectors/**"

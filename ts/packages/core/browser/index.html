@@ -1,8 +1,28 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>Last1 wallet browser harness</title>
+<script type="importmap">
+{
+  "imports": {
+    "@noble/post-quantum/": "/node_modules/@noble/post-quantum/",
+    "@noble/curves/": "/node_modules/@noble/curves/",
+    "@noble/hashes/": "/node_modules/@noble/hashes/"
+  }
+}
+</script>
 <script type="module">
-  import { EncryptedVault, IndexedDbKeyStore, IndexedDbVaultStore } from "../dist/src/index.js";
-  window.__wallet = { EncryptedVault, IndexedDbKeyStore, IndexedDbVaultStore };
-  window.__ready = true;
+  try {
+    const {
+      EncryptedVault,
+      IndexedDbKeyStore,
+      IndexedDbVaultStore,
+      base64UrlToBytes,
+      signMlDsa65,
+    } = await import("../dist/src/index.js");
+    window.__wallet = { EncryptedVault, IndexedDbKeyStore, IndexedDbVaultStore, base64UrlToBytes, signMlDsa65 };
+    window.__ready = true;
+  } catch (error) {
+    window.__error = error instanceof Error ? error.stack || error.message : String(error);
+    window.__ready = false;
+  }
 </script>

@@ -208,13 +208,12 @@ public func openID4VCIProof(keyId: String, jwk: PublicJWK, audience: String, non
     try requireNonce(nonce)
     guard iat > 0 else { throw WalletError(code: "invalid_proof", message: "proof iat is invalid") }
     let header = JSON.object([
-        ("alg", .string("ES256")),
+        ("alg", .string("ML-DSA-65")),
         ("typ", .string("openid4vci-proof+jwt")),
         ("jwk", .object([
-            ("kty", .string("EC")),
-            ("crv", .string("P-256")),
-            ("x", .string(jwk.x)),
-            ("y", .string(jwk.y)),
+            ("kty", .string("AKP")),
+            ("alg", .string("ML-DSA-65")),
+            ("pub", .string(jwk.pub)),
         ])),
     ])
     let payload = JSON.object([
@@ -224,15 +223,15 @@ public func openID4VCIProof(keyId: String, jwk: PublicJWK, audience: String, non
     ])
     let jwt = try signJWT(header: header, payload: payload, signer: signer)
     _ = try validateHolderProof(jwt, audience: audience, nonce: nonce, now: iat)
-    return HolderProof(keyId: keyId, jwk: PublicJWK(x: jwk.x, y: jwk.y), jwt: jwt)
+    return HolderProof(keyId: keyId, jwk: PublicJWK(pub: jwk.pub), jwt: jwt)
 }
 
 public func validateHolderProof(_ jwt: String, audience: String, nonce: String, now: Int) throws -> PublicJWK {
     let audience = try issuerOrigin(audience)
     try requireNonce(nonce)
     let decoded = try decodeJWT(jwt)
-    guard decoded.header["alg"]?.string == "ES256" else {
-        throw WalletError(code: "invalid_alg", message: "proof alg must be ES256")
+    guard decoded.header["alg"]?.string == Last1OAuthJOSE.mlDSA65 else {
+        throw WalletError(code: "invalid_alg", message: "proof alg must be ML-DSA-65")
     }
     guard decoded.header["typ"]?.string == "openid4vci-proof+jwt" else {
         throw WalletError(code: "invalid_proof", message: "proof typ must be openid4vci-proof+jwt")
@@ -315,7 +314,7 @@ public func acceptBatchCredential(compact: String, holder: ProofKey, trust: Trus
     if placeholderIssuers(trust).contains(issuer) {
         throw WalletError(code: "untrusted_issuer", message: "The issuer key is still a placeholder.")
     }
-    guard let keys = trust.keysByIssuer[issuer], !keys.isEmpty, keys.allSatisfy(hasPublicCoordinates) else {
+    guard let keys = trust.keysByIssuer[issuer], !keys.isEmpty, keys.allSatisfy(hasPublicMLDSA65) else {
         throw WalletError(code: "untrusted_issuer", message: "The issuer key is not pinned.")
     }
     guard compact.hasSuffix("~"), !compact.contains(" ") else {
@@ -342,7 +341,7 @@ public func acceptBatchCredential(compact: String, holder: ProofKey, trust: Trus
     if cnf["d"] != nil || cnf["p"] != nil || cnf["q"] != nil {
         throw WalletError(code: "invalid_proof", message: "cnf.jwk must be a public key")
     }
-    guard cnf["x"]?.string == holder.jwk.x, cnf["y"]?.string == holder.jwk.y else {
+    guard cnf["pub"]?.string == holder.jwk.pub else {
         throw WalletError(code: "invalid_proof", message: "cnf.jwk does not match the proof key")
     }
     guard claims["sub"]?.string == didJWK(holder.jwk) else {
@@ -589,7 +588,7 @@ public func issueIdentityBatch(
         for _ in 0..<issueCount {
             let made = try makeKey()
             created.append(made.keyId)
-            let marker = made.jwk.x + "\n" + made.jwk.y
+            let marker = made.jwk.pub
             if !seen.insert(marker).inserted {
                 throw WalletError(code: "duplicate_key", message: "each credential needs its own holder key")
             }
@@ -736,7 +735,7 @@ private func requireNonce(_ nonce: String) throws {
 private func rejectDuplicateKeys(_ keys: [PublicJWK]) throws {
     var seen = Set<String>()
     for key in keys {
-        if !seen.insert(key.x + "\n" + key.y).inserted {
+        if !seen.insert(key.pub).inserted {
             throw WalletError(code: "duplicate_key", message: "each credential needs its own holder key")
         }
     }
@@ -776,9 +775,9 @@ private func deleteHolderKeyReporting(_ keyId: String, _ deleteKeys: (any Holder
     }
 }
 
-private func hasPublicCoordinates(_ key: PublicJWK) -> Bool {
-    guard let x = Data(base64URLEncoded: key.x), let y = Data(base64URLEncoded: key.y) else { return false }
-    return x.count == 32 && y.count == 32
+private func hasPublicMLDSA65(_ key: PublicJWK) -> Bool {
+    guard let pub = Data(base64URLEncoded: key.pub) else { return false }
+    return pub.count == Last1OAuthJOSE.mlDSA65PublicKeyByteCount
 }
 
 private func placeholderIssuers(_ trust: TrustStore) -> Set<String> {
@@ -808,18 +807,18 @@ private func proofJWK(_ value: JSON?) throws -> PublicJWK {
     if names.contains(where: { privateMembers.contains($0) }) {
         throw WalletError(code: "invalid_proof", message: "proof jwk must be a public key")
     }
-    let allowed: Set<String> = ["kty", "crv", "x", "y"]
+    let allowed: Set<String> = ["kty", "alg", "pub"]
     guard names.allSatisfy({ allowed.contains($0) }), Set(names) == allowed else {
-        throw WalletError(code: "invalid_proof", message: "proof jwk must be a P-256 public key")
+        throw WalletError(code: "invalid_proof", message: "proof jwk must be an ML-DSA-65 AKP public key")
     }
-    guard value["kty"]?.string == "EC", value["crv"]?.string == "P-256",
-          let x = value["x"]?.string, let y = value["y"]?.string else {
-        throw WalletError(code: "invalid_proof", message: "proof jwk must be a P-256 public key")
+    guard value["kty"]?.string == "AKP", value["alg"]?.string == Last1OAuthJOSE.mlDSA65,
+          let pub = value["pub"]?.string else {
+        throw WalletError(code: "invalid_proof", message: "proof jwk must be an ML-DSA-65 AKP public key")
     }
-    guard let xBytes = Data(base64URLEncoded: x), let yBytes = Data(base64URLEncoded: y), xBytes.count == 32, yBytes.count == 32 else {
-        throw WalletError(code: "invalid_proof", message: "proof jwk coordinates must be 32 bytes")
+    guard let pubBytes = Data(base64URLEncoded: pub), pubBytes.count == Last1OAuthJOSE.mlDSA65PublicKeyByteCount else {
+        throw WalletError(code: "invalid_proof", message: "proof jwk pub must be 1952 bytes")
     }
-    return PublicJWK(x: x, y: y)
+    return PublicJWK(pub: pub)
 }
 
 private func isBatchUUID(_ value: String) -> Bool {

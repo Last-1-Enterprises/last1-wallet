@@ -249,9 +249,12 @@ final class BackupTests: XCTestCase {
         )
         var stripped = portableBackupObject(exported)
         stripped["passkeyWrap"] = ["walletID": "wallet-a"]
-        XCTAssertThrowsError(try parsePortableBackup(stripped)) { error in
-            XCTAssertEqual((error as? WalletError)?.code, "malformed")
-        }
+        let parsed = try parsePortableBackup(stripped)
+        XCTAssertNil(parsed.passkeyWrap)
+        XCTAssertEqual(
+            try decryptPortableBackup(bundle: parsed, key: .bip39(phrase: phrase), walletID: "wallet-a").credentials.count,
+            1
+        )
 
         var cipher = wrapped.ciphertext
         cipher[cipher.count / 2] ^= 0xFF
@@ -283,7 +286,7 @@ private func sampleBackupCredential() -> BackupCredential {
         credentialId: "cred-example",
         sdJwt: "issuer.payload",
         disclosures: [],
-        boundPublicJwk: PublicJWK(x: "example-x", y: "example-y"),
+        boundPublicJwk: PublicJWK(pub: "example-pub"),
         holderDid: "did:example:holder",
         holderBinding: "hardware",
         statusIndex: 1,

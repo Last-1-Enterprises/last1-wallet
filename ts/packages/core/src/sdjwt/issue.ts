@@ -1,6 +1,7 @@
 import { WalletError } from "../errors.js";
-import { jwkThumbprint } from "../jwk.js";
+import { assertPublicJwk, canonicalPublicJwk, jwkThumbprint } from "../jwk.js";
 import { signJwt } from "../jwt.js";
+import type { Mldsa65Key } from "../mldsa.js";
 import type { DisclosureRecord, HolderBinding, PublicJwk, StatusRef } from "../types.js";
 import { createObjectDisclosure, sdHashInput } from "./disclosure.js";
 import { randomBytes, sha256Base64Url } from "../encoding.js";
@@ -18,7 +19,7 @@ export type IssuedCredential = {
 };
 
 export type IssueRequest = {
-  issuerKey: CryptoKey;
+  issuerKey: Mldsa65Key;
   issuerKid: string;
   iss: string;
   vct: string;
@@ -46,9 +47,10 @@ export async function issueSdJwtVcOmittingKid(request: IssueRequest): Promise<Is
 }
 
 async function issueSdJwtVcInternal(request: IssueRequest, includeKid: boolean): Promise<IssuedCredential> {
-  if ("d" in request.holderPublicJwk) {
+  if ("d" in request.holderPublicJwk || "priv" in request.holderPublicJwk) {
     throw new WalletError("export_forbidden", "the issuer refuses holder private key material");
   }
+  assertPublicJwk(request.holderPublicJwk);
   const names = Object.keys(request.selectivelyDisclosable);
   if (new Set(names).size !== names.length) throw new WalletError("malformed", "duplicate claim name");
   const reserved = new Set(["_sd", "_sd_alg", "...", "cnf", "status", "vct", "iss", "iat", "exp", "sub", "jti", "holder_binding"]);
@@ -75,14 +77,14 @@ async function issueSdJwtVcInternal(request: IssueRequest, includeKid: boolean):
     iat: request.iat,
     exp: request.exp,
     jti: credentialId,
-    cnf: { jwk: { kty: "EC", crv: "P-256", x: request.holderPublicJwk.x, y: request.holderPublicJwk.y } },
+    cnf: { jwk: { kty: "AKP", alg: "ML-DSA-65", pub: request.holderPublicJwk.pub } },
     status: { status_list: { idx: request.status.idx, uri: request.status.uri } },
     ...(request.includeHolderBinding === false ? {} : { holder_binding: request.holderBinding }),
     _sd_alg: "sha-256",
     _sd: digests,
   };
-  const header: { alg: "ES256"; typ: string; kid?: string } = {
-    alg: "ES256",
+  const header: { alg: "ML-DSA-65"; typ: string; kid?: string } = {
+    alg: "ML-DSA-65",
     typ: "dc+sd-jwt",
     ...(includeKid ? { kid: request.issuerKid } : {}),
   };
@@ -97,7 +99,7 @@ async function issueSdJwtVcInternal(request: IssueRequest, includeKid: boolean):
     subject: request.subject,
     status: request.status,
     holderBinding: request.holderBinding,
-    holderPublicJwk: { kty: "EC", crv: "P-256", x: request.holderPublicJwk.x, y: request.holderPublicJwk.y },
+    holderPublicJwk: canonicalPublicJwk(request.holderPublicJwk),
   };
 }
 

@@ -1,14 +1,16 @@
 import CryptoKit
 import Foundation
 
-/// Wallet passkey relying party. This is separate from last1.id account sign-in
-/// so a wallet passkey does not appear in last1.id sign-in sheets.
+/// Wallet relying party id. The AutoFill provider refuses this RP. The wallet
+/// itself does not register a platform passkey. last1.id web sign-in stays on
+/// `last1.id`.
 public enum PasskeyRelyingParty {
     public static let id = "wallet.last1.id"
     public static let name = "Last1 Wallet"
 }
 
-/// HKDF wrapping key for the credential-store record key. The passkey is not a holder key.
+/// Legacy HKDF wrapping key for the credential-store record key from platform
+/// passkey PRF. The iOS wallet no longer creates these wraps. Launch deletes them.
 public enum PasskeyRecordKeyWrap {
     public static let info = "last1-wallet-record-key-wrap-v1"
     public static let account = "record-key-passkey-wrap"

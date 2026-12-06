@@ -1,8 +1,8 @@
 import Foundation
 
 /// Pinned OAuth issuer JWK from discovery. `kid` and `thumbprint` are both recorded.
-/// For RSA they are not the same string. `thumbprint` is the RFC 7638 SHA-256 of
-/// `{"e","kty","n"}` with no whitespace.
+/// For AKP they are not the same string. `thumbprint` is the RFC 7638 SHA-256 of
+/// `{"alg","kty","pub"}` with no whitespace. `pub` is the raw ML-DSA public key.
 public struct PinnedOAuthJWK: Equatable, Sendable {
     public var iss: String
     public var kid: String
@@ -10,36 +10,45 @@ public struct PinnedOAuthJWK: Equatable, Sendable {
     public var kty: String
     public var alg: String
     public var use: String
-    public var n: String
-    public var e: String
+    public var pub: String
 
-    public init(iss: String, kid: String, thumbprint: String, kty: String, alg: String, use: String, n: String, e: String) {
+    public init(iss: String, kid: String, thumbprint: String, kty: String, alg: String, use: String, pub: String) {
         self.iss = iss
         self.kid = kid
         self.thumbprint = thumbprint
         self.kty = kty
         self.alg = alg
         self.use = use
-        self.n = n
-        self.e = e
+        self.pub = pub
     }
 }
 
 /// Pinned issuer keys. A `placeholder` entry is not trusted.
-/// Credential keys are P-256 in `issuers`. OAuth signing keys from discovery are `oauth_jwks`.
-/// `verifyIDToken` accepts a live JWKS key only when its kid and thumbprint are in `oauth_jwks`.
+/// Credential keys are ML-DSA-65 AKP in `issuers`. OAuth signing keys are `oauth_jwks`.
+/// `verifyIDToken` uses the pinned raw ML-DSA public key. It does not fetch JWKS.
+/// An `unpublished: true` OAuth row is recorded but not trusted. Production
+/// last1.id OAuth is pinned by `pub` and RFC 7638 thumbprint with
+/// `unpublished: false`. The noble TEST key is not in this store.
 /// Rotation is documented in `docs/CLIENT_REGISTRATION.md`.
 public struct TrustStore: Equatable, Sendable {
     public var keysByIssuer: [String: [PublicJWK]]
     public var statusURIByIssuer: [String: String]
     public var placeholders: [String]
     public var oauthKeys: [PinnedOAuthJWK]
+    public var unpublishedOAuthKeys: [PinnedOAuthJWK]
 
-    public init(keysByIssuer: [String: [PublicJWK]] = [:], statusURIByIssuer: [String: String] = [:], placeholders: [String] = [], oauthKeys: [PinnedOAuthJWK] = []) {
+    public init(
+        keysByIssuer: [String: [PublicJWK]] = [:],
+        statusURIByIssuer: [String: String] = [:],
+        placeholders: [String] = [],
+        oauthKeys: [PinnedOAuthJWK] = [],
+        unpublishedOAuthKeys: [PinnedOAuthJWK] = []
+    ) {
         self.keysByIssuer = keysByIssuer
         self.statusURIByIssuer = statusURIByIssuer
         self.placeholders = placeholders
         self.oauthKeys = oauthKeys
+        self.unpublishedOAuthKeys = unpublishedOAuthKeys
     }
 
     public static func bundled() throws -> TrustStore {
@@ -66,18 +75,18 @@ public struct TrustStore: Equatable, Sendable {
                 store.placeholders.append(normalized)
                 continue
             }
-            guard let x = row["x"] as? String, let y = row["y"] as? String, !x.isEmpty, !y.isEmpty else {
+            guard let pub = row["pub"] as? String, !pub.isEmpty else {
                 throw WalletError(code: "untrusted_issuer", message: "An issuer entry is missing its key.")
             }
             let kid = (row["kid"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            let jwk = PublicJWK(x: x, y: y, kid: kid)
+            let jwk = PublicJWK(pub: pub, kid: kid)
             _ = try jwk.cryptoKey()
             let thumbprint = (row["thumbprint"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !thumbprint.isEmpty else {
                 throw WalletError(code: "malformed", message: "An issuer key is missing its thumbprint.")
             }
             guard thumbprint == jwkThumbprint(jwk) else {
-                throw WalletError(code: "malformed", message: "An issuer key thumbprint does not match the pinned x and y.")
+                throw WalletError(code: "malformed", message: "An issuer key thumbprint does not match the pinned public key.")
             }
             var keys = store.keysByIssuer[normalized] ?? []
             keys.append(jwk)
@@ -89,12 +98,17 @@ public struct TrustStore: Equatable, Sendable {
         if let oauthRows = root["oauth_jwks"] as? [[String: Any]] {
             var seen = Set<String>()
             for row in oauthRows {
-                let pinned = try pinnedOAuthJWK(row)
+                let unpublished = row["unpublished"] as? Bool == true
+                let pinned = try pinnedOAuthJWK(row, unpublished: unpublished)
                 let identity = pinned.iss + "\n" + pinned.kid
                 guard seen.insert(identity).inserted else {
                     throw WalletError(code: "malformed", message: "An OAuth issuer kid is pinned twice.")
                 }
-                store.oauthKeys.append(pinned)
+                if unpublished {
+                    store.unpublishedOAuthKeys.append(pinned)
+                } else {
+                    store.oauthKeys.append(pinned)
+                }
             }
         } else if root["oauth_jwks"] != nil {
             throw WalletError(code: "malformed", message: "oauth_jwks must be a list.")
@@ -103,26 +117,51 @@ public struct TrustStore: Equatable, Sendable {
     }
 }
 
-private func pinnedOAuthJWK(_ row: [String: Any]) throws -> PinnedOAuthJWK {
+private func pinnedOAuthJWK(_ row: [String: Any], unpublished: Bool) throws -> PinnedOAuthJWK {
     guard let iss = row["iss"] as? String, !iss.isEmpty else {
         throw WalletError(code: "malformed", message: "An OAuth issuer key has no iss.")
     }
     let normalized = try issuerOrigin(iss)
-    guard row["kty"] as? String == "RSA", row["alg"] as? String == "RS256", row["use"] as? String == "sig" else {
-        throw WalletError(code: "malformed", message: "An OAuth issuer key must be RSA RS256 with use sig.")
+    let alg = row["alg"] as? String ?? ""
+    guard row["kty"] as? String == Last1OAuthJOSE.akp,
+          Last1OAuthJOSE.allowedAlgs.contains(alg),
+          row["use"] as? String == "sig" else {
+        throw WalletError(code: "malformed", message: "An OAuth issuer key must be AKP with ML-DSA-65 or ML-DSA-87 and use sig.")
     }
-    guard let kid = row["kid"] as? String, !kid.isEmpty, !kid.contains(" "),
-          let n = row["n"] as? String, !n.isEmpty,
-          let e = row["e"] as? String, !e.isEmpty,
+    guard let kid = row["kid"] as? String, !kid.isEmpty, !kid.contains(" ") else {
+        throw WalletError(code: "malformed", message: "An OAuth issuer key is missing kid, pub, or thumbprint.")
+    }
+    if unpublished {
+        let pub = row["pub"] as? String ?? ""
+        let thumbprint = row["thumbprint"] as? String ?? ""
+        return PinnedOAuthJWK(
+            iss: normalized,
+            kid: kid,
+            thumbprint: thumbprint,
+            kty: Last1OAuthJOSE.akp,
+            alg: alg,
+            use: "sig",
+            pub: pub
+        )
+    }
+    guard let pub = row["pub"] as? String, !pub.isEmpty,
           let thumbprint = row["thumbprint"] as? String, !thumbprint.isEmpty else {
-        throw WalletError(code: "malformed", message: "An OAuth issuer key is missing kid, n, e, or thumbprint.")
+        throw WalletError(code: "malformed", message: "An OAuth issuer key is missing kid, pub, or thumbprint.")
     }
-    guard let modulus = Data(base64URLEncoded: n), modulus.count >= 256,
-          let exponent = Data(base64URLEncoded: e), !exponent.isEmpty, exponent.count <= 8 else {
-        throw WalletError(code: "malformed", message: "An OAuth issuer modulus or exponent is not a public RSA key.")
+    guard let bytes = Data(base64URLEncoded: pub),
+          bytes.count == Last1OAuthJOSE.publicKeyByteCount(alg: alg) else {
+        throw WalletError(code: "malformed", message: "An OAuth issuer pub is not a public ML-DSA key.")
     }
-    guard thumbprint == rsaJwkThumbprint(n: n, e: e) else {
-        throw WalletError(code: "malformed", message: "An OAuth issuer thumbprint does not match the pinned modulus.")
+    guard thumbprint == akpJwkThumbprint(alg: alg, pub: pub) else {
+        throw WalletError(code: "malformed", message: "An OAuth issuer thumbprint does not match the pinned public key.")
     }
-    return PinnedOAuthJWK(iss: normalized, kid: kid, thumbprint: thumbprint, kty: "RSA", alg: "RS256", use: "sig", n: n, e: e)
+    return PinnedOAuthJWK(
+        iss: normalized,
+        kid: kid,
+        thumbprint: thumbprint,
+        kty: Last1OAuthJOSE.akp,
+        alg: alg,
+        use: "sig",
+        pub: pub
+    )
 }

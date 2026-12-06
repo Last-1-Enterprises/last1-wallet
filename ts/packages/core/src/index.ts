@@ -16,7 +16,22 @@ export { Holder } from "./holder/holder.js";
 export { TestIssuer, type ServerDump } from "./issuer/testIssuer.js";
 export { generateRecoveryPhrase, entropyToMnemonic, mnemonicToEntropy, mnemonicToSeed } from "./backup/bip39.js";
 export { exportBackup, decryptBackup, type BackupBundle, type BackupIkm, type BackupPlaintext } from "./backup/bundle.js";
-export { importPrivateJwk, importPublicJwk, verifyEs256 } from "./es256.js";
+export {
+  importPrivateJwk,
+  importPublicJwk,
+  exportPublicJwk,
+  exportPrivateJwk,
+  generateHolderKeyPair,
+  generateTestIssuerKeyPair,
+  signMlDsa65,
+  verifyMlDsa65,
+  ML_DSA_65_ALG,
+  AKP_KTY,
+  ML_DSA_65_PUBLIC_KEY_BYTES,
+  ML_DSA_65_SIGNATURE_BYTES,
+  type Mldsa65Key,
+} from "./mldsa.js";
+export { samePublicJwk } from "./jwk.js";
 export { signJwt, verifyJwt, decodeJwt } from "./jwt.js";
 export {
   acceptBatchCredential,

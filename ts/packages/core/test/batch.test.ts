@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bytesToBase64Url, utf8ToBase64Url } from "../src/encoding.js";
 import { WalletError } from "../src/errors.js";
-import { exportPublicJwk, generateHolderKeyPair, generateTestIssuerKeyPair, signEs256 } from "../src/es256.js";
+import { exportPublicJwk, generateHolderKeyPair, generateTestIssuerKeyPair, signMlDsa65 } from "../src/mldsa.js";
 import { didJwk, jwkThumbprint } from "../src/jwk.js";
 import { signJwt } from "../src/jwt.js";
 import { issueSdJwtVc } from "../src/sdjwt/issue.js";
@@ -43,20 +43,21 @@ describe("openid4vci batch issuance", () => {
     const jwk = await exportPublicJwk(holder.publicKey);
     const proof = await openID4VCIProof("key-1", jwk, holder.privateKey, `${ORIGIN}/`, NONCE, NOW);
     const checked = await validateHolderProof(proof.jwt, ORIGIN, NONCE, NOW);
-    assert.equal(checked.x, jwk.x);
+    assert.equal(checked.pub, jwk.pub);
     assert.equal(proof.jwt.split(".").length, 3);
     const header = JSON.parse(Buffer.from(proof.jwt.split(".")[0], "base64url").toString("utf8")) as { jwk: Record<string, string> };
-    assert.deepEqual(Object.keys(header.jwk).sort(), ["crv", "kty", "x", "y"]);
+    assert.deepEqual(Object.keys(header.jwk).sort(), ["alg", "kty", "pub"]);
+    assert.equal(header.jwk.priv, undefined);
     assert.equal(header.jwk.d, undefined);
   });
 
   it("rejects a private proof jwk, a short nonce, and the wrong audience", async () => {
     const holder = await generateHolderKeyPair();
     const jwk = await exportPublicJwk(holder.publicKey);
-    const header = { alg: "ES256", typ: "openid4vci-proof+jwt", jwk: { ...jwk, d: "secret" } };
+    const header = { alg: "ML-DSA-65", typ: "openid4vci-proof+jwt", jwk: { ...jwk, priv: "secret" } };
     const payload = { aud: ORIGIN, iat: NOW, nonce: NONCE };
     const signingInput = `${utf8ToBase64Url(JSON.stringify(header))}.${utf8ToBase64Url(JSON.stringify(payload))}`;
-    const signature = await signEs256(holder.privateKey, new TextEncoder().encode(signingInput));
+    const signature = signMlDsa65(holder.privateKey, new TextEncoder().encode(signingInput));
     const jwt = `${signingInput}.${bytesToBase64Url(signature)}`;
     await assert.rejects(validateHolderProof(jwt, ORIGIN, NONCE, NOW), (error: unknown) => {
       assert.equal((error as WalletError).code, "invalid_proof");
@@ -280,7 +281,7 @@ describe("openid4vci batch issuance", () => {
     const copy = await acceptBatchCredential(issued.compact, { keyId: "holder", jwk: holderJwk }, trust, ORIGIN, VCT, NOW);
     const lst = await encodeStatusList([0, 1]);
     const token = await signJwt(
-      { alg: "ES256", typ: "statuslist+jwt", kid: issuerJwk.kid },
+      { alg: "ML-DSA-65", typ: "statuslist+jwt", kid: issuerJwk.kid },
       { iss: ORIGIN, sub: statusURI, iat: NOW, exp: NOW + 86_400, ttl: 300, status_list: { bits: 1, lst } },
       issuer.privateKey,
     );
@@ -434,7 +435,7 @@ describe("openid4vci batch issuance", () => {
     assert.deepEqual(new Set(lists), new Set([firstURI, secondURI]));
     const lst = await encodeStatusList([1]);
     const token = await signJwt(
-      { alg: "ES256", typ: "statuslist+jwt", kid: issuerJwk.kid },
+      { alg: "ML-DSA-65", typ: "statuslist+jwt", kid: issuerJwk.kid },
       { iss: ORIGIN, sub: firstURI, iat: NOW, exp: NOW + 86_400, ttl: 300, status_list: { bits: 1, lst } },
       issuer.privateKey,
     );
@@ -641,7 +642,7 @@ function publicJwkFromCopy(batch: CredentialBatch, index: number) {
   const copy = batch.copies[index];
   if (!copy) throw new Error("missing copy");
   const payload = JSON.parse(Buffer.from(copy.sdJwt.split(".")[1] ?? "", "base64url").toString("utf8")) as {
-    cnf: { jwk: { x: string; y: string } };
+    cnf: { jwk: { pub: string } };
   };
-  return { kty: "EC" as const, crv: "P-256" as const, x: payload.cnf.jwk.x, y: payload.cnf.jwk.y };
+  return { kty: "AKP" as const, alg: "ML-DSA-65" as const, pub: payload.cnf.jwk.pub };
 }

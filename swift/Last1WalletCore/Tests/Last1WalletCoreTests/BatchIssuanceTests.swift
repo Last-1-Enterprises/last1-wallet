@@ -7,7 +7,7 @@ final class BatchIssuanceTests: XCTestCase {
     private let now = 1_700_000_000
 
     func testProofIsOnePublicKeyAndRejectsPrivateMaterial() throws {
-        let holder = SoftwareP256Key()
+        let holder = SoftwareMLDSA65Key()
         let proof = try openID4VCIProof(
             keyId: "key-1",
             jwk: holder.publicJWK,
@@ -17,16 +17,15 @@ final class BatchIssuanceTests: XCTestCase {
             signer: HolderSigner { try holder.sign($0) }
         )
         let checked = try validateHolderProof(proof.jwt, audience: origin, nonce: nonce, now: now)
-        XCTAssertEqual(checked, PublicJWK(x: holder.publicJWK.x, y: holder.publicJWK.y))
+        XCTAssertEqual(checked, PublicJWK(pub: holder.publicJWK.pub))
         let header = JSON.object([
-            ("alg", .string("ES256")),
+            ("alg", .string("ML-DSA-65")),
             ("typ", .string("openid4vci-proof+jwt")),
             ("jwk", .object([
-                ("kty", .string("EC")),
-                ("crv", .string("P-256")),
-                ("x", .string(holder.publicJWK.x)),
-                ("y", .string(holder.publicJWK.y)),
-                ("d", .string("secret")),
+                ("kty", .string("AKP")),
+                ("alg", .string("ML-DSA-65")),
+                ("pub", .string(holder.publicJWK.pub)),
+                ("priv", .string("secret")),
             ])),
         ])
         let payload = JSON.object([
@@ -46,13 +45,12 @@ final class BatchIssuanceTests: XCTestCase {
         }
         let arrayAud = try signJWT(
             header: JSON.object([
-                ("alg", .string("ES256")),
+                ("alg", .string("ML-DSA-65")),
                 ("typ", .string("openid4vci-proof+jwt")),
                 ("jwk", .object([
-                    ("kty", .string("EC")),
-                    ("crv", .string("P-256")),
-                    ("x", .string(holder.publicJWK.x)),
-                    ("y", .string(holder.publicJWK.y)),
+                    ("kty", .string("AKP")),
+                    ("alg", .string("ML-DSA-65")),
+                    ("pub", .string(holder.publicJWK.pub)),
                 ])),
             ]),
             payload: JSON.object([
@@ -62,13 +60,13 @@ final class BatchIssuanceTests: XCTestCase {
             ]),
             signer: HolderSigner { try holder.sign($0) }
         )
-        XCTAssertEqual(try validateHolderProof(arrayAud, audience: origin, nonce: nonce, now: now).x, holder.publicJWK.x)
+        XCTAssertEqual(try validateHolderProof(arrayAud, audience: origin, nonce: nonce, now: now).pub, holder.publicJWK.pub)
         XCTAssertThrowsError(try issuerOrigin(origin + "/openid4vci"))
     }
 
     func testMockBatchBindsEachCopyAndPresentsPairwise() async throws {
-        let issuer = SoftwareP256Key()
-        let holders = (0..<4).map { _ in SoftwareP256Key() }
+        let issuer = SoftwareMLDSA65Key()
+        let holders = (0..<4).map { _ in SoftwareMLDSA65Key() }
         let box = KeyCursor(holders: holders)
         let transport = FixtureTransport(issuer: issuer, holders: holders, origin: origin, vct: origin + "/vct/identity", now: now)
         var issuerJWK = issuer.publicJWK
@@ -118,9 +116,9 @@ final class BatchIssuanceTests: XCTestCase {
 
     func testPlaceholderIssuerStaysUntrusted() throws {
         let bundled = try TrustStore.bundled()
-        XCTAssertEqual(bundled.placeholders, [])
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        XCTAssertEqual(bundled.placeholders, ["https://auth.last1.id"])
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let issued = try issueSoftwareCredential(
             issuer: issuer,
             holder: holder,
@@ -166,8 +164,8 @@ final class BatchIssuanceTests: XCTestCase {
         XCTAssertEqual(try batchSizeFromIssuerMetadata(Data(#"{"batch_credential_issuance":{"batch_size":1}}"#.utf8)), 1)
         XCTAssertEqual(try batchSizeFromIssuerMetadata(Data(#"{"batch_credential_issuance":{"batch_size":10}}"#.utf8)), 10)
         XCTAssertEqual(try batchSizeFromIssuerMetadata(Data(#"{"batch_credential_issuance":{"batch_size":25}}"#.utf8)), 20)
-        let issuer = SoftwareP256Key()
-        let holders = [SoftwareP256Key(), SoftwareP256Key()]
+        let issuer = SoftwareMLDSA65Key()
+        let holders = [SoftwareMLDSA65Key(), SoftwareMLDSA65Key()]
         let cursor = KeyCursor(holders: holders)
         let transport = FixtureTransport(issuer: issuer, holders: holders, origin: origin, vct: origin + "/vct/identity", now: now)
         var issuerJWK = issuer.publicJWK
@@ -184,7 +182,7 @@ final class BatchIssuanceTests: XCTestCase {
             advertisedBatchSize: 2,
             makeKey: {
                 let holder = try cursor.take()
-                return (keyId: holder.publicJWK.x, jwk: holder.publicJWK, signer: HolderSigner { try holder.sign($0) })
+                return (keyId: holder.publicJWK.pub, jwk: holder.publicJWK, signer: HolderSigner { try holder.sign($0) })
             }
         )
         XCTAssertEqual(issued.copies.count, 2)
@@ -202,8 +200,8 @@ final class BatchIssuanceTests: XCTestCase {
                 trust: TrustStore(),
                 makeKey: {
                     proofs.add()
-                    let holder = SoftwareP256Key()
-                    return (keyId: holder.publicJWK.x, jwk: holder.publicJWK, signer: HolderSigner { try holder.sign($0) })
+                    let holder = SoftwareMLDSA65Key()
+                    return (keyId: holder.publicJWK.pub, jwk: holder.publicJWK, signer: HolderSigner { try holder.sign($0) })
                 }
             )
             XCTFail("expected the issuer error")
@@ -214,9 +212,9 @@ final class BatchIssuanceTests: XCTestCase {
     }
 
     func testStatusCacheAndBatchRevocation() async throws {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
-        let other = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
+        let other = SoftwareMLDSA65Key()
         let statusURI = origin + "/statuslists/list-1"
         let revokedIssue = try issueSoftwareCredential(
             issuer: issuer,
@@ -270,7 +268,7 @@ final class BatchIssuanceTests: XCTestCase {
 
     func testHolderKeysAreDeletedWhenIssuanceFailsOrACopyCannotBePresented() async throws {
         let bin = RecordingKeys()
-        let box = KeyCursor(holders: [SoftwareP256Key(), SoftwareP256Key()])
+        let box = KeyCursor(holders: [SoftwareMLDSA65Key(), SoftwareMLDSA65Key()])
         let failing = StatusTransport(status: 500)
         do {
             _ = try await issueIdentityBatch(
@@ -294,8 +292,8 @@ final class BatchIssuanceTests: XCTestCase {
             XCTAssertEqual(Set(bin.deleted).count, 2)
         }
 
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         var issuerJWK = issuer.publicJWK
         issuerJWK.kid = jwkThumbprint(issuerJWK)
         let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
@@ -365,9 +363,9 @@ final class BatchIssuanceTests: XCTestCase {
     }
 
     func testACopyOnAnotherStatusListIsRevokedWithoutBlockingTheRest() throws {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
-        let other = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
+        let other = SoftwareMLDSA65Key()
         var issuerJWK = issuer.publicJWK
         issuerJWK.kid = jwkThumbprint(issuerJWK)
         let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
@@ -400,8 +398,8 @@ final class BatchIssuanceTests: XCTestCase {
     }
 
     func testDuplicateIdsRateLimitAndABadStatusToken() throws {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         var issuerJWK = issuer.publicJWK
         issuerJWK.kid = jwkThumbprint(issuerJWK)
         let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
@@ -548,7 +546,7 @@ final class BatchIssuanceTests: XCTestCase {
     }
 
     func testDuplicateKeyDoesNotAskForCredentials() async throws {
-        let holder = SoftwareP256Key()
+        let holder = SoftwareMLDSA65Key()
         let transport = CountingTransport()
         do {
             _ = try await issueIdentityBatch(
@@ -577,10 +575,10 @@ private func compact(_ issued: IssuedCredential) -> String {
 
 private func publicJWK(from sdJwt: String) throws -> PublicJWK {
     let payload = try decodeJWT(sdJwt).payload
-    guard let x = payload["cnf"]?["jwk"]?["x"]?.string, let y = payload["cnf"]?["jwk"]?["y"]?.string else {
+    guard let pub = payload["cnf"]?["jwk"]?["pub"]?.string else {
         throw WalletError(code: "malformed", message: "cnf.jwk is missing")
     }
-    return PublicJWK(x: x, y: y)
+    return PublicJWK(pub: pub)
 }
 
 private final class ProofCount: @unchecked Sendable {
@@ -591,15 +589,15 @@ private final class ProofCount: @unchecked Sendable {
 }
 
 private final class KeyCursor: @unchecked Sendable {
-    let holders: [SoftwareP256Key]
+    let holders: [SoftwareMLDSA65Key]
     private let lock = NSLock()
     private var index = 0
 
-    init(holders: [SoftwareP256Key]) {
+    init(holders: [SoftwareMLDSA65Key]) {
         self.holders = holders
     }
 
-    func take() throws -> SoftwareP256Key {
+    func take() throws -> SoftwareMLDSA65Key {
         lock.lock()
         defer { lock.unlock() }
         guard index < holders.count else { throw WalletError(code: "malformed", message: "no holder key left") }
@@ -610,8 +608,8 @@ private final class KeyCursor: @unchecked Sendable {
 }
 
 private final class FixtureTransport: OpenID4VCITransport, @unchecked Sendable {
-    let issuer: SoftwareP256Key
-    let holders: [SoftwareP256Key]
+    let issuer: SoftwareMLDSA65Key
+    let holders: [SoftwareMLDSA65Key]
     let origin: String
     let vct: String
     let now: Int
@@ -631,7 +629,7 @@ private final class FixtureTransport: OpenID4VCITransport, @unchecked Sendable {
         return credentialCount
     }
 
-    init(issuer: SoftwareP256Key, holders: [SoftwareP256Key], origin: String, vct: String, now: Int) {
+    init(issuer: SoftwareMLDSA65Key, holders: [SoftwareMLDSA65Key], origin: String, vct: String, now: Int) {
         self.issuer = issuer
         self.holders = holders
         self.origin = origin
@@ -655,7 +653,7 @@ private final class FixtureTransport: OpenID4VCITransport, @unchecked Sendable {
         var credentials: [[String: String]] = []
         for (index, jwt) in proofs.enumerated() {
             let jwk = try validateHolderProof(jwt, audience: origin, nonce: "dummyNonceValue12", now: now)
-            guard let holder = holders.first(where: { $0.publicJWK.x == jwk.x && $0.publicJWK.y == jwk.y }) else {
+            guard let holder = holders.first(where: { $0.publicJWK.pub == jwk.pub }) else {
                 throw WalletError(code: "invalid_proof", message: "unknown holder")
             }
             let issued = try issueSoftwareCredential(

@@ -175,11 +175,11 @@ public struct VerifierTrust: Equatable, Sendable {
                 throw WalletError(code: "malformed", message: "A verifier entry has no client_id.")
             }
             if row["placeholder"] as? Bool == true { continue }
-            guard let x = row["x"] as? String, let y = row["y"] as? String, !x.isEmpty, !y.isEmpty else {
+            guard let pub = row["pub"] as? String, !pub.isEmpty else {
                 throw WalletError(code: "untrusted_verifier", message: "A verifier entry is missing its key.")
             }
             let kid = (row["kid"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            let jwk = PublicJWK(x: x, y: y, kid: kid)
+            let jwk = PublicJWK(pub: pub, kid: kid)
             _ = try jwk.cryptoKey()
             trust.keysByClient[clientID, default: []].append(jwk)
         }
@@ -250,11 +250,9 @@ public func resolveVerifierRequest(_ text: String, trust: VerifierTrust, now: In
 public func verifySignedVerifierRequest(_ token: String, trust: VerifierTrust, now: Int) throws -> ResolvedVerifierRequest {
     let decoded = try decodeJWT(token)
     if decoded.header["x5c"] != nil {
-        throw WalletError(code: "untrusted_verifier", message: "This wallet does not accept an x5c certificate chain. Pin the verifier's ES256 key.")
+        throw WalletError(code: "untrusted_verifier", message: "This wallet does not accept an x5c certificate chain. Pin the verifier's ML-DSA-65 key.")
     }
-    guard decoded.header["alg"]?.string == "ES256" else {
-        throw WalletError(code: "alg_invalid", message: "only ES256 is accepted")
-    }
+    try requireCredentialAlg(decoded.header["alg"]?.string ?? "")
     guard decoded.header["typ"]?.string == VerifierRequestPolicy.jarType else {
         throw WalletError(code: "typ_invalid", message: "expected typ \(VerifierRequestPolicy.jarType)")
     }

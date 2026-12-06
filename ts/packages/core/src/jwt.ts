@@ -1,6 +1,13 @@
 import { base64UrlToBytes, base64UrlToUtf8, bytesToBase64Url, utf8ToBase64Url } from "./encoding.js";
 import { WalletError } from "./errors.js";
-import { signEs256, verifyEs256 } from "./es256.js";
+import {
+  ML_DSA_65_ALG,
+  ML_DSA_65_PUBLIC_KEY_BYTES,
+  ML_DSA_65_SIGNATURE_BYTES,
+  signMlDsa65,
+  verifyMlDsa65,
+  type Mldsa65Key,
+} from "./mldsa.js";
 
 export type JwtHeader = { alg: string; typ?: string; kid?: string };
 
@@ -11,11 +18,19 @@ export type DecodedJwt = {
   signature: Uint8Array;
 };
 
+/** RFC 9964 (formerly draft-ietf-cose-dilithium-11). Credential JOSE accepts only ML-DSA-65. */
+const ALLOWED_ALGS: Set<string> = new Set([ML_DSA_65_ALG]);
+
 function jsonObject(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new WalletError("malformed", `${label} must be a JSON object`);
   }
   return value as Record<string, unknown>;
+}
+
+export function requireAllowedAlg(alg: string): void {
+  if (alg === "none") throw new WalletError("alg_invalid", "alg none is rejected");
+  if (!ALLOWED_ALGS.has(alg)) throw new WalletError("alg_invalid", "only ML-DSA-65 is accepted");
 }
 
 export function decodeJwt(token: string): DecodedJwt {
@@ -47,23 +62,29 @@ export function decodeJwt(token: string): DecodedJwt {
 }
 
 export async function signJwt(
-  header: { alg: "ES256"; typ: string; kid?: string },
+  header: { alg: "ML-DSA-65"; typ: string; kid?: string; jwk?: unknown },
   payload: Record<string, unknown>,
-  key: CryptoKey,
+  key: Mldsa65Key,
 ): Promise<string> {
-  if (header.alg !== "ES256") throw new WalletError("alg_invalid", "only ES256 is implemented");
+  if (header.alg !== ML_DSA_65_ALG) throw new WalletError("alg_invalid", "only ML-DSA-65 is implemented");
   const signingInput = `${utf8ToBase64Url(JSON.stringify(header))}.${utf8ToBase64Url(JSON.stringify(payload))}`;
-  const signature = await signEs256(key, new TextEncoder().encode(signingInput));
+  const signature = signMlDsa65(key, new TextEncoder().encode(signingInput));
   return `${signingInput}.${bytesToBase64Url(signature)}`;
 }
 
-export async function verifyJwt(token: string, key: CryptoKey, expected?: { typ?: string }): Promise<DecodedJwt> {
+export async function verifyJwt(token: string, publicKey: Uint8Array, expected?: { typ?: string }): Promise<DecodedJwt> {
   const decoded = decodeJwt(token);
-  if (decoded.header.alg !== "ES256") throw new WalletError("alg_invalid", "only ES256 is accepted");
+  requireAllowedAlg(decoded.header.alg);
   if (expected?.typ && decoded.header.typ !== expected.typ) {
     throw new WalletError("typ_invalid", `expected typ ${expected.typ}`);
   }
-  const ok = await verifyEs256(key, new TextEncoder().encode(decoded.signingInput), decoded.signature);
-  if (!ok) throw new WalletError("signature_invalid", "ES256 signature did not verify");
+  if (decoded.signature.length !== ML_DSA_65_SIGNATURE_BYTES) {
+    throw new WalletError("signature_invalid", `ML-DSA-65 signatures are ${ML_DSA_65_SIGNATURE_BYTES} bytes`);
+  }
+  if (publicKey.length !== ML_DSA_65_PUBLIC_KEY_BYTES) {
+    throw new WalletError("alg_invalid", `ML-DSA-65 public keys are ${ML_DSA_65_PUBLIC_KEY_BYTES} bytes`);
+  }
+  const ok = verifyMlDsa65(publicKey, new TextEncoder().encode(decoded.signingInput), decoded.signature);
+  if (!ok) throw new WalletError("signature_invalid", "ML-DSA-65 signature did not verify");
   return decoded;
 }

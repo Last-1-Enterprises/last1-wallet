@@ -3,7 +3,7 @@ import XCTest
 
 final class SignedVerifierRequestTests: XCTestCase {
     func testSignedRequestBindsTheVerifierAndRejectsABadSignature() throws {
-        let key = SoftwareP256Key()
+        let key = SoftwareMLDSA65Key()
         var jwk = key.publicJWK
         jwk.kid = "verifier-1"
         let clientID = "https://verifier.example.test"
@@ -24,7 +24,7 @@ final class SignedVerifierRequestTests: XCTestCase {
             XCTAssertEqual((error as? WalletError)?.code, "signature_invalid")
         }
 
-        let other = SoftwareP256Key()
+        let other = SoftwareMLDSA65Key()
         var otherJWK = other.publicJWK
         otherJWK.kid = "verifier-1"
         let wrongTrust = VerifierTrust(keysByClient: [clientID: [otherJWK]])
@@ -42,9 +42,9 @@ final class SignedVerifierRequestTests: XCTestCase {
         XCTAssertEqual(unsigned.aud, request.aud)
         XCTAssertEqual(unsigned.nonce, request.nonce)
 
-        let key = SoftwareP256Key()
+        let key = SoftwareMLDSA65Key()
         let header = JSON.object([
-            ("alg", .string("ES256")),
+            ("alg", .string("ML-DSA-65")),
             ("typ", .string(VerifierRequestPolicy.jarType)),
             ("x5c", .array([.string("not-a-certificate")])),
         ])
@@ -60,7 +60,7 @@ final class SignedVerifierRequestTests: XCTestCase {
     }
 
     func testRequestAudienceIsNotThePresentationAudience() throws {
-        let key = SoftwareP256Key()
+        let key = SoftwareMLDSA65Key()
         var jwk = key.publicJWK
         jwk.kid = "verifier-1"
         let clientID = "did:example:verifier"
@@ -119,7 +119,7 @@ final class SignedVerifierRequestTests: XCTestCase {
     }
 
     func testUnsignedPinnedVerifierIsRefused() throws {
-        let key = SoftwareP256Key()
+        let key = SoftwareMLDSA65Key()
         var jwk = key.publicJWK
         jwk.kid = "verifier-1"
         let clientID = "https://verifier.example.test"
@@ -137,7 +137,7 @@ final class SignedVerifierRequestTests: XCTestCase {
     }
 
     func testSignedRequestRejectsAlgorithmTypeTimeAndResponseFields() throws {
-        let key = SoftwareP256Key()
+        let key = SoftwareMLDSA65Key()
         var jwk = key.publicJWK
         jwk.kid = "verifier-1"
         let clientID = "https://verifier.example.test"
@@ -156,7 +156,10 @@ final class SignedVerifierRequestTests: XCTestCase {
         XCTAssertThrowsError(try verifySignedVerifierRequest(compact(header: [("alg", .string("HS256")), ("typ", .string(VerifierRequestPolicy.jarType))], payload: base), trust: trust, now: now)) { error in
             XCTAssertEqual((error as? WalletError)?.code, "alg_invalid")
         }
-        XCTAssertThrowsError(try verifySignedVerifierRequest(compact(header: [("alg", .string("ES256")), ("typ", .string("JWT"))], payload: base), trust: trust, now: now)) { error in
+        XCTAssertThrowsError(try verifySignedVerifierRequest(compact(header: [("alg", .string("ES256")), ("typ", .string(VerifierRequestPolicy.jarType))], payload: base), trust: trust, now: now)) { error in
+            XCTAssertEqual((error as? WalletError)?.code, "alg_invalid")
+        }
+        XCTAssertThrowsError(try verifySignedVerifierRequest(compact(header: [("alg", .string("ML-DSA-65")), ("typ", .string("JWT"))], payload: base), trust: trust, now: now)) { error in
             XCTAssertEqual((error as? WalletError)?.code, "typ_invalid")
         }
 
@@ -204,14 +207,14 @@ final class SignedVerifierRequestTests: XCTestCase {
     }
 
     func testPlaceholderEntryIsSkippedAndCertificateChainIsRefusedWhenPinned() throws {
-        let key = SoftwareP256Key()
+        let key = SoftwareMLDSA65Key()
         var jwk = key.publicJWK
         jwk.kid = "verifier-1"
         let placeholder = """
         {"verifiers":[
           {"client_id":"https://placeholder.example.test","placeholder":true},
-          {"client_id":"https://also-placeholder.example.test","placeholder":true,"kid":"skip","x":"\(jwk.x)","y":"\(jwk.y)"},
-          {"client_id":"https://verifier.example.test","kid":"verifier-1","x":"\(jwk.x)","y":"\(jwk.y)"}
+          {"client_id":"https://also-placeholder.example.test","placeholder":true,"kid":"skip","pub":"\(jwk.pub)"},
+          {"client_id":"https://verifier.example.test","kid":"verifier-1","pub":"\(jwk.pub)"}
         ]}
         """
         let trust = try VerifierTrust.load(Data(placeholder.utf8))
@@ -221,7 +224,7 @@ final class SignedVerifierRequestTests: XCTestCase {
 
         let now = 1_700_000_000
         let header = JSON.object([
-            ("alg", .string("ES256")),
+            ("alg", .string("ML-DSA-65")),
             ("typ", .string(VerifierRequestPolicy.jarType)),
             ("kid", .string("verifier-1")),
             ("x5c", .array([.string("not-a-certificate")])),
@@ -239,7 +242,7 @@ final class SignedVerifierRequestTests: XCTestCase {
     }
 
     private func signedRequest(
-        key: SoftwareP256Key,
+        key: SoftwareMLDSA65Key,
         clientID: String,
         nonce: String,
         issuedAt: Int = 1_700_000_000,
@@ -248,7 +251,7 @@ final class SignedVerifierRequestTests: XCTestCase {
         extra: [(String, JSON)] = []
     ) throws -> String {
         let header = JSON.object([
-            ("alg", .string("ES256")),
+            ("alg", .string("ML-DSA-65")),
             ("typ", .string(VerifierRequestPolicy.jarType)),
             ("kid", .string(kid)),
         ])
@@ -270,9 +273,9 @@ final class SignedVerifierRequestTests: XCTestCase {
         return signingInput + "." + Data(repeating: 1, count: 64).base64URLEncodedString()
     }
 
-    private func signedAndVerify(key: SoftwareP256Key, headerKid: String, payload: [(String, JSON)], trust: VerifierTrust, now: Int) throws -> ResolvedVerifierRequest {
+    private func signedAndVerify(key: SoftwareMLDSA65Key, headerKid: String, payload: [(String, JSON)], trust: VerifierTrust, now: Int) throws -> ResolvedVerifierRequest {
         let header = JSON.object([
-            ("alg", .string("ES256")),
+            ("alg", .string("ML-DSA-65")),
             ("typ", .string(VerifierRequestPolicy.jarType)),
             ("kid", .string(headerKid)),
         ])

@@ -3,7 +3,7 @@
     {
       "client_id": "https://verifier.last1.id",
       "placeholder": true,
-      "todo": "Ryan: pin the verifier ES256 key (kid, x, y) and set placeholder to false. A placeholder is not trusted. A did: client id is matched as that exact string. This wallet does not resolve DIDs and does not accept an x5c chain."
+      "todo": "Pin the verifier ML-DSA-65 AKP key (kid, pub) and set placeholder to false. A placeholder is not trusted. A did: client id is matched as that exact string. This wallet does not resolve DIDs and does not accept an x5c chain."
     }
   ]
 }

@@ -21,8 +21,7 @@ struct StoredCredential: Codable, Equatable, Identifiable {
     var vct: String
     var iss: String
     var claims: [StoredClaim]
-    var issuerX: String? = nil
-    var issuerY: String? = nil
+    var issuerPub: String? = nil
     var issuerKid: String? = nil
     var statusToken: String? = nil
     var statusFetchedAt: Int? = nil
@@ -44,8 +43,7 @@ struct StoredCredential: Codable, Equatable, Identifiable {
         vct: String,
         iss: String,
         claims: [StoredClaim],
-        issuerX: String? = nil,
-        issuerY: String? = nil,
+        issuerPub: String? = nil,
         issuerKid: String? = nil,
         statusToken: String? = nil,
         statusFetchedAt: Int? = nil,
@@ -63,8 +61,7 @@ struct StoredCredential: Codable, Equatable, Identifiable {
         self.vct = vct
         self.iss = iss
         self.claims = claims
-        self.issuerX = issuerX
-        self.issuerY = issuerY
+        self.issuerPub = issuerPub
         self.issuerKid = issuerKid
         self.statusToken = statusToken
         self.statusFetchedAt = statusFetchedAt
@@ -85,8 +82,7 @@ struct StoredCredential: Codable, Equatable, Identifiable {
         vct = try container.decode(String.self, forKey: .vct)
         iss = try container.decode(String.self, forKey: .iss)
         claims = try container.decode([StoredClaim].self, forKey: .claims)
-        issuerX = try container.decodeIfPresent(String.self, forKey: .issuerX)
-        issuerY = try container.decodeIfPresent(String.self, forKey: .issuerY)
+        issuerPub = try container.decodeIfPresent(String.self, forKey: .issuerPub)
         issuerKid = try container.decodeIfPresent(String.self, forKey: .issuerKid)
         statusToken = try container.decodeIfPresent(String.self, forKey: .statusToken)
         statusFetchedAt = try container.decodeIfPresent(Int.self, forKey: .statusFetchedAt)
@@ -107,8 +103,7 @@ struct StoredCredential: Codable, Equatable, Identifiable {
         try container.encode(vct, forKey: .vct)
         try container.encode(iss, forKey: .iss)
         try container.encode(claims, forKey: .claims)
-        try container.encodeIfPresent(issuerX, forKey: .issuerX)
-        try container.encodeIfPresent(issuerY, forKey: .issuerY)
+        try container.encodeIfPresent(issuerPub, forKey: .issuerPub)
         try container.encodeIfPresent(issuerKid, forKey: .issuerKid)
         try container.encodeIfPresent(statusToken, forKey: .statusToken)
         try container.encodeIfPresent(statusFetchedAt, forKey: .statusFetchedAt)
@@ -118,7 +113,7 @@ struct StoredCredential: Codable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case credentialId, sdJwt, disclosures, holderKeyId, holderBinding, status, statusIndex, statusURI, vct, iss, claims
-        case issuerX, issuerY, issuerKid, statusToken, statusFetchedAt, statusMaxAge, needsReissue
+        case issuerPub, issuerKid, statusToken, statusFetchedAt, statusMaxAge, needsReissue
     }
 }
 
@@ -168,15 +163,14 @@ func backupCredential(from credential: StoredCredential) throws -> BackupCredent
           let holderDid = payload["sub"] as? String,
           let confirmation = payload["cnf"] as? [String: Any],
           let jwk = confirmation["jwk"] as? [String: Any],
-          let x = jwk["x"] as? String,
-          let y = jwk["y"] as? String else {
+          let pub = jwk["pub"] as? String else {
         throw WalletError(code: "malformed", message: "The credential could not be backed up.")
     }
     return BackupCredential(
         credentialId: credential.credentialId,
         sdJwt: credential.sdJwt,
         disclosures: disclosures,
-        boundPublicJwk: PublicJWK(x: x, y: y),
+        boundPublicJwk: PublicJWK(pub: pub),
         holderDid: holderDid,
         holderBinding: payload["holder_binding"] as? String ?? credential.holderBinding,
         statusIndex: visibleStatusIndex(credential),

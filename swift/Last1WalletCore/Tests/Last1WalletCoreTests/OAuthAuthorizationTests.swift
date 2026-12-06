@@ -1,4 +1,4 @@
-import Security
+import CryptoKit
 import XCTest
 @_spi(Testing) @testable import Last1WalletCore
 
@@ -61,19 +61,30 @@ final class OAuthAuthorizationTests: XCTestCase {
         XCTAssertEqual(auth.consume(callback), .ignored)
     }
 
-    func testUnknownKidFailsClosed() throws {
-        let material = try rsaMaterial(kid: "not-pinned")
-        let error = try verifyFailure(material, pins: [pin(kid: "last1-prod-rs256-v1", thumbprint: material.thumbprint)])
-        XCTAssertEqual(error.code, "issuer_key_unpinned")
-        XCTAssertEqual(error.message, "Please update Last1 Wallet")
+    func testNobleMLDSA65VectorPasses() throws {
+        guard #available(iOS 26.0, macOS 26.0, *) else {
+            throw XCTSkip("ML-DSA-65 needs iOS 26")
+        }
+        let vector = try nobleVector()
+        let verified = try verifyIDToken(
+            vector.token,
+            pins: [vector.pin],
+            issuer: Last1OAuthClient.issuer,
+            audience: "last1-wallet",
+            nonce: vector.nonce,
+            now: vector.now
+        )
+        XCTAssertEqual(verified.subject, "person-1")
     }
 
-    func testPinnedKidVerifiesIssAudExpAndNonce() throws {
-        let material = try rsaMaterial(kid: "last1-prod-rs256-v1")
+    func testCryptoKitMLDSA65RoundTripPasses() throws {
+        guard #available(iOS 26.0, macOS 26.0, *) else {
+            throw XCTSkip("ML-DSA-65 needs iOS 26")
+        }
+        let material = try mldsaMaterial(kid: Last1OAuthJOSE.productionKid)
         let verified = try verifyIDToken(
             material.token,
-            pins: [pin(kid: material.kid, thumbprint: material.thumbprint)],
-            jwks: [RS256JWK(kid: material.kid, n: material.n, e: material.e)],
+            pins: [pin(kid: material.kid, alg: material.alg, pub: material.pub)],
             issuer: Last1OAuthClient.issuer,
             audience: "last1-wallet",
             nonce: material.nonce,
@@ -82,49 +93,106 @@ final class OAuthAuthorizationTests: XCTestCase {
         XCTAssertEqual(verified.subject, "person-1")
     }
 
-    func testThumbprintMismatchIsUnpinned() throws {
-        let material = try rsaMaterial(kid: "last1-prod-rs256-v1")
-        let error = try verifyFailure(material, pins: [pin(kid: material.kid, thumbprint: "not-the-thumbprint")])
+    func testUnknownKidFailsClosed() throws {
+        guard #available(iOS 26.0, macOS 26.0, *) else {
+            throw XCTSkip("ML-DSA-65 needs iOS 26")
+        }
+        let material = try mldsaMaterial(kid: "not-pinned")
+        let error = try verifyFailure(material, pins: [pin(kid: Last1OAuthJOSE.productionKid, alg: material.alg, pub: material.pub)])
         XCTAssertEqual(error.code, "issuer_key_unpinned")
         XCTAssertEqual(error.message, "Please update Last1 Wallet")
     }
 
-    func testRejectedIDTokens() throws {
-        let key = try makeRSAKey()
-        let kid = "last1-prod-rs256-v1"
-        let now = 1_700_000_000
-        let pins = [pin(kid: kid, thumbprint: key.thumbprint)]
-        let jwks = [RS256JWK(kid: kid, n: key.n, e: key.e)]
-        func token(iss: String = Last1OAuthClient.issuer, aud: String = "last1-wallet", iat: Int = now, exp: Int = now + 600) throws -> String {
-            try signedToken(key: key, kid: kid, iss: iss, aud: aud, iat: iat, exp: exp)
+    func testBundledStoreTrustsProductionOAuthKidAndRejectsTheTestKey() throws {
+        guard #available(iOS 26.0, macOS 26.0, *) else {
+            throw XCTSkip("ML-DSA-65 needs iOS 26")
         }
-
-        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "none")), "alg_invalid")
-        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "HS256")), "alg_invalid")
-        XCTAssertEqual(try rejectionCode(token(iss: "https://example.test"), pins: pins, jwks: jwks, now: now), "iss_invalid")
-        XCTAssertEqual(try rejectionCode(token(aud: "other-app"), pins: pins, jwks: jwks, now: now), "aud_invalid")
-        XCTAssertEqual(try rejectionCode(token(exp: now - 120), pins: pins, jwks: jwks, now: now), "exp_invalid")
-        XCTAssertEqual(try rejectionCode(token(iat: now + 120), pins: pins, jwks: jwks, now: now), "exp_invalid")
+        let store = try TrustStore.bundled()
+        XCTAssertEqual(store.unpublishedOAuthKeys, [])
+        XCTAssertEqual(store.oauthKeys.count, 1)
+        let key = try XCTUnwrap(store.oauthKeys.first)
+        XCTAssertEqual(key.kid, Last1OAuthJOSE.productionKid)
+        XCTAssertEqual(key.thumbprint, Last1OAuthJOSE.productionThumbprint)
+        let pub = try XCTUnwrap(Data(base64URLEncoded: key.pub))
+        XCTAssertEqual(pub.count, 1952)
+        XCTAssertEqual(
+            try rejectionCode(
+                unsignedToken(alg: Last1OAuthJOSE.mlDSA65, kid: Last1OAuthJOSE.productionKid),
+                pins: store.oauthKeys
+            ),
+            "signature_invalid"
+        )
+        let vector = try nobleVector()
+        XCTAssertEqual(vector.pin.kid, key.kid)
+        XCTAssertNotEqual(vector.pin.pub, key.pub)
+        XCTAssertEqual(
+            try rejectionCode(vector.token, pins: store.oauthKeys, now: vector.now),
+            "signature_invalid"
+        )
     }
 
-    func testMalformedRSAKeysAreSkipped() throws {
+    func testClassicalAndNoneAlgsAreRejected() throws {
+        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "none")), "alg_invalid")
+        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "HS256")), "alg_invalid")
+        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "RS256")), "alg_invalid")
+        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "ES256")), "alg_invalid")
+        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "EdDSA")), "alg_invalid")
+        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "Ed25519")), "alg_invalid")
+        XCTAssertEqual(try rejectionCode(unsignedToken(alg: "ML-DSA-44")), "alg_invalid")
+    }
+
+    func testRejectedIDTokens() throws {
+        guard #available(iOS 26.0, macOS 26.0, *) else {
+            throw XCTSkip("ML-DSA-65 needs iOS 26")
+        }
+        let material = try mldsaMaterial(kid: Last1OAuthJOSE.productionKid)
+        let pins = [pin(kid: material.kid, alg: material.alg, pub: material.pub)]
+        XCTAssertEqual(try rejectionCode(try signedToken(material: material, kid: material.kid, iss: "https://example.test"), pins: pins, now: material.now), "iss_invalid")
+        XCTAssertEqual(try rejectionCode(try signedToken(material: material, kid: material.kid, aud: "other-app"), pins: pins, now: material.now), "aud_invalid")
+        XCTAssertEqual(try rejectionCode(try signedToken(material: material, kid: material.kid, iat: material.now, exp: material.now - 120), pins: pins, now: material.now), "exp_invalid")
+        XCTAssertEqual(try rejectionCode(try signedToken(material: material, kid: material.kid, iat: material.now + 120, exp: material.now + 600), pins: pins, now: material.now), "exp_invalid")
+    }
+
+    func testTamperedPayloadFails() throws {
+        guard #available(iOS 26.0, macOS 26.0, *) else {
+            throw XCTSkip("ML-DSA-65 needs iOS 26")
+        }
+        let vector = try nobleVector()
+        XCTAssertEqual(try rejectionCode(vector.tampered, pins: [vector.pin], now: vector.now), "signature_invalid")
+    }
+
+    func testUnpinnedKidOnNobleVectorFails() throws {
+        guard #available(iOS 26.0, macOS 26.0, *) else {
+            throw XCTSkip("ML-DSA-65 needs iOS 26")
+        }
+        let vector = try nobleVector()
+        XCTAssertEqual(try rejectionCode(vector.unpinnedKid, pins: [vector.pin], now: vector.now), "issuer_key_unpinned")
+    }
+
+    func testAKPJWKSIgnoresRSAAndClassicalAlgs() throws {
+        let pub = Data(repeating: 0x11, count: Last1OAuthJOSE.mlDSA65PublicKeyByteCount).base64URLEncodedString()
         let json = """
         {"keys":[
-          {"kty":"RSA","alg":"RS256","use":"sig"},
-          {"kty":"RSA","alg":"RS256","use":"sig","kid":"ok","n":"abc","e":"AQAB"},
-          {"kty":"EC","kid":"p256"}
+          {"kty":"RSA","alg":"RS256","use":"sig","kid":"rsa","n":"abc","e":"AQAB"},
+          {"kty":"EC","alg":"ES256","kid":"p256"},
+          {"kty":"OKP","alg":"EdDSA","kid":"ed","crv":"Ed25519","x":"abc"},
+          {"kty":"AKP","alg":"ML-DSA-44","use":"sig","kid":"mldsa44","pub":"\(pub)"},
+          {"kty":"AKP","alg":"ML-DSA-65","use":"enc","kid":"enc","pub":"\(pub)"},
+          {"kty":"AKP","alg":"ML-DSA-65","use":"sig","kid":"ok","pub":"\(pub)"}
         ]}
         """.data(using: .utf8)!
-        let keys = try rs256JWKs(from: json)
-        XCTAssertEqual(keys, [RS256JWK(kid: "ok", n: "abc", e: "AQAB")])
+        let keys = try akpJWKs(from: json)
+        XCTAssertEqual(keys, [AKPJWK(kid: "ok", alg: Last1OAuthJOSE.mlDSA65, pub: pub)])
     }
 
     func testWrongNonceIsRejected() throws {
-        let material = try rsaMaterial(kid: "last1-prod-rs256-v1")
+        guard #available(iOS 26.0, macOS 26.0, *) else {
+            throw XCTSkip("ML-DSA-65 needs iOS 26")
+        }
+        let material = try mldsaMaterial(kid: Last1OAuthJOSE.productionKid)
         XCTAssertThrowsError(try verifyIDToken(
             material.token,
-            pins: [pin(kid: material.kid, thumbprint: material.thumbprint)],
-            jwks: [RS256JWK(kid: material.kid, n: material.n, e: material.e)],
+            pins: [pin(kid: material.kid, alg: material.alg, pub: material.pub)],
             issuer: Last1OAuthClient.issuer,
             audience: "last1-wallet",
             nonce: "other-nonce",
@@ -140,21 +208,58 @@ final class OAuthAuthorizationTests: XCTestCase {
         XCTAssertThrowsError(try issuerJWKSURL(issuer: "http://auth.last1.id"))
     }
 
-    private func pin(kid: String, thumbprint: String) -> PinnedOAuthJWK {
-        PinnedOAuthJWK(iss: Last1OAuthClient.issuer, kid: kid, thumbprint: thumbprint, kty: "RSA", alg: "RS256", use: "sig", n: "unused", e: "AQAB")
+    func testWalletApprovalBindingAndQR() throws {
+        let binding = walletApprovalBinding(
+            issuer: Last1OAuthClient.issuer,
+            session: "sess-1",
+            challenge: "chal",
+            purpose: "sign_in"
+        )
+        XCTAssertEqual(
+            binding,
+            "last1id-wallet-approval-v1\nissuer=https://auth.last1.id\nsession=sess-1\nchallenge=chal\npurpose=sign_in"
+        )
+        XCTAssertFalse(binding.hasSuffix("\n"))
+        let qr = "last1id://wallet-approval?issuer=https%3A%2F%2Fauth.last1.id&session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65&cose_alg=-49&expires_at=2099-01-01T00:00:00.000Z"
+        guard case .walletApproval(let scan) = ScannedQRPayload.parse(qr) else {
+            return XCTFail("last1id://wallet-approval must parse")
+        }
+        XCTAssertEqual(scan.session, "sess-1")
+        XCTAssertEqual(scan.challenge, "chal")
+        XCTAssertEqual(scan.purpose, "sign_in")
+        XCTAssertEqual(scan.alg, Last1OAuthJOSE.mlDSA65)
+        XCTAssertEqual(scan.coseAlg, walletApprovalCoseAlg)
+        let complete = try walletApprovalCompleteJSON(
+            WalletApprovalCompleteBody(publicKey: "pub", signature: "sig")
+        )
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: complete) as? [String: Any])
+        XCTAssertEqual(object["cose_alg"] as? Int, -49)
+        XCTAssertEqual(object["device_name"] as? String, "Last1 app")
+        let url = try walletApprovalCompleteURL(session: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        XCTAssertEqual(url.absoluteString, "https://auth.last1.id/api/wallet-approval/sessions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/complete")
+    }
+
+    private func pin(kid: String, alg: String, pub: String) -> PinnedOAuthJWK {
+        PinnedOAuthJWK(
+            iss: Last1OAuthClient.issuer,
+            kid: kid,
+            thumbprint: akpJwkThumbprint(alg: alg, pub: pub),
+            kty: Last1OAuthJOSE.akp,
+            alg: alg,
+            use: "sig",
+            pub: pub
+        )
     }
 
     private func rejectionCode(
         _ token: String,
         pins: [PinnedOAuthJWK] = [],
-        jwks: [RS256JWK] = [],
         now: Int = 1_700_000_000
     ) throws -> String {
         var caught: WalletError?
         XCTAssertThrowsError(try verifyIDToken(
             token,
             pins: pins,
-            jwks: jwks,
             issuer: Last1OAuthClient.issuer,
             audience: "last1-wallet",
             nonce: "nonce-1",
@@ -165,12 +270,12 @@ final class OAuthAuthorizationTests: XCTestCase {
         return try XCTUnwrap(caught).code
     }
 
-    private func verifyFailure(_ material: RSAMaterial, pins: [PinnedOAuthJWK]) throws -> WalletError {
+    @available(iOS 26.0, macOS 26.0, *)
+    private func verifyFailure(_ material: MLDSAMaterial, pins: [PinnedOAuthJWK]) throws -> WalletError {
         var caught: WalletError?
         XCTAssertThrowsError(try verifyIDToken(
             material.token,
             pins: pins,
-            jwks: [RS256JWK(kid: material.kid, n: material.n, e: material.e)],
             issuer: Last1OAuthClient.issuer,
             audience: "last1-wallet",
             nonce: material.nonce,
@@ -182,107 +287,191 @@ final class OAuthAuthorizationTests: XCTestCase {
     }
 }
 
-private struct RSAMaterial {
+private struct NobleVector {
+    var token: String
+    var tampered: String
+    var unpinnedKid: String
+    var nonce: String
+    var now: Int
+    var pin: PinnedOAuthJWK
+}
+
+@available(iOS 26.0, macOS 26.0, *)
+private struct MLDSAMaterial {
     var kid: String
-    var n: String
-    var e: String
-    var thumbprint: String
+    var alg: String
+    var pub: String
     var nonce: String
     var now: Int
     var token: String
+    var signer: MLDSA65.PrivateKey
 }
 
-private struct RSAKeyMaterial {
-    var privateKey: SecKey
-    var n: String
-    var e: String
-    var thumbprint: String
+private func nobleVector() throws -> NobleVector {
+    var url: URL?
+    #if SWIFT_PACKAGE
+    url = Bundle.module.url(forResource: "oauth-mldsa65-id-token", withExtension: "json", subdirectory: "OAuthVectors")
+        ?? Bundle.module.url(forResource: "oauth-mldsa65-id-token", withExtension: "json")
+    #endif
+    let file = try XCTUnwrap(
+        url
+            ?? Bundle(for: OAuthAuthorizationTests.self).url(
+                forResource: "oauth-mldsa65-id-token",
+                withExtension: "json",
+                subdirectory: "OAuthVectors"
+            )
+            ?? Bundle(for: OAuthAuthorizationTests.self).url(forResource: "oauth-mldsa65-id-token", withExtension: "json")
+    )
+    let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    let alg = try XCTUnwrap(root["alg"] as? String)
+    let kid = try XCTUnwrap(root["kid"] as? String)
+    let pubBytes = try dataFromHex(try XCTUnwrap(root["akp_raw_hex"] as? String))
+    XCTAssertEqual(pubBytes.count, try XCTUnwrap(root["akp_raw_bytes"] as? Int))
+    let pub = pubBytes.base64URLEncodedString()
+    let headerJSON = try XCTUnwrap(root["protected_header_json"] as? String)
+    let claimsJSON = try XCTUnwrap(root["claims_json"] as? String)
+    let tail = try dataFromHex(try XCTUnwrap(root["jws_tail_hex"] as? String))
+    return NobleVector(
+        token: compactJWS(headerJSON: headerJSON, claimsJSON: claimsJSON, tail: tail),
+        tampered: compactJWS(
+            headerJSON: headerJSON,
+            claimsJSON: try XCTUnwrap(root["tampered_claims_json"] as? String),
+            tail: tail
+        ),
+        unpinnedKid: compactJWS(
+            headerJSON: try XCTUnwrap(root["unpinned_kid_header_json"] as? String),
+            claimsJSON: claimsJSON,
+            tail: try dataFromHex(try XCTUnwrap(root["unpinned_jws_tail_hex"] as? String))
+        ),
+        nonce: try XCTUnwrap(root["nonce"] as? String),
+        now: try XCTUnwrap(root["now"] as? Int),
+        pin: PinnedOAuthJWK(
+            iss: Last1OAuthClient.issuer,
+            kid: kid,
+            thumbprint: akpJwkThumbprint(alg: alg, pub: pub),
+            kty: Last1OAuthJOSE.akp,
+            alg: alg,
+            use: "sig",
+            pub: pub
+        )
+    )
 }
 
-private func makeRSAKey() throws -> RSAKeyMaterial {
-    let attributes: [String: Any] = [
-        kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
-        kSecAttrKeySizeInBits as String: 2048,
-    ]
-    var error: Unmanaged<CFError>?
-    guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error),
-          let publicKey = SecKeyCopyPublicKey(privateKey),
-          let exported = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else {
-        throw error!.takeRetainedValue() as Error
-    }
-    let numbers = try pkcs1UnsignedIntegers(exported)
-    let n = numbers.n.base64URLEncodedString()
-    let e = numbers.e.base64URLEncodedString()
-    return RSAKeyMaterial(privateKey: privateKey, n: n, e: e, thumbprint: rsaJwkThumbprint(n: n, e: e))
+@available(iOS 26.0, macOS 26.0, *)
+private func mldsaMaterial(kid: String) throws -> MLDSAMaterial {
+    let signer = try MLDSA65.PrivateKey()
+    let pubBytes = Data(signer.publicKey.rawRepresentation)
+    XCTAssertEqual(pubBytes.count, Last1OAuthJOSE.mlDSA65PublicKeyByteCount)
+    let pub = pubBytes.base64URLEncodedString()
+    let now = 1_700_000_000
+    let nonce = "nonce-1"
+    let material = MLDSAMaterial(
+        kid: kid,
+        alg: Last1OAuthJOSE.mlDSA65,
+        pub: pub,
+        nonce: nonce,
+        now: now,
+        token: "",
+        signer: signer
+    )
+    let token = try signedToken(material: material, kid: kid, iat: now, exp: now + 600, nonce: nonce)
+    return MLDSAMaterial(
+        kid: kid,
+        alg: material.alg,
+        pub: pub,
+        nonce: nonce,
+        now: now,
+        token: token,
+        signer: signer
+    )
 }
 
+@available(iOS 26.0, macOS 26.0, *)
 private func signedToken(
-    key: RSAKeyMaterial,
-    kid: String,
-    iss: String = Last1OAuthClient.issuer,
-    aud: String = "last1-wallet",
-    iat: Int,
-    exp: Int,
-    nonce: String = "nonce-1"
-) throws -> String {
-    let header = try json64(["alg": "RS256", "typ": "JWT", "kid": kid])
-    let payload = try json64([
-        "iss": iss,
-        "aud": aud,
-        "sub": "person-1",
-        "nonce": nonce,
-        "iat": iat,
-        "exp": exp,
-    ])
-    let signingInput = "\(header).\(payload)"
-    var error: Unmanaged<CFError>?
-    guard let signature = SecKeyCreateSignature(
-        key.privateKey,
-        .rsaSignatureMessagePKCS1v15SHA256,
-        Data(signingInput.utf8) as CFData,
-        &error
-    ) as Data? else {
-        throw error!.takeRetainedValue() as Error
-    }
-    return "\(signingInput).\(signature.base64URLEncodedString())"
-}
-
-private func unsignedToken(alg: String) throws -> String {
-    let header = try json64(["alg": alg, "typ": "JWT", "kid": "k"])
-    let payload = try json64([
-        "iss": Last1OAuthClient.issuer,
-        "aud": "last1-wallet",
-        "sub": "person-1",
-        "nonce": "nonce-1",
-        "iat": 1_700_000_000,
-        "exp": 1_700_000_600,
-    ])
-    return "\(header).\(payload).aa"
-}
-
-private func rsaMaterial(
+    material: MLDSAMaterial,
     kid: String,
     iss: String = Last1OAuthClient.issuer,
     aud: String = "last1-wallet",
     iat: Int? = nil,
-    exp: Int? = nil
-) throws -> RSAMaterial {
-    let key = try makeRSAKey()
-    let now = 1_700_000_000
-    let nonce = "nonce-1"
-    let token = try signedToken(
-        key: key,
-        kid: kid,
-        iss: iss,
-        aud: aud,
-        iat: iat ?? now,
-        exp: exp ?? now + 600,
-        nonce: nonce
-    )
-    return RSAMaterial(kid: kid, n: key.n, e: key.e, thumbprint: key.thumbprint, nonce: nonce, now: now, token: token)
+    exp: Int? = nil,
+    nonce: String = "nonce-1"
+) throws -> String {
+    let headerJSON = try encodeJSON(["alg": Last1OAuthJOSE.mlDSA65, "typ": "JWT", "kid": kid])
+    let claimsJSON = try encodeJSON([
+        "iss": iss,
+        "aud": aud,
+        "sub": "person-1",
+        "nonce": nonce,
+        "iat": iat ?? material.now,
+        "exp": exp ?? material.now + 600,
+        "token_type": "id_token",
+    ])
+    let signingInput = compactSigningInput(headerJSON: headerJSON, claimsJSON: claimsJSON)
+    let signature = try material.signer.signature(for: Data(signingInput.utf8))
+    let bytes = mldsaSignatureBytes(signature)
+    XCTAssertEqual(bytes.count, Last1OAuthJOSE.mlDSA65SignatureByteCount)
+    return compactJWS(headerJSON: headerJSON, claimsJSON: claimsJSON, tail: bytes)
 }
 
-private func json64(_ object: [String: Any]) throws -> String {
+private func mldsaSignatureBytes<S>(_ signature: S) -> Data {
+    if let data = signature as? Data {
+        return data
+    }
+    if let bytes = signature as? any ContiguousBytes {
+        return bytes.withUnsafeBytes { Data($0) }
+    }
+    let mirror = Mirror(reflecting: signature)
+    for child in mirror.children where child.label == "rawRepresentation" {
+        if let data = child.value as? Data {
+            return data
+        }
+    }
+    return Data()
+}
+
+private func unsignedToken(alg: String, kid: String = "k") throws -> String {
+    compactJWS(
+        headerJSON: try encodeJSON(["alg": alg, "typ": "JWT", "kid": kid]),
+        claimsJSON: try encodeJSON([
+            "iss": Last1OAuthClient.issuer,
+            "aud": "last1-wallet",
+            "sub": "person-1",
+            "nonce": "nonce-1",
+            "iat": 1_700_000_000,
+            "exp": 1_700_000_600,
+        ]),
+        tail: Data([0xAA])
+    )
+}
+
+private func compactJWS(headerJSON: String, claimsJSON: String, tail: Data) -> String {
+    [
+        Data(headerJSON.utf8).base64URLEncodedString(),
+        Data(claimsJSON.utf8).base64URLEncodedString(),
+        tail.base64URLEncodedString(),
+    ].joined(separator: ".")
+}
+
+private func compactSigningInput(headerJSON: String, claimsJSON: String) -> String {
+    [
+        Data(headerJSON.utf8).base64URLEncodedString(),
+        Data(claimsJSON.utf8).base64URLEncodedString(),
+    ].joined(separator: ".")
+}
+
+private func encodeJSON(_ object: [String: Any]) throws -> String {
     let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-    return data.base64URLEncodedString()
+    return try XCTUnwrap(String(data: data, encoding: .utf8))
+}
+
+private func dataFromHex(_ hex: String) throws -> Data {
+    XCTAssertEqual(hex.count % 2, 0)
+    var data = Data(capacity: hex.count / 2)
+    var index = hex.startIndex
+    while index < hex.endIndex {
+        let next = hex.index(index, offsetBy: 2)
+        data.append(try XCTUnwrap(UInt8(hex[index..<next], radix: 16)))
+        index = next
+    }
+    return data
 }

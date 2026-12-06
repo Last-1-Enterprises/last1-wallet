@@ -1,6 +1,6 @@
 # M2.1 wallet app
 
-The iOS app is `ios/Last1Wallet`. It links the local `Last1WalletCore` package. iOS 18 and later.
+The iOS app is `ios/Last1Wallet`. It links the local `Last1WalletCore` package. iOS 26 and later.
 
 This milestone is the app shell: a recovery phrase is required before the wallet exists, the holder key is created with `SecureEnclaveKeyStore`, and credentials live in `EncryptedCredentialStore`. Background status refresh fetches status-list URLs only. There is no analytics SDK. See `docs/M2_4_BACKUP.md`.
 
@@ -35,9 +35,9 @@ The phrase is turned into the BIP-39 seed with `bip39BackupSeed`. That 64-byte s
 
 The holder key comes from `SecureEnclaveKeyStore.generateSigningKey(requireUserPresence:)`. A device build uses the Secure Enclave. The simulator uses the package's software fallback. Credential rows are sealed with `EncryptedCredentialStore` in `Application Support/Last1Wallet/store`. That directory, including `credentials.sqlite`, is excluded from backup. `backup-bundle.json` is written to `Application Support/Last1Wallet/export`, which is not excluded. Adding or replacing credentials reseals that bundle with the Keychain seed, so a backup taken after setup still contains credentials added later. Export backup opens the system share sheet for that file.
 
-If `setup.json` cannot be read, the credential store cannot be opened, or `backup-bundle.json` is already in the export folder, the app shows a recovery screen. That screen does not start setup again and does not call `save([])`. Setup refuses to replace a database, a backup bundle, or a backup seed that is already present. A failed setup deletes only the bundle, seed, and holder key that this attempt created. Keychain items left behind by a deleted app, including a passkey wrap, are removed only when there is no database, no `setup.json`, and no backup bundle. Restore from a file the user picks is described in `docs/M2_4_BACKUP.md`.
+If `setup.json` cannot be read, the credential store cannot be opened, or `backup-bundle.json` is already in the export folder, the app shows a recovery screen. That screen does not start setup again and does not call `save([])`. Setup refuses to replace a database, a backup bundle, or a backup seed that is already present. A failed setup deletes only the bundle, seed, and holder key that this attempt created. Keychain items left behind by a deleted app, including a Face ID wrap or an old passkey wrap, are removed only when there is no database, no `setup.json`, and no backup bundle. Restore from a file the user picks is described in `docs/M2_4_BACKUP.md`.
 
-Passkey quick unlock is optional and does not complete setup. The 24-word phrase stays mandatory. On a device that returns PRF output, the app wraps the existing store key for this setup id. That wrap can restore a missing store key on the same device from the recovery screen. It does not replace the phrase, and it does not survive a lost device. Passkey recovery of a backup file is separate and uses a different HKDF info string. See `docs/M2_3_PASSKEY.md` and `docs/M2_4_BACKUP.md`. Roaming keys, older systems, and the simulator say that PRF is unavailable and leave the phrase as the recovery method.
+Face ID unlock is optional and does not complete setup. The 24-word phrase stays mandatory. On a device, `SecureEnclave.MLKEM768` wraps the existing store key for this setup id. That wrap can restore a missing store key on the same iPhone from the recovery screen. It does not replace the phrase, and it does not survive a lost device. See `docs/M2_3_FACE_ID.md` and `docs/M2_4_BACKUP.md`. The simulator uses software ML-KEM-768.
 
 The credential list and detail show the claims inside the disclosures, the stored status, and `holder_binding`. A status of `not_checked` or `unchecked` is shown as "not checked".
 
@@ -55,7 +55,7 @@ A missing status list, or a list older than its stored max age, leaves the copy 
 
 Opening the wallet deletes holder keys that no stored credential and no remaining batch copy references. The setup holder key is kept. Status refresh does not delete those keys. Opening the wallet and refreshing status remove expired copies, revoked copies, and copies that were assigned and then replaced.
 
-## Ryan only: signing and TestFlight
+## Signing
 
 The production bundle id is `app.last1.wallet`. `ios/Last1Wallet/Config/Signing.xcconfig` sets:
 
@@ -70,11 +70,11 @@ The UI-test and unit-test ids stay different from the app id. Both are valid bun
 
 The app target's `ASSETCATALOG_COMPILER_APPICON_NAME` is `AppIcon`. `Last1Wallet/Assets.xcassets` holds that set as one 1024x1024 opaque iOS image, and `CFBundleIconName` is `AppIcon`. The artwork is the Last1 ID mark on that mark's dark background, with padding so the iOS corner mask does not clip it. `CFBundleDisplayName` and `CFBundleName` are `Last1 Wallet`. The home screen name is Last1 Wallet. Last1 ID stays the name of the identity service at last1.id.
 
-The apple-app-site-association appID is `A5TF9D2CT7.app.last1.wallet`. That file is served from `wallet.last1.id`. The team ID stays out of xcconfig. The entitlements include `applinks:wallet.last1.id` and `webcredentials:wallet.last1.id`. See `docs/M2_3_PASSKEY.md`.
+The apple-app-site-association appID is `A5TF9D2CT7.app.last1.wallet`. That file is served from `wallet.last1.id`. The team ID stays out of xcconfig. The entitlements include `applinks:wallet.last1.id`. They do not include `webcredentials`. See `docs/M2_3_FACE_ID.md`.
 
-TestFlight, the distribution certificate, and the App Store provisioning profile are not in this tree.
+The distribution certificate and the App Store provisioning profile are not in this tree.
 
 ## Deferred
 
 - A test credential bound to a Secure Enclave key. The test issuer only accepts a software holder key.
-- A signed build (`DEVELOPMENT_TEAM` in the gitignored local xcconfig) and TestFlight.
+- A signed build (`DEVELOPMENT_TEAM` in the gitignored local xcconfig).

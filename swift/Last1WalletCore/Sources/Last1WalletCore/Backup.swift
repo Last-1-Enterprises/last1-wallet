@@ -156,7 +156,7 @@ public func backupBundleObject(_ bundle: BackupBundle) -> [String: Any] {
 }
 
 /// Version 2 file the user saves in Files or iCloud Drive. The phrase seed seals the records.
-/// Additional data is the format version and the wallet id. A passkey wrap, when present, seals that seed and is not the store-key wrap.
+/// Additional data is the format version and the wallet id. An older passkey wrap, when present, is ignored by restore. New files omit it.
 public struct PortableBackup: Equatable, Sendable {
     public var v: Int
     public var format: String
@@ -311,11 +311,8 @@ public func parsePortableBackup(_ object: [String: Any]) throws -> PortableBacku
         throw WalletError(code: "malformed", message: "unknown backup format")
     }
     var wrap: PasskeyWrappedBackupKey?
-    if let raw = object["passkeyWrap"] {
-        guard let row = raw as? [String: Any] else {
-            throw WalletError(code: "malformed", message: "unknown backup format")
-        }
-        wrap = try parsePasskeyWrappedBackupKey(row)
+    if let row = object["passkeyWrap"] as? [String: Any] {
+        wrap = try? parsePasskeyWrappedBackupKey(row)
     }
     return PortableBackup(
         v: version,
@@ -434,10 +431,9 @@ private func credentialObject(_ credential: BackupCredential) throws -> [String:
             ]
         },
         "boundPublicJwk": [
-            "kty": "EC",
-            "crv": "P-256",
-            "x": credential.boundPublicJwk.x,
-            "y": credential.boundPublicJwk.y,
+            "kty": "AKP",
+            "alg": "ML-DSA-65",
+            "pub": credential.boundPublicJwk.pub,
         ],
         "holderDid": credential.holderDid,
         "holderBinding": credential.holderBinding,
@@ -457,8 +453,7 @@ private func parseBackupCredential(_ value: Any) throws -> BackupCredential {
           let sdJwt = object["sdJwt"] as? String,
           let rows = object["disclosures"] as? [Any],
           let bound = object["boundPublicJwk"] as? [String: Any],
-          let x = bound["x"] as? String,
-          let y = bound["y"] as? String,
+          let pub = bound["pub"] as? String,
           let holderDid = object["holderDid"] as? String,
           let holderBinding = object["holderBinding"] as? String,
           let status = object["status"] as? [String: Any],
@@ -483,7 +478,7 @@ private func parseBackupCredential(_ value: Any) throws -> BackupCredential {
         credentialId: credentialId,
         sdJwt: sdJwt,
         disclosures: disclosures,
-        boundPublicJwk: PublicJWK(x: x, y: y),
+        boundPublicJwk: PublicJWK(pub: pub),
         holderDid: holderDid,
         holderBinding: holderBinding,
         statusIndex: statusIndex,
@@ -497,7 +492,7 @@ private func parseBackupCredential(_ value: Any) throws -> BackupCredential {
 func containsPrivateKey(_ value: Any) -> Bool {
     if let array = value as? [Any] { return array.contains(where: containsPrivateKey) }
     guard let object = value as? [String: Any] else { return false }
-    if object["d"] is String { return true }
+    if object["d"] is String || object["priv"] is String { return true }
     return object.values.contains(where: containsPrivateKey)
 }
 

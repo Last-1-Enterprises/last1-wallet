@@ -45,7 +45,7 @@ describe("acceptance", () => {
     assert.equal(verified.claims.age_over_18, true);
     assert.equal(verified.issuer, ISS);
     assert.equal(verified.subject.startsWith("did:jwk:"), true);
-    assert.notEqual(verified.holderJwk.x, issuer.jwks.keys[0]?.x);
+    assert.notEqual(verified.holderJwk.pub, issuer.jwks.keys[0]?.pub);
     const again = await verifyPresentation(JSON.parse(JSON.stringify(presentation)) as string, await options(issuer, VERIFIER_A, "nonce-a"));
     assert.equal(again.credentialId, credential.credentialId);
   });
@@ -88,7 +88,7 @@ describe("acceptance", () => {
     const b = await verifyPresentation(right, await options(issuer, VERIFIER_B, "nonce-b"));
     assert.notEqual(a.subject, b.subject);
     assert.notEqual(a.credentialId, b.credentialId);
-    assert.notEqual(a.holderJwk.x, b.holderJwk.x);
+    assert.notEqual(a.holderJwk.pub, b.holderJwk.pub);
     assert.notEqual(a.claims.status, undefined);
     const statusA = statusOf(a.claims);
     const statusB = statusOf(b.claims);
@@ -200,7 +200,7 @@ describe("acceptance", () => {
     const keys = new MemoryKeyStore();
     const holder = await Holder.create({ keys });
     const [credential] = await holder.issueBatch(issuer, batch());
-    assert.equal(await keys.nonExportable(credential.holderKeyId), true);
+    assert.equal(await keys.nonExportable(credential.holderKeyId), false);
     await issuer.statusListJwt(NOW, 3600);
     const presentation = await holder.present({
       credentialId: credential.credentialId,
@@ -215,14 +215,14 @@ describe("acceptance", () => {
     assert.equal(serialized.includes(process.env.HOME ?? "___home_not_set___"), false);
     const privateKeys = collectPrivateJwks(dump);
     assert.ok(privateKeys.length >= 1);
-    const holderKey = await importPublicJwk(credential.boundPublicJwk);
+    const holderKey = importPublicJwk(credential.boundPublicJwk);
     const tilde = presentation.lastIndexOf("~");
     const sdPart = presentation.slice(0, tilde + 1);
     const sdHash = await sha256Base64Url(sdPart);
     for (const privateJwk of privateKeys) {
-      const attacker = await importPrivateJwk(privateJwk);
+      const attacker = importPrivateJwk(privateJwk);
       const forgedKb = await signJwt(
-        { alg: "ES256", typ: "kb+jwt" },
+        { alg: "ML-DSA-65", typ: "kb+jwt" },
         { iat: NOW, aud: VERIFIER_A, nonce: "nonce-dump", sd_hash: sdHash },
         attacker,
       );
@@ -230,7 +230,7 @@ describe("acceptance", () => {
         () => verifyJwt(forgedKb, holderKey, { typ: "kb+jwt" }),
         (error: unknown) => error instanceof WalletError && error.code === "signature_invalid",
       );
-      await verifyJwt(forgedKb, await importPublicJwk(issuer.jwks.keys[0]!), { typ: "kb+jwt" });
+      await verifyJwt(forgedKb, importPublicJwk(issuer.jwks.keys[0]!), { typ: "kb+jwt" });
       await assert.rejects(
         async () => verifyPresentation(`${sdPart}${forgedKb}`, await options(issuer, VERIFIER_A, "nonce-dump")),
         (error: unknown) => error instanceof WalletError && error.code === "signature_invalid",
@@ -253,7 +253,7 @@ describe("acceptance", () => {
     assert.equal(collectPrivateJwks(phraseBundle).length, 0);
     assert.equal(collectPrivateJwks(await decryptBackup(phraseBundle, { kind: "bip39", phrase })).length, 0);
     const oldKeyId = credential.holderKeyId;
-    const oldX = credential.devicePublicJwk.x;
+    const oldPub = credential.devicePublicJwk.pub;
 
     await holder.wipe();
     await assert.rejects(() => keys.getPrivateKey(oldKeyId), (error: unknown) => error instanceof WalletError && error.code === "not_found");
@@ -261,7 +261,7 @@ describe("acceptance", () => {
     assert.equal(fromPhrase.length, 1);
     assert.equal(fromPhrase[0]?.needsReissue, true);
     assert.equal(fromPhrase[0]?.sdJwt, credential.sdJwt);
-    assert.notEqual(fromPhrase[0]?.devicePublicJwk.x, oldX);
+    assert.notEqual(fromPhrase[0]?.devicePublicJwk.pub, oldPub);
     assert.notEqual(fromPhrase[0]?.holderKeyId, oldKeyId);
     assert.deepEqual(fromPhrase[0]?.disclosures.map((entry) => entry.digest), credential.disclosures.map((entry) => entry.digest));
     await assert.rejects(
@@ -273,8 +273,8 @@ describe("acceptance", () => {
     const fromPrf = await holder.restoreBackup(prfBundle, { kind: "prf", prf });
     assert.equal(fromPrf[0]?.needsReissue, true);
     assert.equal(fromPrf[0]?.credentialId, credential.credentialId);
-    assert.notEqual(fromPrf[0]?.devicePublicJwk.x, fromPhrase[0]?.devicePublicJwk.x);
-    assert.notEqual(fromPrf[0]?.devicePublicJwk.x, credential.boundPublicJwk.x);
+    assert.notEqual(fromPrf[0]?.devicePublicJwk.pub, fromPhrase[0]?.devicePublicJwk.pub);
+    assert.notEqual(fromPrf[0]?.devicePublicJwk.pub, credential.boundPublicJwk.pub);
   });
 
   it("rejects a wrong aud, a wrong nonce, a tampered sd_hash, an expired or future KB-JWT, a replayed nonce, and a disclosed cnf", async () => {

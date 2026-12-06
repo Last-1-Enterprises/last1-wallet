@@ -1,8 +1,15 @@
 import { base64UrlToBytes, utf8ToBase64Url, bytesToBase64Url } from "../encoding.js";
 import { WalletError } from "../errors.js";
-import { importPublicJwk, signEs256, verifyEs256 } from "../es256.js";
-import { didJwk } from "../jwk.js";
-import { decodeJwt } from "../jwt.js";
+import { canonicalPublicJwk, didJwk } from "../jwk.js";
+import { decodeJwt, requireAllowedAlg } from "../jwt.js";
+import {
+  ML_DSA_65_ALG,
+  ML_DSA_65_PUBLIC_KEY_BYTES,
+  importPublicJwk,
+  signMlDsa65,
+  verifyMlDsa65,
+  type Mldsa65Key,
+} from "../mldsa.js";
 import { reconstructClaims } from "../sdjwt/reconstruct.js";
 import { splitPresentation } from "../sdjwt/verify.js";
 import { isStatusStale, statusAt } from "../status/list.js";
@@ -110,7 +117,7 @@ export function batchRevokePath(batchId: string): string {
 export async function openID4VCIProof(
   keyId: string,
   jwk: PublicJwk,
-  key: CryptoKey,
+  key: Mldsa65Key,
   audience: string,
   nonce: string,
   iat: number,
@@ -119,23 +126,27 @@ export async function openID4VCIProof(
   requireNonce(nonce);
   if (!Number.isInteger(iat) || iat <= 0) throw new WalletError("invalid_proof", "proof iat is invalid");
   const header = {
-    alg: "ES256",
+    alg: ML_DSA_65_ALG,
     typ: "openid4vci-proof+jwt",
-    jwk: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y },
+    jwk: { kty: "AKP" as const, alg: ML_DSA_65_ALG, pub: jwk.pub },
   };
   const payload = { aud, iat, nonce };
   const signingInput = `${utf8ToBase64Url(JSON.stringify(header))}.${utf8ToBase64Url(JSON.stringify(payload))}`;
-  const signature = await signEs256(key, new TextEncoder().encode(signingInput));
+  const signature = signMlDsa65(key, new TextEncoder().encode(signingInput));
   const jwt = `${signingInput}.${bytesToBase64Url(signature)}`;
   await validateHolderProof(jwt, aud, nonce, iat);
-  return { keyId, jwk: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, jwt };
+  return { keyId, jwk: canonicalPublicJwk(jwk), jwt };
 }
 
 export async function validateHolderProof(jwt: string, audience: string, nonce: string, now: number): Promise<PublicJwk> {
   const aud = issuerOrigin(audience);
   requireNonce(nonce);
   const decoded = decodeJwt(jwt);
-  if (decoded.header.alg !== "ES256") throw new WalletError("invalid_alg", "proof alg must be ES256");
+  try {
+    requireAllowedAlg(decoded.header.alg);
+  } catch {
+    throw new WalletError("invalid_alg", "proof alg must be ML-DSA-65");
+  }
   if (decoded.header.typ !== "openid4vci-proof+jwt") {
     throw new WalletError("invalid_proof", "proof typ must be openid4vci-proof+jwt");
   }
@@ -154,7 +165,7 @@ export async function validateHolderProof(jwt: string, audience: string, nonce: 
   if (iat < now - 300 || iat > now + 60) {
     throw new WalletError("invalid_proof", "proof iat is outside the allowed window");
   }
-  const ok = await verifyEs256(await importPublicJwk(jwk), new TextEncoder().encode(decoded.signingInput), decoded.signature);
+  const ok = verifyMlDsa65(importPublicJwk(jwk), new TextEncoder().encode(decoded.signingInput), decoded.signature);
   if (!ok) throw new WalletError("invalid_proof", "proof signature did not verify");
   return jwk;
 }
@@ -240,19 +251,19 @@ export async function acceptBatchCredential(
   if (unverified.payload.iss !== issuer) {
     throw new WalletError("untrusted_issuer", "The credential issuer is not the requested origin.");
   }
-  if (unverified.header.alg !== "ES256" || unverified.header.typ !== "dc+sd-jwt") {
-    throw new WalletError("alg_invalid", "credential must be an ES256 dc+sd-jwt");
+  if (unverified.header.alg !== ML_DSA_65_ALG || unverified.header.typ !== "dc+sd-jwt") {
+    throw new WalletError("alg_invalid", "credential must be an ML-DSA-65 dc+sd-jwt");
   }
   const kid = unverified.header.kid;
   const keys = trust.keysByIssuer[issuer] ?? [];
   const pinned = keys.find((key) => key.kid === kid);
   if (!pinned) throw new WalletError("cache_miss", "issuer JWKS does not contain the credential kid");
-  const verified = await verifyEs256(
-    await importPublicJwk(pinned),
+  const verified = verifyMlDsa65(
+    importPublicJwk(pinned),
     new TextEncoder().encode(unverified.signingInput),
     unverified.signature,
   );
-  if (!verified) throw new WalletError("signature_invalid", "ES256 signature did not verify");
+  if (!verified) throw new WalletError("signature_invalid", "ML-DSA-65 signature did not verify");
   if (unverified.payload._sd_alg !== "sha-256") throw new WalletError("alg_invalid", "_sd_alg must be sha-256");
   const claims = await reconstructClaims(unverified.payload, parts.disclosures);
   if (claims.vct !== expectedVct) throw new WalletError("vct_mismatch", "vct does not match the expected credential type");
@@ -264,7 +275,7 @@ export async function acceptBatchCredential(
   if ([...privateJwkMembers].some((name) => name in cnf)) {
     throw new WalletError("invalid_proof", "cnf.jwk must be a public key");
   }
-  if (cnf.x !== holder.jwk.x || cnf.y !== holder.jwk.y) {
+  if (cnf.pub !== holder.jwk.pub) {
     throw new WalletError("invalid_proof", "cnf.jwk does not match the proof key");
   }
   if (claims.sub !== didJwk(holder.jwk)) throw new WalletError("invalid_proof", "sub does not match the holder key");
@@ -395,18 +406,19 @@ export async function cachedCopyStatus(
   if (!entry) return "not_checked";
   if (isStatusStale(entry.fetchedAt, entry.maxAge, now) || keys.length === 0) return "not_checked";
   const decoded = decodeJwt(entry.token);
+  requireAllowedAlg(decoded.header.alg);
   if (decoded.header.typ !== "statuslist+jwt") throw new WalletError("status_invalid", "status list typ is invalid");
   const kid = decoded.header.kid;
   const pinned = keys.filter((key) => !kid || key.kid === kid);
   if (pinned.length === 0) throw new WalletError("cache_miss", "issuer JWKS does not contain the status list kid");
   let verified = false;
   for (const key of pinned) {
-    if (await verifyEs256(await importPublicJwk(key), new TextEncoder().encode(decoded.signingInput), decoded.signature)) {
+    if (verifyMlDsa65(importPublicJwk(key), new TextEncoder().encode(decoded.signingInput), decoded.signature)) {
       verified = true;
       break;
     }
   }
-  if (!verified) throw new WalletError("signature_invalid", "ES256 signature did not verify");
+  if (!verified) throw new WalletError("signature_invalid", "ML-DSA-65 signature did not verify");
   if (decoded.payload.sub !== copy.statusURI) {
     throw new WalletError("status_invalid", "status list sub does not match the credential uri");
   }
@@ -461,7 +473,7 @@ export async function issueIdentityBatch(options: {
   transport: OpenID4VCITransport;
   trust: IssuerTrust;
   deleteKeys?: HolderKeyDeleting;
-  makeKey: () => Promise<{ keyId: string; jwk: PublicJwk; key: CryptoKey }>;
+  makeKey: () => Promise<{ keyId: string; jwk: PublicJwk; key: Mldsa65Key }>;
 }): Promise<CredentialBatch> {
   const origin = issuerOrigin(options.origin);
   const advertised = options.advertisedBatchSize ?? 1;
@@ -478,7 +490,7 @@ export async function issueIdentityBatch(options: {
     for (let index = 0; index < issueCount; index += 1) {
       const made = await options.makeKey();
       created.push(made.keyId);
-      const marker = `${made.jwk.x}\n${made.jwk.y}`;
+      const marker = made.jwk.pub;
       if (seen.has(marker)) throw new WalletError("duplicate_key", "each credential needs its own holder key");
       seen.add(marker);
       proofs.push(await openID4VCIProof(made.keyId, made.jwk, made.key, origin, nonce, options.now));
@@ -569,7 +581,7 @@ function deleteHolderKeyReporting(keyId: string, deleteKeys?: HolderKeyDeleting)
 
 function pinnedKeys(trust: IssuerTrust, issuer: string): boolean {
   const keys = trust.keysByIssuer[issuer] ?? [];
-  return keys.length > 0 && keys.every((key) => coordinateLength(key.x) === 32 && coordinateLength(key.y) === 32);
+  return keys.length > 0 && keys.every((key) => coordinateLength(key.pub) === ML_DSA_65_PUBLIC_KEY_BYTES);
 }
 
 function coordinateLength(value: string): number {
@@ -656,7 +668,7 @@ function requireNonce(nonce: string): void {
 function rejectDuplicateKeys(keys: readonly PublicJwk[]): void {
   const seen = new Set<string>();
   for (const key of keys) {
-    const marker = `${key.x}\n${key.y}`;
+    const marker = key.pub;
     if (seen.has(marker)) throw new WalletError("duplicate_key", "each credential needs its own holder key");
     seen.add(marker);
   }
@@ -673,24 +685,22 @@ function proofJwk(value: unknown): PublicJwk {
     if (privateJwkMembers.has(name)) throw new WalletError("invalid_proof", "proof jwk must be a public key");
   }
   const names = Object.keys(value).sort();
-  if (names.join(",") !== "crv,kty,x,y") {
-    throw new WalletError("invalid_proof", "proof jwk must be a P-256 public key");
+  if (names.join(",") !== "alg,kty,pub") {
+    throw new WalletError("invalid_proof", "proof jwk must be an ML-DSA-65 AKP public key");
   }
-  if (value.kty !== "EC" || value.crv !== "P-256" || typeof value.x !== "string" || typeof value.y !== "string") {
-    throw new WalletError("invalid_proof", "proof jwk must be a P-256 public key");
+  if (value.kty !== "AKP" || value.alg !== ML_DSA_65_ALG || typeof value.pub !== "string") {
+    throw new WalletError("invalid_proof", "proof jwk must be an ML-DSA-65 AKP public key");
   }
-  let x: Uint8Array;
-  let y: Uint8Array;
+  let pub: Uint8Array;
   try {
-    x = base64UrlToBytes(value.x);
-    y = base64UrlToBytes(value.y);
+    pub = base64UrlToBytes(value.pub);
   } catch {
-    throw new WalletError("invalid_proof", "proof jwk coordinates must be 32 bytes");
+    throw new WalletError("invalid_proof", "proof jwk pub must be 1952 bytes");
   }
-  if (x.length !== 32 || y.length !== 32) {
-    throw new WalletError("invalid_proof", "proof jwk coordinates must be 32 bytes");
+  if (pub.length !== ML_DSA_65_PUBLIC_KEY_BYTES) {
+    throw new WalletError("invalid_proof", "proof jwk pub must be 1952 bytes");
   }
-  return { kty: "EC", crv: "P-256", x: value.x, y: value.y };
+  return { kty: "AKP", alg: ML_DSA_65_ALG, pub: value.pub };
 }
 
 function isUuid(value: string): boolean {

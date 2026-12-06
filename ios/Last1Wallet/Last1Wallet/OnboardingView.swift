@@ -15,7 +15,7 @@ struct OnboardingView: View {
     @State private var answers = ["", "", ""]
     @State private var message: String?
     @State private var isFinishing = false
-    @State private var showPasskeyInfo = false
+    @State private var showFaceIDInfo = false
 
     private enum Step {
         case choose
@@ -54,8 +54,8 @@ struct OnboardingView: View {
                     .accessibilityElement(children: .contain)
                 }
             }
-            .sheet(isPresented: $showPasskeyInfo) {
-                passkeyInfo
+            .sheet(isPresented: $showFaceIDInfo) {
+                faceIDInfo
             }
         }
         .accessibilityIdentifier("setup.root")
@@ -112,11 +112,11 @@ struct OnboardingView: View {
                 .accessibilityIdentifier("setup.phrase")
                 .accessibilityHint("Starts the 24-word recovery phrase. The wallet is not created until you confirm those words.")
                 BackupActions(model: model)
-                Button("About passkey unlock") {
-                    showPasskeyInfo = true
+                Button("About Face ID unlock") {
+                    showFaceIDInfo = true
                 }
                 .buttonStyle(BrandTextButtonStyle())
-                .accessibilityIdentifier("setup.passkey")
+                .accessibilityIdentifier("setup.faceid")
                 if let message {
                     Text(message)
                         .font(BrandFont.body)
@@ -132,27 +132,27 @@ struct OnboardingView: View {
         }
     }
 
-    private var passkeyInfo: some View {
+    private var faceIDInfo: some View {
         NavigationStack {
             ScrollView {
-                Text("A passkey is a quick unlock for this device. It does not create this wallet, and it does not replace the 24-word phrase. After the phrase creates the wallet, a passkey can open a backup you saved in Files. This screen does not create a passkey.")
+                Text("Face ID is a quick unlock for this iPhone. It does not create this wallet, and it does not replace the 24-word phrase. After the phrase creates the wallet, you can turn on Face ID in Settings. Losing this phone means recovering with the 24-word phrase and a backup file. This screen does not turn Face ID on.")
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.foreground)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(BrandSpace.lg)
-                    .accessibilityIdentifier("setup.passkey.unavailable")
+                    .accessibilityIdentifier("setup.faceid.info")
             }
             .brandScreen()
-            .navigationTitle("Passkey unlock")
+            .navigationTitle("Face ID unlock")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        showPasskeyInfo = false
+                        showFaceIDInfo = false
                     }
                     .frame(minHeight: BrandSpace.tap)
-                    .accessibilityIdentifier("setup.passkey.dismiss")
+                    .accessibilityIdentifier("setup.faceid.dismiss")
                 }
             }
         }

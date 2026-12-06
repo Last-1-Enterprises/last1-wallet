@@ -3,7 +3,7 @@ import XCTest
 
 final class HeldStatusListTests: XCTestCase {
     func testHeldCredentialStatusURLsStayOnTheIssuerOrigin() throws {
-        let key = SoftwareP256Key().publicJWK
+        let key = SoftwareMLDSA65Key().publicJWK
         let trust = TrustStore(keysByIssuer: ["https://example.test": [key]])
         let batch = CredentialBatch(
             batchId: "batch-1",

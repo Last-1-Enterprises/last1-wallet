@@ -23,10 +23,9 @@ final class HolderTests: XCTestCase {
         XCTAssertEqual(created.backend, .simulatorSoftwareFallback)
         let message = Data("last1-wallet".utf8)
         let signature = try keys.sign(keyId: created.id, data: message)
-        XCTAssertEqual(signature.count, 64)
-        let parsed = try P256.Signing.ECDSASignature(rawRepresentation: signature)
-        XCTAssertGreaterThan(parsed.derRepresentation.count, 64)
-        XCTAssertTrue(try created.jwk.cryptoKey().isValidSignature(parsed, for: message))
+        XCTAssertEqual(signature.count, Last1OAuthJOSE.mlDSA65SignatureByteCount)
+        let publicKey = try MLDSA65.PublicKey(rawRepresentation: created.jwk.cryptoKey())
+        XCTAssertTrue(publicKey.isValidSignature(signature, for: message))
         let raw = try keys.simulatorFallbackKeyBytes(keyId: created.id)
         let directory = try scratchDirectory()
         let store = try EncryptedCredentialStore(directory: directory)
@@ -51,8 +50,8 @@ final class HolderTests: XCTestCase {
     }
 
     func testOfflineVerifierDoesNotTouchTheNetworkAndOnlineRefreshDoes() async throws {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let iss = "https://issuer.example.test"
         let uri = "https://issuer.example.test/statuslists/1"
         let vct = "https://credentials.example.test/proof-of-age"
@@ -117,8 +116,8 @@ final class HolderTests: XCTestCase {
     }
 
     func testNegativeKeyBindingCases() async throws {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let iss = "https://issuer.example.test"
         let now = 1_700_000_000
         let vct = "https://credentials.example.test/proof-of-age"
@@ -224,8 +223,8 @@ final class HolderTests: XCTestCase {
     }
 
     func testNbfMatchesTheTypeScriptCheck() async throws {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let now = 1_700_000_000
         let iss = "https://issuer.example.test"
         let vct = "https://credentials.example.test/proof-of-age"
@@ -257,8 +256,8 @@ final class HolderTests: XCTestCase {
     }
 
     func testNonceReplayRunsAfterTheOtherChecks() async throws {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let now = 1_700_000_000
         let iss = "https://issuer.example.test"
         let vct = "https://credentials.example.test/proof-of-age"
@@ -306,8 +305,8 @@ final class HolderTests: XCTestCase {
     }
 
     func testOnlineStatusFetchesRequireHttps() async throws {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let now = 1_700_000_000
         let iss = "https://issuer.example.test"
         let vct = "https://credentials.example.test/proof-of-age"
@@ -342,7 +341,7 @@ final class HolderTests: XCTestCase {
         XCTAssertEqual(StatusListCacheStore.fileProtection, .completeUntilFirstUserAuthentication)
     }
 
-    private func issued(issuer: SoftwareP256Key, holder: SoftwareP256Key, iss: String, vct: String, now: Int, statusURI: String) throws -> (issued: IssuedCredential, presentation: String) {
+    private func issued(issuer: SoftwareMLDSA65Key, holder: SoftwareMLDSA65Key, iss: String, vct: String, now: Int, statusURI: String) throws -> (issued: IssuedCredential, presentation: String) {
         let issued = try issueSoftwareCredential(
             issuer: issuer,
             holder: holder,
@@ -442,7 +441,7 @@ final class HolderTests: XCTestCase {
     }
 }
 
-private func signer(_ key: SoftwareP256Key) -> HolderSigner {
+private func signer(_ key: SoftwareMLDSA65Key) -> HolderSigner {
     HolderSigner { try key.sign($0) }
 }
 

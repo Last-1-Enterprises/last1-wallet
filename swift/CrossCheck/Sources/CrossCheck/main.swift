@@ -24,9 +24,9 @@ func execute(_ command: String) async throws {
     switch command {
     case "keygen":
         let out = try flag("--out")
-        let key = SoftwareP256Key()
+        let key = SoftwareMLDSA65Key()
         try writeKey(key, to: out)
-        emit(["ok": true, "x": key.publicJWK.x, "y": key.publicJWK.y])
+        emit(["ok": true, "pub": key.publicJWK.pub])
     case "present":
         let input = try readObject()
         let key = try readKey(flag("--key"))
@@ -56,8 +56,8 @@ func execute(_ command: String) async throws {
             "age_over_18": claims["age_over_18"]?.bool ?? false,
         ])
     case "issue":
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let now = 1_700_000_000
         let issued = try issueSoftwareCredential(
             issuer: issuer,
@@ -74,8 +74,8 @@ func execute(_ command: String) async throws {
             "ok": true,
             "sdJwt": issued.sdJwt,
             "disclosures": issued.disclosures.map { ["name": $0.name, "disclosure": $0.disclosure] },
-            "issuer": ["x": issued.issuerJWK.x, "y": issued.issuerJWK.y, "kid": issued.issuerJWK.kid ?? ""],
-            "holderPublic": ["x": issued.holderJWK.x, "y": issued.holderJWK.y],
+            "issuer": ["pub": issued.issuerJWK.pub, "kid": issued.issuerJWK.kid ?? ""],
+            "holderPublic": ["pub": issued.holderJWK.pub],
             "statusToken": issued.statusToken,
             "statusURI": issued.statusURI,
             "credentialId": issued.credentialId,
@@ -104,7 +104,7 @@ func execute(_ command: String) async throws {
             throw WalletError(code: "malformed", message: "bundle is required")
         }
         let restored = try restoreBackup(bundle: try parseBackupBundle(bundleObject), key: try backupKey(input)) {
-            SoftwareP256Key().publicJWK
+            SoftwareMLDSA65Key().publicJWK
         }
         guard let first = restored.first else {
             throw WalletError(code: "malformed", message: "backup payload is invalid")
@@ -117,7 +117,7 @@ func execute(_ command: String) async throws {
             "iss": first.credential.iss,
             "used": first.credential.used,
             "needsReissue": first.needsReissue,
-            "deviceX": first.devicePublicJwk.x,
+            "devicePub": first.devicePublicJwk.pub,
             "holderBinding": first.credential.holderBinding,
         ])
     case "vault-seal":
@@ -175,7 +175,7 @@ func execute(_ command: String) async throws {
             iat: try integer(input, "iat"),
             signer: HolderSigner { try key.sign($0) }
         )
-        emit(["ok": true, "proof": proof.jwt, "x": proof.jwk.x, "y": proof.jwk.y])
+        emit(["ok": true, "proof": proof.jwt, "pub": proof.jwk.pub])
     case "batch-verify-proof":
         let input = try readObject()
         let jwk = try validateHolderProof(
@@ -184,11 +184,11 @@ func execute(_ command: String) async throws {
             nonce: try string(input, "nonce"),
             now: try integer(input, "now")
         )
-        emit(["ok": true, "x": jwk.x, "y": jwk.y])
+        emit(["ok": true, "pub": jwk.pub])
     case "batch-issue":
         let input = try readObject()
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let now = try integer(input, "now")
         let issued = try issueSoftwareCredential(
             issuer: issuer,
@@ -207,10 +207,8 @@ func execute(_ command: String) async throws {
             "ok": true,
             "compact": compact,
             "jti": issued.credentialId,
-            "holderX": issued.holderJWK.x,
-            "holderY": issued.holderJWK.y,
-            "issuerX": issued.issuerJWK.x,
-            "issuerY": issued.issuerJWK.y,
+            "holderPub": issued.holderJWK.pub,
+            "issuerPub": issued.issuerJWK.pub,
             "issuerKid": issued.issuerJWK.kid ?? "",
             "statusIndex": issued.statusIndex,
         ])
@@ -222,11 +220,11 @@ func execute(_ command: String) async throws {
         if placeholder {
             trust.placeholders = [issuer]
         } else {
-            trust.keysByIssuer[issuer] = [PublicJWK(x: try string(input, "issuerX"), y: try string(input, "issuerY"), kid: try string(input, "issuerKid"))]
+            trust.keysByIssuer[issuer] = [PublicJWK(pub: try string(input, "issuerPub"), kid: try string(input, "issuerKid"))]
         }
         let copy = try acceptBatchCredential(
             compact: try string(input, "compact"),
-            holder: ProofKey(keyId: try string(input, "keyId"), jwk: PublicJWK(x: try string(input, "x"), y: try string(input, "y"))),
+            holder: ProofKey(keyId: try string(input, "keyId"), jwk: PublicJWK(pub: try string(input, "pub"))),
             trust: trust,
             expectedIssuer: issuer,
             expectedVct: try string(input, "vct"),
@@ -305,8 +303,7 @@ func backupCredentials(_ value: Any?) throws -> [BackupCredential] {
               let sdJwt = row["sdJwt"] as? String,
               let disclosures = row["disclosures"] as? [[String: Any]],
               let bound = row["boundPublicJwk"] as? [String: Any],
-              let x = bound["x"] as? String,
-              let y = bound["y"] as? String,
+              let pub = bound["pub"] as? String,
               let holderDid = row["holderDid"] as? String,
               let holderBinding = row["holderBinding"] as? String,
               let status = row["status"] as? [String: Any],
@@ -328,7 +325,7 @@ func backupCredentials(_ value: Any?) throws -> [BackupCredential] {
                 }
                 return BackupDisclosure(name: name, salt: salt, disclosure: disclosure, digest: digest)
             },
-            boundPublicJwk: PublicJWK(x: x, y: y),
+            boundPublicJwk: PublicJWK(pub: pub),
             holderDid: holderDid,
             holderBinding: holderBinding,
             statusIndex: try integer(status, "idx"),
@@ -347,22 +344,22 @@ func flag(_ name: String) throws -> String {
     return arguments[index + 1]
 }
 
-func writeKey(_ key: SoftwareP256Key, to path: String) throws {
+func writeKey(_ key: SoftwareMLDSA65Key, to path: String) throws {
     let jwk = key.publicJWK
-    let object: [String: String] = ["d": key.rawRepresentation.base64URLEncodedString(), "x": jwk.x, "y": jwk.y]
+    let object: [String: String] = ["priv": key.seedRepresentation.base64URLEncodedString(), "pub": jwk.pub]
     let data = try JSONSerialization.data(withJSONObject: object)
     let url = URL(fileURLWithPath: path)
     try data.write(to: url, options: .atomic)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
 }
 
-func readKey(_ path: String) throws -> SoftwareP256Key {
+func readKey(_ path: String) throws -> SoftwareMLDSA65Key {
     let data = try Data(contentsOf: URL(fileURLWithPath: path))
     let object = try JSONSerialization.jsonObject(with: data) as? [String: String]
-    guard let encoded = object?["d"], let raw = Data(base64URLEncoded: encoded) else {
+    guard let encoded = object?["priv"], let raw = Data(base64URLEncoded: encoded) else {
         throw WalletError(code: "malformed", message: "holder key file is invalid")
     }
-    return try SoftwareP256Key(rawRepresentation: raw)
+    return try SoftwareMLDSA65Key(seedRepresentation: raw)
 }
 
 func readObject() throws -> [String: Any] {
@@ -406,10 +403,10 @@ func parseJWKS(_ value: Any?) throws -> [String: [PublicJWK]] {
             throw WalletError(code: "malformed", message: "jwksByIssuer is invalid")
         }
         out[issuer] = try keys.map { key in
-            guard let x = key["x"] as? String, let y = key["y"] as? String else {
+            guard let pub = key["pub"] as? String else {
                 throw WalletError(code: "malformed", message: "jwk is invalid")
             }
-            return PublicJWK(x: x, y: y, kid: key["kid"] as? String)
+            return PublicJWK(pub: pub, kid: key["kid"] as? String)
         }
     }
     return out

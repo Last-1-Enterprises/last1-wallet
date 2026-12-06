@@ -80,7 +80,7 @@ export function toBackupCredential(record: CredentialRecord): BackupCredential {
     credentialId: record.credentialId,
     sdJwt: record.sdJwt,
     disclosures: record.disclosures,
-    boundPublicJwk: { kty: "EC", crv: "P-256", x: record.boundPublicJwk.x, y: record.boundPublicJwk.y },
+    boundPublicJwk: { kty: "AKP", alg: "ML-DSA-65", pub: record.boundPublicJwk.pub },
     holderDid: record.holderDid,
     holderBinding: record.holderBinding,
     status: { idx: record.status.idx, uri: record.status.uri },

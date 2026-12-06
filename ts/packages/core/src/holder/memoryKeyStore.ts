@@ -1,17 +1,17 @@
-import { exportPublicJwk, generateHolderKeyPair } from "../es256.js";
 import { WalletError } from "../errors.js";
 import { didJwk } from "../jwk.js";
+import { exportPublicJwk, generateHolderKeyPair, type Mldsa65Key } from "../mldsa.js";
 import type { GeneratedKey, HolderBinding, PublicJwk } from "../types.js";
 
 type MemoryRecord = {
-  privateKey: CryptoKey;
+  privateKey: Mldsa65Key;
   publicJwk: PublicJwk;
   binding: HolderBinding;
 };
 
 export interface KeyStore {
   generate(options: { binding: HolderBinding }): Promise<GeneratedKey>;
-  getPrivateKey(id: string): Promise<CryptoKey>;
+  getPrivateKey(id: string): Promise<Mldsa65Key>;
   getPublicJwk(id: string): Promise<PublicJwk>;
   nonExportable(id: string): Promise<boolean>;
   listIds(): Promise<string[]>;
@@ -27,13 +27,13 @@ export class MemoryKeyStore implements KeyStore {
       throw new WalletError("not_supported", "hardware holder keys are provided by the Swift Secure Enclave backend");
     }
     const pair = await generateHolderKeyPair();
-    const publicJwk = await exportPublicJwk(pair.publicKey);
+    const publicJwk = exportPublicJwk(pair.publicKey);
     const id = crypto.randomUUID();
     this.keys.set(id, { privateKey: pair.privateKey, publicJwk, binding: "software" });
-    return { id, publicJwk, did: didJwk(publicJwk), binding: "software", extractable: false };
+    return { id, publicJwk, did: didJwk(publicJwk), binding: "software", extractable: true };
   }
 
-  async getPrivateKey(id: string): Promise<CryptoKey> {
+  async getPrivateKey(id: string): Promise<Mldsa65Key> {
     return this.require(id).privateKey;
   }
 
@@ -42,14 +42,8 @@ export class MemoryKeyStore implements KeyStore {
   }
 
   async nonExportable(id: string): Promise<boolean> {
-    const key = this.require(id).privateKey;
-    if (key.extractable !== false) return false;
-    try {
-      await crypto.subtle.exportKey("jwk", key);
-      return false;
-    } catch {
-      return true;
-    }
+    this.require(id);
+    return false;
   }
 
   async listIds(): Promise<string[]> {
