@@ -12,10 +12,10 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(element(app, "welcome.value").waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "credentials.list").exists)
 
-        app.buttons["setup.passkey"].tap()
-        XCTAssertTrue(element(app, "setup.passkey.unavailable").waitForExistence(timeout: 5))
+        app.buttons["setup.faceid"].tap()
+        XCTAssertTrue(element(app, "setup.faceid.info").waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "credentials.list").exists)
-        let dismiss = app.buttons["setup.passkey.dismiss"]
+        let dismiss = app.buttons["setup.faceid.dismiss"]
         XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
         dismiss.tap()
 
@@ -147,9 +147,7 @@ final class OnboardingUITests: XCTestCase {
         app.launchArguments = ["-reset-wallet", "-ui-test-accept-confirmation", "-ui-test-scan"]
         app.launch()
         openCredentialList(app)
-        let verify = app.buttons["verifier.open"]
-        XCTAssertTrue(verify.waitForExistence(timeout: 5))
-        verify.tap()
+        tapToolbarButton(app, "verifier.open")
         XCTAssertTrue(element(app, "verifier.request").waitForExistence(timeout: 10))
         let advanced = app.buttons["verifier.advanced"]
         // Advanced sits below the request QR, so it is not loaded until the list scrolls.
@@ -287,25 +285,21 @@ final class BrandScreenshotUITests: XCTestCase {
         XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
         XCTAssertTrue(element(app, "credentials.empty").waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "backup.nudge").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "identity.get").waitForExistence(timeout: 5))
         settle()
         if style == "light" {
             try saveShot("backup-banner-light")
         }
         try saveShot("credentials-empty-\(style)")
 
-        let settings = app.buttons["settings.open"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
-        settings.tap()
-        let security = element(app, "settings.security")
-        XCTAssertTrue(
-            app.navigationBars["Security"].waitForExistence(timeout: 5)
-                || security.waitForExistence(timeout: 2)
-        )
-        // List cells below the fold are not in the tree until they scroll on-screen.
-        for _ in 0..<6 where !security.exists {
-            app.swipeUp()
-        }
-        XCTAssertTrue(security.waitForExistence(timeout: 5))
+        tapToolbarButton(app, "settings.open")
+        XCTAssertTrue(app.navigationBars["Security"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "settings.security").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "settings.appearance").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "passkeys.open").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "unlock.faceid").waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "passkey.unlock").exists)
+        XCTAssertFalse(element(app, "backup.passkey").exists)
         settle()
         try saveShot("settings-security-\(style)")
         let back = app.navigationBars["Security"].buttons["Credentials"]
@@ -316,9 +310,7 @@ final class BrandScreenshotUITests: XCTestCase {
         }
         XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 5))
 
-        let verify = app.buttons["verifier.open"]
-        XCTAssertTrue(verify.waitForExistence(timeout: 5))
-        verify.tap()
+        tapToolbarButton(app, "verifier.open")
         XCTAssertTrue(element(app, "verifier.request").waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "verifier.countdown").waitForExistence(timeout: 5))
         settle()
@@ -335,9 +327,7 @@ final class BrandScreenshotUITests: XCTestCase {
         XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
         app.buttons["recovery.confirm.submit"].tap()
         XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
-        let verify = app.buttons["verifier.open"]
-        XCTAssertTrue(verify.waitForExistence(timeout: 5))
-        verify.tap()
+        tapToolbarButton(app, "verifier.open")
         let countdown = element(app, "verifier.countdown")
         XCTAssertTrue(countdown.waitForExistence(timeout: 10))
         XCTAssertEqual(countdown.label, "This request has expired.")
@@ -384,4 +374,12 @@ final class BrandScreenshotUITests: XCTestCase {
     private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier]
     }
+}
+
+/// SwiftUI toolbars expose an identifier on the bar-item wrapper and the inner
+/// button. On l1e-mac the wrapper is first, and tapping it does not run the action.
+private func tapToolbarButton(_ app: XCUIApplication, _ identifier: String) {
+    let matches = app.buttons.matching(identifier: identifier)
+    XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 5), identifier)
+    matches.element(boundBy: max(matches.count - 1, 0)).tap()
 }

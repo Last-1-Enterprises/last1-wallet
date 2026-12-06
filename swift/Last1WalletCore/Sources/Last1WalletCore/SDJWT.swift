@@ -3,80 +3,79 @@ import Foundation
 
 public let maxInflatedStatusBytes = 1_048_576
 
+/// Public AKP JWK for ML-DSA-65.
+/// RFC 9964 (formerly draft-ietf-cose-dilithium-11) §3 and §5.
+/// Member order for did:jwk is kty, alg, pub. Thumbprint members are alg, kty, pub.
 public struct PublicJWK: Equatable, Sendable {
-    public var x: String
-    public var y: String
+    public var pub: String
     public var kid: String?
 
-    public init(x: String, y: String, kid: String? = nil) {
-        self.x = x
-        self.y = y
+    public init(pub: String, kid: String? = nil) {
+        self.pub = pub
         self.kid = kid
     }
 
-    public func cryptoKey() throws -> P256.Signing.PublicKey {
-        guard let xBytes = Data(base64URLEncoded: x), let yBytes = Data(base64URLEncoded: y), xBytes.count == 32, yBytes.count == 32 else {
-            throw WalletError(code: "alg_invalid", message: "only P-256 public JWKs are accepted")
+    /// Raw 1952-byte ML-DSA-65 public key. Callers verify with CryptoKit `MLDSA65.PublicKey`.
+    public func cryptoKey() throws -> Data {
+        guard let pubBytes = Data(base64URLEncoded: pub), pubBytes.count == Last1OAuthJOSE.mlDSA65PublicKeyByteCount else {
+            throw WalletError(code: "alg_invalid", message: "only ML-DSA-65 AKP public JWKs are accepted")
         }
-        var raw = Data([0x04])
-        raw.append(xBytes)
-        raw.append(yBytes)
-        do {
-            return try P256.Signing.PublicKey(x963Representation: raw)
-        } catch {
-            throw WalletError(code: "alg_invalid", message: "P-256 public key is invalid")
-        }
+        return pubBytes
     }
 }
 
-public func publicJWK(_ key: P256.Signing.PublicKey) -> PublicJWK {
-    let raw = key.x963Representation
-    let x = Data(raw.dropFirst(1).prefix(32)).base64URLEncodedString()
-    let y = Data(raw.dropFirst(33).prefix(32)).base64URLEncodedString()
-    return PublicJWK(x: x, y: y)
+public func publicJWK(_ key: MLDSA65.PublicKey) -> PublicJWK {
+    publicJWK(raw: Data(key.rawRepresentation))
 }
 
 public func jwkThumbprint(_ jwk: PublicJWK) -> String {
-    sha256Base64URL(#"{"crv":"P-256","kty":"EC","x":"\#(jwk.x)","y":"\#(jwk.y)"}"#)
+    akpJwkThumbprint(alg: Last1OAuthJOSE.mlDSA65, pub: jwk.pub)
 }
 
-/// RFC 7638 thumbprint for a public RSA JWK. Member order is `e`, `kty`, `n`.
-public func rsaJwkThumbprint(n: String, e: String) -> String {
-    sha256Base64URL(#"{"e":"\#(e)","kty":"RSA","n":"\#(n)"}"#)
+/// RFC 7638 thumbprint for an AKP JWK (RFC 9964). Member order is `alg`, `kty`, `pub`.
+public func akpJwkThumbprint(alg: String, pub: String) -> String {
+    sha256Base64URL(#"{"alg":"\#(alg)","kty":"AKP","pub":"\#(pub)"}"#)
 }
 
 public func didJWK(_ jwk: PublicJWK) -> String {
-    let json = #"{"kty":"EC","crv":"P-256","x":"\#(jwk.x)","y":"\#(jwk.y)"}"#
+    let json = #"{"kty":"AKP","alg":"ML-DSA-65","pub":"\#(jwk.pub)"}"#
     return "did:jwk:" + Data(json.utf8).base64URLEncodedString()
 }
 
-/// Software P-256 key for tests and the cross-language check.
+/// Software ML-DSA-65 key for tests, the simulator, and the cross-language check.
 /// Device holder keys are `SecureEnclaveKeyStore`, not this type.
 @_spi(Testing)
-public struct SoftwareP256Key: Sendable {
-    let key: P256.Signing.PrivateKey // gitleaks:allow -- CryptoKit type name, not a secret
+public struct SoftwareMLDSA65Key: Sendable {
+    let key: MLDSA65.PrivateKey
 
     public init() {
-        self.key = P256.Signing.PrivateKey()
+        self.key = try! MLDSA65.PrivateKey()
     }
 
-    public init(rawRepresentation: Data) throws {
-        guard rawRepresentation.count == 32 else {
-            throw WalletError(code: "malformed", message: "P-256 private key must be 32 bytes")
+    public init(seedRepresentation: Data) throws {
+        guard seedRepresentation.count == 32 else {
+            throw WalletError(code: "malformed", message: "ML-DSA-65 priv must be a 32-byte seed")
         }
         do {
-            self.key = try P256.Signing.PrivateKey(rawRepresentation: rawRepresentation)
+            self.key = try MLDSA65.PrivateKey(seedRepresentation: seedRepresentation, publicKey: nil)
         } catch {
-            throw WalletError(code: "malformed", message: "P-256 private key is invalid")
+            throw WalletError(code: "malformed", message: "ML-DSA-65 private key is invalid")
         }
     }
 
-    public var rawRepresentation: Data { key.rawRepresentation }
+    public var seedRepresentation: Data { Data(key.seedRepresentation) }
     public var publicJWK: PublicJWK { Last1WalletCore.publicJWK(key.publicKey) }
 
     public func sign(_ data: Data) throws -> Data {
         do {
-            return try key.signature(for: data).rawRepresentation
+            let signature = try key.signature(for: data)
+            let bytes = mldsaSignatureBytes(signature)
+            guard bytes.count == Last1OAuthJOSE.mlDSA65SignatureByteCount else {
+                throw WalletError(code: "signature_invalid", message: "ML-DSA-65 signatures are \(Last1OAuthJOSE.mlDSA65SignatureByteCount) bytes")
+            }
+            return bytes
+        } catch let error as WalletError {
+            throw error
         } catch {
             throw WalletError(code: "signature_invalid", message: "could not sign")
         }
@@ -221,18 +220,40 @@ func decodeJWT(_ token: String) throws -> DecodedJWT {
     return DecodedJWT(header: header, payload: payload, signingInput: "\(parts[0]).\(parts[1])", signature: signature)
 }
 
-func verifyJWT(_ token: String, key: P256.Signing.PublicKey, typ: String) throws -> DecodedJWT {
-    let decoded = try decodeJWT(token)
-    guard decoded.header["alg"]?.string == "ES256" else {
-        throw WalletError(code: "alg_invalid", message: "only ES256 is accepted")
+func requireCredentialAlg(_ alg: String) throws {
+    if alg == "none" { throw WalletError(code: "alg_invalid", message: "alg none is rejected") }
+    if alg != Last1OAuthJOSE.mlDSA65 {
+        throw WalletError(code: "alg_invalid", message: "only ML-DSA-65 is accepted")
     }
+}
+
+func verifyJWT(_ token: String, key: Data, typ: String) throws -> DecodedJWT {
+    let decoded = try decodeJWT(token)
+    try requireCredentialAlg(decoded.header["alg"]?.string ?? "")
     if decoded.header["typ"]?.string != typ {
         throw WalletError(code: "typ_invalid", message: "expected typ \(typ)")
     }
-    guard decoded.signature.count == 64,
-          let signature = try? P256.Signing.ECDSASignature(rawRepresentation: decoded.signature),
-          key.isValidSignature(signature, for: Data(decoded.signingInput.utf8)) else {
-        throw WalletError(code: "signature_invalid", message: "ES256 signature did not verify")
+    guard decoded.signature.count == Last1OAuthJOSE.mlDSA65SignatureByteCount else {
+        throw WalletError(code: "signature_invalid", message: "ML-DSA-65 signatures are \(Last1OAuthJOSE.mlDSA65SignatureByteCount) bytes")
+    }
+    guard key.count == Last1OAuthJOSE.mlDSA65PublicKeyByteCount else {
+        throw WalletError(code: "alg_invalid", message: "ML-DSA-65 public keys are \(Last1OAuthJOSE.mlDSA65PublicKeyByteCount) bytes")
+    }
+    let ok: Bool
+    do {
+        ok = try verifyPinnedMLDSA(
+            alg: Last1OAuthJOSE.mlDSA65,
+            publicKey: key,
+            signature: decoded.signature,
+            message: Data(decoded.signingInput.utf8)
+        )
+    } catch let error as WalletError {
+        throw error
+    } catch {
+        throw WalletError(code: "signature_invalid", message: "ML-DSA-65 signature did not verify")
+    }
+    guard ok else {
+        throw WalletError(code: "signature_invalid", message: "ML-DSA-65 signature did not verify")
     }
     return decoded
 }
@@ -240,8 +261,8 @@ func verifyJWT(_ token: String, key: P256.Signing.PublicKey, typ: String) throws
 func signJWT(header: JSON, payload: JSON, signer: HolderSigner) throws -> String {
     let signingInput = Data(encodeJSON(header).utf8).base64URLEncodedString() + "." + Data(encodeJSON(payload).utf8).base64URLEncodedString()
     let signature = try signer.sign(Data(signingInput.utf8))
-    guard signature.count == 64 else {
-        throw WalletError(code: "signature_invalid", message: "ES256 signature must be raw r||s")
+    guard signature.count == Last1OAuthJOSE.mlDSA65SignatureByteCount else {
+        throw WalletError(code: "signature_invalid", message: "ML-DSA-65 signatures are \(Last1OAuthJOSE.mlDSA65SignatureByteCount) bytes")
     }
     return signingInput + "." + signature.base64URLEncodedString()
 }
@@ -472,7 +493,7 @@ public func verifyPresentationOffline(_ presentation: String, options: VerifyOpt
 private struct CheckedPresentation {
     var claims: JSON
     var disclosures: [String]
-    var issuerKey: P256.Signing.PublicKey
+    var issuerKey: Data
     var holderBinding: String?
 }
 
@@ -550,7 +571,7 @@ private func rejectSelectiveCnf(_ disclosures: [String]) throws {
     }
 }
 
-private func issuerKey(for token: String, jwksByIssuer: [String: [PublicJWK]], profile: PresentationProfile) throws -> (key: P256.Signing.PublicKey, issuer: String) {
+private func issuerKey(for token: String, jwksByIssuer: [String: [PublicJWK]], profile: PresentationProfile) throws -> (key: Data, issuer: String) {
     let unverified = try decodeJWT(token)
     guard let iss = unverified.payload["iss"]?.string, !iss.isEmpty else {
         throw WalletError(code: "malformed", message: "iss must be a string")
@@ -572,11 +593,14 @@ private func issuerKey(for token: String, jwksByIssuer: [String: [PublicJWK]], p
     return (try jwk.cryptoKey(), iss)
 }
 
-private func holderKey(from claims: JSON) throws -> P256.Signing.PublicKey {
-    guard let jwk = claims["cnf"]?["jwk"], let x = jwk["x"]?.string, let y = jwk["y"]?.string else {
+private func holderKey(from claims: JSON) throws -> Data {
+    guard let jwk = claims["cnf"]?["jwk"], let pub = jwk["pub"]?.string else {
         throw WalletError(code: "malformed", message: "cnf.jwk is required")
     }
-    return try PublicJWK(x: x, y: y).cryptoKey()
+    if jwk["d"] != nil || jwk["priv"] != nil || jwk["kty"]?.string != "AKP" || jwk["alg"]?.string != Last1OAuthJOSE.mlDSA65 {
+        throw WalletError(code: "alg_invalid", message: "only ML-DSA-65 AKP public JWKs are accepted")
+    }
+    return try PublicJWK(pub: pub).cryptoKey()
 }
 
 private func checkTime(_ claims: JSON, now: Int) throws {
@@ -589,7 +613,7 @@ private func checkTime(_ claims: JSON, now: Int) throws {
     }
 }
 
-private func verifyKeyBinding(kbJwt: String, holder: P256.Signing.PublicKey, issuerJwt: String, disclosures: [String], options: VerifyOptions) throws {
+private func verifyKeyBinding(kbJwt: String, holder: Data, issuerJwt: String, disclosures: [String], options: VerifyOptions) throws {
     let kb = try verifyJWT(kbJwt, key: holder, typ: "kb+jwt")
     guard let aud = kb.payload["aud"]?.string else {
         throw WalletError(code: "aud_mismatch", message: "KB-JWT aud must be a single string")
@@ -617,7 +641,7 @@ private enum StatusDecision {
     case notChecked(age: Int)
 }
 
-private func checkStatus(claims: JSON, options: VerifyOptions, issuer: P256.Signing.PublicKey) async throws -> String {
+private func checkStatus(claims: JSON, options: VerifyOptions, issuer: Data) async throws -> String {
     switch try await readStatus(claims: claims, options: options, issuer: issuer) {
     case .valid:
         return "valid"
@@ -628,7 +652,7 @@ private func checkStatus(claims: JSON, options: VerifyOptions, issuer: P256.Sign
     }
 }
 
-private func readStatus(claims: JSON, options: VerifyOptions, issuer: P256.Signing.PublicKey) async throws -> StatusDecision {
+private func readStatus(claims: JSON, options: VerifyOptions, issuer: Data) async throws -> StatusDecision {
     guard let idx = claims["status"]?["status_list"]?["idx"], let uri = claims["status"]?["status_list"]?["uri"]?.string, !uri.isEmpty else {
         throw WalletError(code: "malformed", message: "status.status_list is required")
     }
@@ -708,11 +732,11 @@ public func authenticatedStatusList(token: String, uri: String, keys: [PublicJWK
             last = error
         }
     }
-    throw last ?? WalletError(code: "signature_invalid", message: "ES256 signature did not verify")
+    throw last ?? WalletError(code: "signature_invalid", message: "ML-DSA-65 signature did not verify")
 }
 
 /// Checks a status-list JWT against one pinned key. A token that fails this check is not a cache entry.
-public func authenticatedStatusList(token: String, uri: String, key: P256.Signing.PublicKey, fetchedAt: Int, maxAge: Int) throws -> StatusCacheEntry {
+public func authenticatedStatusList(token: String, uri: String, key: Data, fetchedAt: Int, maxAge: Int) throws -> StatusCacheEntry {
     let statusJwt = try verifyJWT(token, key: key, typ: "statuslist+jwt")
     guard statusJwt.payload["sub"]?.string == uri else {
         throw WalletError(code: "status_invalid", message: "status list sub does not match the credential uri")
@@ -800,7 +824,7 @@ public func presentCredential(sdJwt: String, disclosures: [DisclosureRecord], di
     let hashed = sdHashInput(issuerJwt: sdJwt, disclosures: selected)
     // Claim order is aud, nonce, iat, sd_hash so Last1 ID presentation checks accept the KB-JWT.
     let kb = try signJWT(
-        header: .object([("alg", .string("ES256")), ("typ", .string("kb+jwt"))]),
+        header: .object([("alg", .string("ML-DSA-65")), ("typ", .string("kb+jwt"))]),
         payload: .object([
             ("aud", .string(aud)),
             ("nonce", .string(nonce)),
@@ -826,7 +850,7 @@ public struct IssuedCredential: Sendable {
 /// Issues one Last1 SD-JWT VC with a software holder key. Used by tests and the cross-language check.
 /// Device credentials are created through `SecureEnclaveKeyStore`, not this function.
 @_spi(Testing)
-public func issueSoftwareCredential(issuer: SoftwareP256Key, holder: SoftwareP256Key, iss: String, vct: String, statusURI: String, claims: [(String, JSON)], now: Int, lifetimeSeconds: Int, statusIndex: Int = 0, omitKid: Bool = false, nbf: Int? = nil, revoked: Bool = false, includeHolderBinding: Bool = true, decoyCount: Int = 0, holderPublicJWK: PublicJWK? = nil, credentialId: String? = nil) throws -> IssuedCredential {
+public func issueSoftwareCredential(issuer: SoftwareMLDSA65Key, holder: SoftwareMLDSA65Key, iss: String, vct: String, statusURI: String, claims: [(String, JSON)], now: Int, lifetimeSeconds: Int, statusIndex: Int = 0, omitKid: Bool = false, nbf: Int? = nil, revoked: Bool = false, includeHolderBinding: Bool = true, decoyCount: Int = 0, holderPublicJWK: PublicJWK? = nil, credentialId: String? = nil) throws -> IssuedCredential {
     guard statusIndex >= 0 else { throw WalletError(code: "malformed", message: "status index is invalid") }
     let reserved: Set<String> = ["_sd", "_sd_alg", "...", "cnf", "status", "vct", "iss", "iat", "exp", "sub", "jti", "holder_binding"]
     var disclosures: [DisclosureRecord] = []
@@ -861,10 +885,9 @@ public func issueSoftwareCredential(issuer: SoftwareP256Key, holder: SoftwareP25
         ("exp", .number(Double(now + lifetimeSeconds))),
         ("jti", .string(issuedId)),
         ("cnf", .object([("jwk", .object([
-            ("kty", .string("EC")),
-            ("crv", .string("P-256")),
-            ("x", .string(holderJWK.x)),
-            ("y", .string(holderJWK.y)),
+            ("kty", .string("AKP")),
+            ("alg", .string("ML-DSA-65")),
+            ("pub", .string(holderJWK.pub)),
         ]))])),
         ("status", .object([("status_list", .object([
             ("idx", .number(Double(statusIndex))),
@@ -879,7 +902,7 @@ public func issueSoftwareCredential(issuer: SoftwareP256Key, holder: SoftwareP25
         ("_sd", .array(digests.map { .string($0) })),
     ])
     let payload = JSON.object(pairs)
-    var headerPairs: [(String, JSON)] = [("alg", .string("ES256")), ("typ", .string("dc+sd-jwt"))]
+    var headerPairs: [(String, JSON)] = [("alg", .string("ML-DSA-65")), ("typ", .string("dc+sd-jwt"))]
     if !omitKid {
         headerPairs.append(("kid", .string(issuerJWK.kid ?? "")))
     }
@@ -896,7 +919,7 @@ public func issueSoftwareCredential(issuer: SoftwareP256Key, holder: SoftwareP25
     let lst = try deflateZlib(packed).base64URLEncodedString()
     let ttl = 3600
     let statusToken = try signJWT(
-        header: .object([("alg", .string("ES256")), ("typ", .string("statuslist+jwt")), ("kid", .string(issuerJWK.kid ?? ""))]),
+        header: .object([("alg", .string("ML-DSA-65")), ("typ", .string("statuslist+jwt")), ("kid", .string(issuerJWK.kid ?? ""))]),
         payload: .object([
             ("iss", .string(iss)),
             ("sub", .string(statusURI)),

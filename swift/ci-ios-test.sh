@@ -29,8 +29,7 @@ else
 fi
 mkdir -p "$derived"
 
-echo "Building Swift host tests for simulator ${UDID} (${LAST1_SIMULATOR_NAME:-unpinned})"
-xcrun simctl list devices | grep -F "${UDID}" || true
+echo "Building Swift host tests for simulator ${UDID}"
 build_log="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/last1-swift-sim-build.log"
 build_cmd=(
   xcodebuild build-for-testing

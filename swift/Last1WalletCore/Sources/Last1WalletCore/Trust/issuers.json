@@ -2,28 +2,24 @@
   "issuers": [
     {
       "iss": "https://auth.last1.id",
-      "placeholder": false,
+      "placeholder": true,
       "source": "https://auth.last1.id/.well-known/jwt-vc-issuer",
-      "fetched": "2026-12-05",
-      "kid": "b2t2Qb5krscahEL4deUCVf4TLYy2zLjlDpGGt-Xkcrc",
-      "x": "UDgR1WrpME4JAwh0yt6QZN62rWFa5NAFXcuLORPFhvA",
-      "y": "k_DpnzW15EpNhQX1znNyw_tHf9vCyzEOx7JzXXBQdCo",
-      "thumbprint": "b2t2Qb5krscahEL4deUCVf4TLYy2zLjlDpGGt-Xkcrc",
-      "statusURI": ""
+      "todo": "Pin the production ML-DSA-65 credential issuer key (kid, pub, RFC 7638 thumbprint of alg/kty/pub) and set placeholder to false. last1.id has no production ML-DSA credential key yet. The OAuth id_token key in oauth_jwks is already ML-DSA-65."
     }
   ],
   "oauth_jwks": [
     {
       "iss": "https://auth.last1.id",
       "source": "https://auth.last1.id/.well-known/jwks.json",
-      "fetched": "2026-11-18",
-      "kty": "RSA",
-      "alg": "RS256",
+      "fetched": "2026-12-06",
+      "kty": "AKP",
+      "alg": "ML-DSA-65",
       "use": "sig",
-      "kid": "last1-prod-rs256-v1",
-      "e": "AQAB",
-      "n": "iFBcx8xJOCOS9eKtdxYFrVs0kPcDG_MPNId1cqDt65BlSvs4nzCvXkw7suhfYnpBiEw2kdFm93nKRJJpheVRrCio20KN7OWwkkAhauW0qgRwz9aLl0CJqFSqLoFSa9TrluhrwxlwV5iv_UKtGauI8khZkyF7ukvwLefXBQjdY9UpCA0u5_kZcN_H5bJQuHSXCRp7tw9xL8OKM8JO3Mhsyw0g_ps3GIgYAVfnOcz6fmYPkRk4ebAm8uKRhpF5wDCTIJnwXYpQZSsPnk-8Bh1Jw1v7zfOyAyvhoVFlqt8zkQ2H01_QmAMDF8DRO1Z0hQX1FKH7yZEZ-dAE1nhD8GZmmw",
-      "thumbprint": "y-2os_UQyvyQy0mpbl_WCnP-94q73uXniilf7fgczfs"
+      "kid": "last1-mldsa65",
+      "pub": "WIElQqzhcXwNRGAobL-iHCYWlJ2dZ62Ce62AwXlKMnJGgEP-74ZtG59M-eyYEcF5hd83ePjUCouPuGEo3vL5zc3nsp_iXF9Eaf_W3V9u5hkbFtWnK4aNgHRWCOso78fvdDBnn0Vi7DS9jBmuTHKP-tcJ_hOxG2GtxreGoMnhoQJ-ROPisAg9CyoQGXMDIzr9p6V88HvYoYEezWS9cylJNTn1XBKDnhifQ9Vf-zVtJtsg3i3MdFppxQOLWYZaKQu1yzNMQ5aFmYo9-fBF6_6yUvVoK2k0Wu7ZsSjJWwqL-HUMJKV6kmGLOugzDeFpWxZqy9YsTImDvrt06SOuPM3NY-Zpru4CguANAeR8adYRVTRwpiD2XiW0qGtfIQvVdPfU0uFxAMCyrGqsix_P5Fd9levQQsCAV8GTuqwCpGo-5T8xe7utYjEGvCPBIkJlr4iAoIf90A1gH86UC8StfQDuZyKIpgSEr5TxWBidikZ-AUnTT1hBAcXMD3jWBk1q-21cZYsWzsrIap39IqaBWsqC1pLB6qD-2wvUOpf_x0J2ZucbGF1KIEgv0deHfLFyTAMDfxXNlSsea6EmjLOkCBLwekEwz4pNYXUmzDd76ZI_EQpKydUWgNNY9C6nv4i3t2k235lu2XR5QQ3VVhiIXV3kfRqrcrqYuvrHB9wjBGIA3lFEBHmcQQV-7OvpVPXVR4Eio3bYEZPLJULOwxOLeIXJyiU6S4THXjBTLMx9Q9oaiyMMUMRsE3lc2eHiX2TBeWRAIoFVxUUHtw99GyRcW5S0vuFmkRyPZOBSeI49SeOenMIIkJwP_dVocZuyv_OOm9pGzl9L1Uc_2SMF5Czn0a3B-gruKro0clniOJg8HLYj4RvxStprOQzlwfIvN3oMhCeFk2We_LLdffE5B6SbqTmtbGk_sfZ9--kCSwAYf6GLGAZCnYgqTZogbTpEfm20dUvngpVAsjg2mVzO_tPY4MpJDE5Sam9n_5OG9e2tHqKG85Gf10fmnR-ycyfbAWIrhxHy3O7eUleb-RyDXO23dHYpUJSsSIv3YJD_3XsfsqQs3kGim8kTRNoQqPRRgqco9nUQxBtco5SxtgaERT1tbDsfmknNW5izkXRROcy2zkxGqNRnU0TTvQUovjK6L72U57Eia2AmUSmX9NzHrN37DIJpwLZHFjR79HVN_gGLmPFNI2v-145jPZZqwu_D45bgm0Vlwkd7cELIfPeiY8EsIUYC0IeJbWA0zigd3GFl-rhMtI8t9ZowenY1OgmTm5TnFdZhRidfWKy0m76VUtqSTq3C23BXFkUKXqjcUYhzzAca6WqVao9o9Cd634uh1EhKoLAMlhHDIG_fh_ZSfsKvL_Xpn30CKZgeGC1l1SeKuTfG_v0pklh0PGVc6ElFAoF625VLxfVqirlGeXPytYrzpZZhJUy1O7Wkoi4sB4BAht7VDaNce9AETKNEqN_W2vDrnvyJTf-pWLIyPu5N_iRoUZseASgApX4mzTLVBI1Xu_Kwt1_gGm-ESkRempKHG7tokrfQvDBCMlRL4lgzvKzgc3X7lqNLBpY2m3XkJWnOW0cG7XgF8_gD1AykvUOpFOL2uf6CRX8Y3uMSrugBgTdhmJ9qkHduCqlshcl7DOOlUuClug6BS6ojJYeSXpVDnC0UgW6l6bckXmlQxmeyeS1FioEK5KgqoVwkVS60fj1TGCDG4GwnPy99b583GU3qkqxU2AYWfgNgzFz1eTQLQ3rAfBxQmlZrDLzu1RRZR7ZdAr_wVyx6g-8i9jmvz9eSfQB5mraGAr0S58Qtw7mfSiZL7KQkEwqtNLrmehBgkmrqlLFglNXsdroxF9mEXagmP1Eus7IKKUe5ubAgT2ZsQK37gUBtTHNi2eY6kM_xL0E937p3ydwpD_6jx60nfvpiFOXxSGZP6XPOVGu5J4bf8OFPUAgMjNErv5c_goh8bWZhM9_Zj_BQ4jJBYCyL2L5g9LCBLHzRzmMpuw4C_pjngTbBuDobWlQFo1axN6N7sZ7d-5PAXrMz-1aiAlSZLAkTBq_NC7S43xZKtxrXx6s2N6soRo-M0PECA-LIZuaM50X6t8g-6s4h_ZJM8A8q4HP05Y6KlNZsH8epDiw682oUaVSeo74QIhdgttxw2d4miTCUyifekaoz9x1B8tFP_MkDKxlMBs0cVuNNhTaZubOWsBaGB7cc2-UeQd3jju3x9FOrMZ5IKmHl2XHDVxECmXoDf8HW1OffVNBuJQlybE-sXV_MjZ13XwIVGfhtdyJ7tPaothVQBCC9rPaW7OzMa0bFiISUWdp2nBHBCQr8uH8N9v824z7Jql_7LAOLSfWO8ya3tfjHS3a3qeNqg7K5sR_tx_7K3icHXF9ev4nIyyPGiQ5mdugytehiflEMKN2c19MrC6E3oHbp0YmeCkgJx6BB4YdGNzx_NwcL4sGVLO7Pi_ZXVM22-QpCSq80etwOAUdFuX8HKUAooz-Krp5yLmdom8kCIJeJ1iwmSC4EJt77xQP1p9vks21Wc8B1BUdjzBs6bMs7GsWXis7XvHl3vl5qgkz26gmBxR2AWQOKCHB09-DZL-N4xZt0CNKgNbNDfWEFWKH7PLI",
+      "thumbprint": "jvtvJTxjUefN5iVa5503I61MxuNAtKy7aU5Ahox7ZgU",
+      "unpublished": false,
+      "note": "PRODUCTION last1.id ML-DSA-65 public key, kid last1-mldsa65. Pinned by pub (1952 bytes) and RFC 7638 thumbprint of {\"alg\":\"ML-DSA-65\",\"kty\":\"AKP\",\"pub\":\"<pub>\"}. Production signs nothing yet. Never commit a private seed. Tests use swift/Last1WalletCore/Tests/Last1WalletCoreTests/OAuthVectors/oauth-mldsa65-id-token.json (TEST-ONLY noble signer). That test key is not in this file and is not trusted in release builds."
     }
   ]
 }

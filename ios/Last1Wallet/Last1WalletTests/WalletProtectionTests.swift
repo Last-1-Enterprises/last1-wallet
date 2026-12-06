@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import AuthenticationServices
 import XCTest
 @_spi(Testing) import Last1WalletCore
 @testable import Last1Wallet
@@ -54,10 +55,56 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(model.authorizationMessage, "Sign-in was cancelled.")
     }
 
+    func testClosingTheSignInSheetKeepsTheEmailLinkUsable() throws {
+        let model = WalletModel(environment: environment)
+        model.redeemAuthorization = { _, _ in }
+        let pending = model.prepareIssuerAuthorization()
+        let closed = NSError(
+            domain: ASWebAuthenticationSessionError.errorDomain,
+            code: ASWebAuthenticationSessionError.canceledLogin.rawValue
+        )
+        model.completeIssuerSession(callbackURL: nil, error: closed)
+        XCTAssertEqual(model.authorizationMessage, WalletModel.sheetClosedMessage)
+        XCTAssertFalse(model.issuanceInFlight)
+        // The emailed link finishes in another browser and returns through the universal link.
+        let callback = try XCTUnwrap(URL(string: Last1OAuthClient.redirectURI + "?code=late&state=\(pending.state)"))
+        model.receiveAuthorizationCallback(callback)
+        XCTAssertEqual(model.callbackAcceptCount, 1)
+        XCTAssertNil(model.authorizationMessage)
+        // A cancel from the sheet after the callback was used changes nothing.
+        model.completeIssuerSession(callbackURL: nil, error: closed)
+        XCTAssertNil(model.authorizationMessage)
+        XCTAssertEqual(model.callbackAcceptCount, 1)
+    }
+
     func testDisplayStatusLabelsAnUncheckedCredential() {
         XCTAssertEqual(displayStatus("not_checked"), "not checked")
         XCTAssertEqual(displayStatus("unchecked"), "not checked")
         XCTAssertEqual(displayStatus("valid"), "valid")
+    }
+
+    func testIdentityClaimStateHidesTrueAndFalse() {
+        XCTAssertEqual(IdentityClaimState("true"), .confirmed)
+        XCTAssertEqual(IdentityClaimState("TRUE"), .confirmed)
+        XCTAssertEqual(IdentityClaimState("false"), .notConfirmed)
+        XCTAssertEqual(IdentityClaimState("False"), .notConfirmed)
+        XCTAssertEqual(IdentityClaimState("veteran"), .value("veteran"))
+        XCTAssertEqual(identityClaimLabel("email_verified"), "Email verified")
+        XCTAssertEqual(identityClaimLabel("phone_verified"), "Phone verified")
+        XCTAssertEqual(identityClaimLabel("human_verified"), "Human verified")
+        XCTAssertEqual(identityClaimLabel("profile_completed"), "Profile completed")
+        XCTAssertEqual(identityClaimLabel("veteran_status"), "Veteran status")
+        XCTAssertEqual(identityClaimLabel("identity_proofed"), "Government ID checked")
+        XCTAssertEqual(identityClaimLabel("custom_claim"), "custom_claim")
+        XCTAssertEqual(identityClaimSymbol("email_verified"), "envelope.fill")
+        XCTAssertEqual(identityClaimSymbol("phone_verified"), "phone.fill")
+        XCTAssertEqual(identityClaimSymbol("human_verified"), "person.badge.shield.checkmark.fill")
+        XCTAssertEqual(identityClaimSymbol("profile_completed"), "list.bullet.clipboard.fill")
+        XCTAssertEqual(identityClaimSymbol("veteran_status"), "medal.fill")
+        XCTAssertEqual(identityClaimSymbol("identity_proofed"), "person.text.rectangle.fill")
+        XCTAssertEqual(identityClaimSymbol("custom_claim"), "checkmark.seal.fill")
+        let claim = StoredClaim(name: "email_verified", value: "true")
+        XCTAssertEqual("identity.claim.\(claim.name)", "identity.claim.email_verified")
     }
 
     func testUnreadableSetupDoesNotStartOverOrWipeCredentials() throws {
@@ -142,7 +189,7 @@ final class WalletProtectionTests: XCTestCase {
         let fromSeed = try decryptBackup(bundle: bundle, key: .bip39Seed(seed))
         XCTAssertEqual(fromSeed.credentials.map(\.credentialId), [credential.credentialId])
         let restored = try restoreBackup(bundle: bundle, key: .bip39Seed(seed)) {
-            SoftwareP256Key().publicJWK
+            SoftwareMLDSA65Key().publicJWK
         }
         XCTAssertEqual(restored.map(\.credential.credentialId), [credential.credentialId])
         XCTAssertEqual(restored.first?.needsReissue, true)
@@ -421,8 +468,8 @@ final class WalletProtectionTests: XCTestCase {
     }
 
     private func sampleCredential(status: String) throws -> StoredCredential {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let iss = "https://example.test"
         let issued = try issueSoftwareCredential(
             issuer: issuer,

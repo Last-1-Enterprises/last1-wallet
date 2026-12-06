@@ -36,21 +36,21 @@ The presentation QR is separate from the request QR:
 L1Q1.<index>.<count>.<base64url>
 ```
 
-`L1Q1` is version 1. `index` is 0-based. `count` is the number of frames, from 1 to 64. The base64url text is one slice of the zlib-compressed UTF-8 presentation. Slices are 180 bytes except the last. The zlib data is the same wrapper the status list uses: a 2-byte header, raw DEFLATE, and an Adler-32 trailer.
+`L1Q1` is version 1. `index` is 0-based. `count` is the number of frames, from 1 to 128. The base64url text is one slice of the zlib-compressed UTF-8 presentation. Slices are 180 bytes except the last. An ML-DSA-65 presentation compresses to about 13 KiB, about 74 frames. The zlib data is the same wrapper the status list uses: a 2-byte header, raw DEFLATE, and an Adler-32 trailer.
 
 The holder animates the frames. The verifier accepts them in any order and waits while a frame is missing. A repeated frame with the same bytes is ignored. A frame this codec does not understand is ignored and does not clear frames already collected. A payload that is not zlib is rejected and does not clear frames already collected. A different count, or a different copy of the same index, is a conflict: the scanner clears the frames collected so far and the person starts that scan over. The reassembled text is the SD-JWT presentation.
 
 ## Trust
 
-Verification does not trust keys stored on credentials in this wallet. The issuer allow-list is `Trust/issuers.json` in Last1WalletCore. Each real entry is an `iss`, a `kid`, and the pinned ES256 `x` and `y`. A row with `placeholder: true` is loaded and then ignored. The bundled file pins `https://auth.last1.id`. The app does not invent an issuer key.
+Verification does not trust keys stored on credentials in this wallet. The issuer allow-list is `Trust/issuers.json` in Last1WalletCore. Each real entry is an `iss`, a `kid`, and the pinned ML-DSA-65 AKP `pub`. A row with `placeholder: true` is loaded and then ignored. The bundled file has one placeholder for `https://auth.last1.id`. Replace that row with the published production key. The app does not invent one.
 
-A debug build also trusts one fixed test issuer, `https://example.test`, used only by the simulator test credential. That key is a published RFC 6979 test vector. Release builds do not include it.
+A debug build also trusts one fixed test issuer, `https://example.test`, used only by the simulator test credential. That key is a software ML-DSA-65 key from a fixed 32-byte seed. Release builds do not include it.
 
 The status list is a signed `statuslist+jwt`. Refresh downloads it from the issuer's published status URI, checks the signature against every pinned key for that issuer whose `kid` matches the token, and stores the token with the time it was fetched. That file is in the excluded store directory. It is not part of the backup bundle. Verification never starts that download. An offline check uses only the stored list. A missing list is rejected. A list signed by a different key is rejected. A stale list is reported as not checked, with its age, and still shows only the disclosed claims.
 
 The person types the credential type the verifier expects. The app does not copy it from a credential on this device.
 
-The status line is `valid`, `revoked`, or `not checked (stale cache, N seconds old)`. A revoked result shows the revoked status and does not show claims. A bad signature, `alg: none`, any algorithm other than ES256, a tampered disclosure, a wrong nonce or audience, an unknown nonce, a replayed nonce, or an expired presentation is rejected and the claims are not shown.
+The status line is `valid`, `revoked`, or `not checked (stale cache, N seconds old)`. A revoked result shows the revoked status and does not show claims. A bad signature, `alg: none`, any algorithm other than ML-DSA-65, a tampered disclosure, a wrong nonce or audience, an unknown nonce, a replayed nonce, or an expired presentation is rejected and the claims are not shown.
 
 The result stays in memory for that screen. It is not stored and not logged.
 

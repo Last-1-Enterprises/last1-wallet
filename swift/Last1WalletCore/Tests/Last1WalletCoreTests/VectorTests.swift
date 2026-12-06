@@ -59,7 +59,7 @@ final class VectorTests: XCTestCase {
         }
         var extra = try options(vector)
         var keys = try XCTUnwrap(extra.jwksByIssuer["https://pid-issuer.bund.de.example"])
-        keys.append(PublicJWK(x: keys[0].x, y: keys[0].y, kid: "other-key"))
+        keys.append(PublicJWK(pub: keys[0].pub, kid: "other-key"))
         extra.jwksByIssuer["https://pid-issuer.bund.de.example"] = keys
         do {
             _ = try await verifyPresentation(presentation, options: extra)
@@ -105,7 +105,7 @@ final class VectorTests: XCTestCase {
         let rightResult = try await verifyPresentation(joinSDJWT(right["presentation"] as Any), options: try options(vector, aud: right["aud"] as? String, nonce: right["nonce"] as? String))
         XCTAssertNotEqual(leftResult.claims["sub"]?.string, rightResult.claims["sub"]?.string)
         XCTAssertNotEqual(leftResult.claims["jti"]?.string, rightResult.claims["jti"]?.string)
-        XCTAssertNotEqual(leftResult.claims["cnf"]?["jwk"]?["x"]?.string, rightResult.claims["cnf"]?["jwk"]?["x"]?.string)
+        XCTAssertNotEqual(leftResult.claims["cnf"]?["jwk"]?["pub"]?.string, rightResult.claims["cnf"]?["jwk"]?["pub"]?.string)
     }
 
     private func options(_ vector: [String: Any], aud: String? = nil, nonce: String? = nil) throws -> VerifyOptions {
@@ -138,7 +138,7 @@ final class VectorTests: XCTestCase {
             let record = try XCTUnwrap(body as? [String: Any])
             let keys = try XCTUnwrap(record["keys"] as? [[String: Any]])
             out[issuer] = try keys.map { key in
-                PublicJWK(x: try XCTUnwrap(key["x"] as? String), y: try XCTUnwrap(key["y"] as? String), kid: key["kid"] as? String)
+                PublicJWK(pub: try XCTUnwrap((key["pub"] as? String) ?? ""), kid: key["kid"] as? String)
             }
         }
         return out

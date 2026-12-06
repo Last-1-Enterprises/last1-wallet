@@ -1,16 +1,17 @@
 import Security
+import UIKit
 import XCTest
 @_spi(Testing) import Last1WalletCore
 @testable import Last1Wallet
 
 @MainActor
-final class PasskeyUnlockTests: XCTestCase {
+final class DeviceUnlockAppTests: XCTestCase {
     private var environment: WalletEnvironment!
 
     override func setUpWithError() throws {
         let base = try XCTUnwrap(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
         environment = WalletEnvironment(
-            root: base.appendingPathComponent("last1-wallet-passkey-tests/\(UUID().uuidString)", isDirectory: true),
+            root: base.appendingPathComponent("last1-wallet-device-unlock-tests/\(UUID().uuidString)", isDirectory: true),
             holderService: "last1.wallet.test.holder.\(UUID().uuidString)",
             storeService: "last1.wallet.test.store.\(UUID().uuidString)",
             backupService: "last1.wallet.test.backup.\(UUID().uuidString)"
@@ -24,141 +25,180 @@ final class PasskeyUnlockTests: XCTestCase {
         environment = nil
     }
 
-    func testPasskeyDoesNotCreateTheWallet() async {
+    func testFaceIDDoesNotCreateTheWallet() async {
         let model = WalletModel(environment: environment)
-        await model.addPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: Data(repeating: 0x11, count: 32), supported: true))
+        await model.addFaceIDUnlock()
         XCTAssertEqual(model.stage, .onboarding)
-        XCTAssertFalse(model.passkeyUnlockEnabled)
-        XCTAssertEqual(model.passkeyMessage, "A 24-word recovery phrase is required before a passkey can be added.")
+        XCTAssertFalse(model.faceIDUnlockEnabled)
+        XCTAssertEqual(model.unlockMessage, "A 24-word recovery phrase is required before Face ID unlock can be added.")
     }
 
-    func testPasskeyWrapsTheStoreKeyAndRejectsTheWrongPRF() async throws {
+    func testFaceIDWrapsTheStoreKeyAndRejectsTheWrongWrap() async throws {
+        guard #available(iOS 26.0, *) else {
+            throw XCTSkip("ML-KEM-768 needs iOS 26")
+        }
         let model = try openWallet()
         let recordKey = try WalletFiles.copyRecordKey(environment)
         let holders = try SecureEnclaveKeyStore(service: environment.holderService).holderKeyIds()
-        let prf = Data(repeating: 0x11, count: 32)
-        let authorizer = ScriptedPasskeyAuthorizer(prf: prf, supported: true)
 
-        await model.addPasskeyUnlock(using: authorizer)
+        await model.addFaceIDUnlock()
 
-        XCTAssertTrue(model.passkeyUnlockEnabled)
+        XCTAssertTrue(model.faceIDUnlockEnabled)
         XCTAssertEqual(try WalletFiles.copyRecordKey(environment), recordKey)
         XCTAssertEqual(try SecureEnclaveKeyStore(service: environment.holderService).holderKeyIds(), holders)
-        XCTAssertFalse(passkeyWrapIsInHolderService())
-        let wrapped = try XCTUnwrap(try WalletFiles.loadPasskeyWrap(environment))
+        XCTAssertFalse(deviceUnlockIsInHolderService())
+        let wrapped = try XCTUnwrap(try WalletFiles.loadDeviceUnlockWrap(environment))
         let walletID = try XCTUnwrap(self.walletID())
         XCTAssertEqual(wrapped.walletID, walletID)
-        XCTAssertEqual(try unwrapRecordKey(wrapped, prf: prf, walletID: walletID), recordKey)
+        XCTAssertEqual(wrapped.algorithm, DeviceUnlock.algorithm)
+        XCTAssertEqual(
+            try DeviceUnlockKeyStore(service: environment.storeService).unwrapRecordKey(wrapped, walletID: walletID),
+            recordKey
+        )
 
-        await model.assertPasskeyUnlock(using: authorizer)
-        XCTAssertEqual(model.passkeyMessage, "Passkey quick unlock matched the store key on this device. It does not replace the 24-word phrase.")
+        await model.assertFaceIDUnlock()
+        XCTAssertEqual(model.unlockMessage, "Face ID matched the store key on this iPhone. It does not replace the 24-word phrase.")
 
-        await model.assertPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: Data(repeating: 0x22, count: 32), supported: true))
-        XCTAssertEqual(model.passkeyMessage, "This passkey did not unlock the store key. The 24-word phrase is unchanged.")
+        var foreign = wrapped
+        foreign.walletID = "other-setup"
+        try WalletFiles.saveDeviceUnlockWrap(foreign, environment)
+        await model.assertFaceIDUnlock()
+        XCTAssertEqual(model.unlockMessage, "Face ID did not unlock the store key. The 24-word phrase is unchanged.")
         XCTAssertEqual(try WalletFiles.copyRecordKey(environment), recordKey)
-        XCTAssertTrue(WalletFiles.passkeyWrapExists(environment))
+        XCTAssertTrue(WalletFiles.deviceUnlockWrapExists(environment))
     }
 
-    func testPasskeyQuickUnlockOpensALockedWallet() async throws {
+    func testFaceIDQuickUnlockOpensALockedWallet() async throws {
+        guard #available(iOS 26.0, *) else {
+            throw XCTSkip("ML-KEM-768 needs iOS 26")
+        }
         let model = try openWallet()
         let recordKey = try WalletFiles.copyRecordKey(environment)
-        let prf = Data(repeating: 0x11, count: 32)
-        await model.addPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: prf, supported: true))
+        await model.addFaceIDUnlock()
         WalletFiles.deleteRecordKey(environment)
 
         let locked = WalletModel(environment: environment)
         locked.bootstrap()
         XCTAssertEqual(locked.stage, .needsRecovery)
-        XCTAssertTrue(locked.passkeyUnlockEnabled)
+        XCTAssertTrue(locked.faceIDUnlockEnabled)
 
-        await locked.assertPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: prf, supported: true))
+        await locked.assertFaceIDUnlock()
 
         XCTAssertEqual(locked.stage, .ready)
         XCTAssertEqual(try WalletFiles.copyRecordKey(environment), recordKey)
-        XCTAssertEqual(locked.passkeyMessage, "Passkey quick unlock restored the store key on this device. It does not replace the 24-word phrase, and it does not survive a lost device.")
+        XCTAssertEqual(
+            locked.unlockMessage,
+            "Face ID restored the store key on this iPhone. It does not replace the 24-word phrase, and it does not survive a lost device."
+        )
     }
 
-    func testNewSetupAndOrphanCleanupDropThePasskeyWrap() async throws {
+    func testNewSetupAndOrphanCleanupDropTheFaceIDWrap() async throws {
+        guard #available(iOS 26.0, *) else {
+            throw XCTSkip("ML-KEM-768 needs iOS 26")
+        }
         let model = try openWallet()
-        await model.addPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: Data(repeating: 0x11, count: 32), supported: true))
+        await model.addFaceIDUnlock()
         try FileManager.default.removeItem(at: environment.root)
-        XCTAssertTrue(WalletFiles.passkeyWrapExists(environment))
+        XCTAssertTrue(WalletFiles.deviceUnlockWrapExists(environment))
         try WalletFiles.clearOrphanKeychainItems(environment)
-        XCTAssertFalse(WalletFiles.passkeyWrapExists(environment))
+        XCTAssertFalse(WalletFiles.deviceUnlockWrapExists(environment))
+        XCTAssertFalse(DeviceUnlockKeyStore(service: environment.storeService).keyExists())
 
         let again = try openWallet()
-        await again.addPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: Data(repeating: 0x11, count: 32), supported: true))
-        let stale = try XCTUnwrap(try WalletFiles.loadPasskeyWrap(environment))
+        await again.addFaceIDUnlock()
+        let stale = try XCTUnwrap(try WalletFiles.loadDeviceUnlockWrap(environment))
         try wipeWalletFilesAndKeys()
         let replacement = WalletModel(environment: environment)
         try replacement.completeRecovery(phrase: try generateRecoveryPhrase())
-        XCTAssertFalse(WalletFiles.passkeyWrapExists(environment))
-        try WalletFiles.savePasskeyWrap(stale, environment)
+        XCTAssertFalse(WalletFiles.deviceUnlockWrapExists(environment))
+        try WalletFiles.saveDeviceUnlockWrap(stale, environment)
         WalletFiles.deleteRecordKey(environment)
         let locked = WalletModel(environment: environment)
         locked.bootstrap()
         XCTAssertEqual(locked.stage, .needsRecovery)
-        await locked.assertPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: Data(repeating: 0x11, count: 32), supported: true))
+        await locked.assertFaceIDUnlock()
         XCTAssertEqual(locked.stage, .needsRecovery)
         XCTAssertFalse(WalletFiles.recordKeyExists(environment))
     }
 
-    func testSupportedRegistrationWithoutOutputAssertsWithTheSameSalt() async throws {
+    func testRemoveFaceIDUnlockDeletesTheWrap() async throws {
+        guard #available(iOS 26.0, *) else {
+            throw XCTSkip("ML-KEM-768 needs iOS 26")
+        }
         let model = try openWallet()
-        let authorizer = ScriptedPasskeyAuthorizer(prf: Data(repeating: 0x11, count: 32), supported: true, createReturnsOutput: false)
-        await model.addPasskeyUnlock(using: authorizer)
-        XCTAssertEqual(authorizer.assertCalls, 1)
-        XCTAssertEqual(authorizer.assertedSalt, authorizer.createdSalt)
-        XCTAssertTrue(model.passkeyUnlockEnabled)
-        XCTAssertNotNil(try WalletFiles.loadPasskeyWrap(environment))
-    }
-
-    func testUnsupportedRegistrationDoesNotAssert() async throws {
-        let model = try openWallet()
-        let authorizer = ScriptedPasskeyAuthorizer(prf: nil, supported: false)
-        await model.addPasskeyUnlock(using: authorizer)
-        XCTAssertEqual(authorizer.assertCalls, 0)
-        XCTAssertFalse(model.passkeyUnlockEnabled)
-        XCTAssertNil(try WalletFiles.loadPasskeyWrap(environment))
-    }
-
-    func testMismatchedCredentialIDIsRejected() async throws {
-        let model = try openWallet()
-        let prf = Data(repeating: 0x11, count: 32)
-        let recordKey = try WalletFiles.copyRecordKey(environment)
-        await model.addPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: prf, supported: true))
-        await model.assertPasskeyUnlock(using: ScriptedPasskeyAuthorizer(
-            prf: prf,
-            supported: true,
-            assertCredentialID: Data(repeating: 0x07, count: 16)
-        ))
-        XCTAssertEqual(model.passkeyMessage, "This passkey does not match the one stored for this wallet. The 24-word phrase is unchanged.")
-        XCTAssertEqual(try WalletFiles.copyRecordKey(environment), recordKey)
-        XCTAssertEqual(model.stage, .ready)
-    }
-
-    func testRemovePasskeyUnlockDeletesTheWrap() async throws {
-        let model = try openWallet()
-        let prf = Data(repeating: 0x11, count: 32)
-        await model.addPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: prf, supported: true))
-        model.removePasskeyUnlock()
-        XCTAssertFalse(model.passkeyUnlockEnabled)
+        await model.addFaceIDUnlock()
+        model.removeFaceIDUnlock()
+        XCTAssertFalse(model.faceIDUnlockEnabled)
         XCTAssertEqual(
-            model.passkeyMessage,
-            "Passkey quick unlock was removed from this wallet. The passkey stays in the password manager. The 24-word phrase is unchanged."
+            model.unlockMessage,
+            "Face ID unlock was removed from this iPhone. The 24-word phrase is unchanged."
         )
-        XCTAssertNil(try WalletFiles.loadPasskeyWrap(environment))
-        await model.addPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: prf, supported: true))
-        XCTAssertTrue(model.passkeyUnlockEnabled)
+        XCTAssertNil(try WalletFiles.loadDeviceUnlockWrap(environment))
+        XCTAssertFalse(DeviceUnlockKeyStore(service: environment.storeService).keyExists())
+        await model.addFaceIDUnlock()
+        XCTAssertTrue(model.faceIDUnlockEnabled)
     }
 
-    func testUnsupportedPRFDoesNotStoreAWrap() async throws {
+    func testLegacyPasskeyUnlockStateIsDroppedWithoutDeletingTheWallet() throws {
         let model = try openWallet()
-        await model.addPasskeyUnlock(using: ScriptedPasskeyAuthorizer(prf: nil, supported: false))
-        XCTAssertEqual(model.stage, .ready)
-        XCTAssertFalse(model.passkeyUnlockEnabled)
-        XCTAssertNil(try WalletFiles.loadPasskeyWrap(environment))
-        XCTAssertEqual(model.passkeyMessage, PasskeyRecordKeyWrap.unsupportedMessage)
+        let recordKey = try WalletFiles.copyRecordKey(environment)
+        let credential = try sampleCredential()
+        try model.saveCredentials([credential])
+        let backup = try Data(contentsOf: environment.backupURL)
+        let wrapped = PasskeyWrappedRecordKey(
+            credentialID: Data(repeating: 1, count: 16),
+            walletID: try XCTUnwrap(walletID()),
+            salt: Data(repeating: 2, count: 32),
+            nonce: Data(repeating: 3, count: 12),
+            ciphertext: Data(repeating: 4, count: 48)
+        )
+        try WalletFiles.savePasskeyWrap(wrapped, environment)
+        try WalletFiles.saveBackupKeyWrap(
+            PasskeyWrappedBackupKey(
+                credentialID: Data(repeating: 5, count: 16),
+                walletID: try XCTUnwrap(walletID()),
+                salt: Data(repeating: 6, count: 32),
+                nonce: Data(repeating: 7, count: 12),
+                ciphertext: Data(repeating: 8, count: 80)
+            ),
+            environment
+        )
+        XCTAssertTrue(WalletFiles.passkeyWrapExists(environment))
+
+        let relaunch = WalletModel(environment: environment)
+        relaunch.bootstrap()
+
+        XCTAssertEqual(relaunch.stage, .ready)
+        XCTAssertFalse(WalletFiles.passkeyWrapExists(environment))
+        XCTAssertNil(try WalletFiles.loadBackupKeyWrap(environment))
+        XCTAssertEqual(try WalletFiles.copyRecordKey(environment), recordKey)
+        XCTAssertEqual(relaunch.credentials.map(\.credentialId), [credential.credentialId])
+        XCTAssertEqual(try Data(contentsOf: environment.backupURL), backup)
+        XCTAssertFalse(relaunch.faceIDUnlockEnabled)
+    }
+
+    func testMissingStoreKeyWithOnlyLegacyPasskeyWrapGoesToPhraseRecovery() throws {
+        _ = try openWallet()
+        try WalletFiles.savePasskeyWrap(
+            PasskeyWrappedRecordKey(
+                credentialID: Data(repeating: 1, count: 16),
+                walletID: try XCTUnwrap(walletID()),
+                salt: Data(repeating: 2, count: 32),
+                nonce: Data(repeating: 3, count: 12),
+                ciphertext: Data(repeating: 4, count: 48)
+            ),
+            environment
+        )
+        WalletFiles.deleteRecordKey(environment)
+
+        let locked = WalletModel(environment: environment)
+        locked.bootstrap()
+
+        XCTAssertEqual(locked.stage, .needsRecovery)
+        XCTAssertFalse(locked.faceIDUnlockEnabled)
+        XCTAssertFalse(WalletFiles.passkeyWrapExists(environment))
+        XCTAssertTrue(WalletFiles.backupExists(environment))
+        XCTAssertTrue(WalletFiles.databaseExists(environment))
     }
 
     func testSetupWithoutIDStillOpens() throws {
@@ -188,33 +228,16 @@ final class PasskeyUnlockTests: XCTestCase {
         XCTAssertFalse(WalletFiles.passkeyWrapExists(environment))
     }
 
-    func testSetupWithoutIDKeepsABoundWrap() throws {
-        _ = try openWallet()
-        let wrapped = PasskeyWrappedRecordKey(
-            credentialID: Data(repeating: 1, count: 16),
-            walletID: "kept-wallet",
-            salt: Data(repeating: 2, count: 32),
-            nonce: Data(repeating: 3, count: 12),
-            ciphertext: Data(repeating: 4, count: 48)
-        )
-        try WalletFiles.savePasskeyWrap(wrapped, environment)
-        var object = try JSONSerialization.jsonObject(with: Data(contentsOf: environment.setupURL)) as! [String: Any]
-        object.removeValue(forKey: "id")
-        try JSONSerialization.data(withJSONObject: object).write(to: environment.setupURL, options: .atomic)
-
-        let model = WalletModel(environment: environment)
-        model.bootstrap()
-
-        XCTAssertEqual(model.stage, .ready)
-        XCTAssertEqual(try WalletFiles.loadPasskeyWrap(environment)?.walletID, "kept-wallet")
-    }
-
     func testUndecodableWrapIsNotADecryptFailure() throws {
         _ = try openWallet()
         try storePasskeyWrap(Data("not-json".utf8))
         XCTAssertThrowsError(try WalletFiles.loadPasskeyWrap(environment)) { error in
             XCTAssertEqual((error as? WalletError)?.code, "passkey_wrap")
         }
+        let model = WalletModel(environment: environment)
+        model.bootstrap()
+        XCTAssertEqual(model.stage, .ready)
+        XCTAssertFalse(WalletFiles.passkeyWrapExists(environment))
     }
 
     func testCorruptDatabaseIsNotADecryptFailure() throws {
@@ -228,16 +251,9 @@ final class PasskeyUnlockTests: XCTestCase {
         }
     }
 
-    func testSimulatorPasskeyReportsPRFUnsupported() async throws {
-        try XCTSkipUnless(PasskeyPlatform.isSimulator, "A device build presents the system passkey sheet.")
-        let created = try await PlatformPasskeyAuthorizer().create(
-            challenge: Data(repeating: 1, count: 32),
-            userID: Data(repeating: 2, count: 32),
-            displayName: "Last1 Wallet",
-            prfSalt: Data(repeating: 3, count: 32)
-        )
-        XCTAssertFalse(created.prfSupported)
-        XCTAssertNil(created.prfOutput)
+    func testAuthenticationPresentationAnchorIsSceneBacked() {
+        let window = appPresentationAnchorOnMain()
+        XCTAssertNotNil(window.windowScene)
     }
 
     private func openWallet() throws -> WalletModel {
@@ -258,6 +274,7 @@ final class PasskeyUnlockTests: XCTestCase {
         }
         BackupKeyStore.delete(service: environment.backupService)
         WalletFiles.deleteRecordKey(environment)
+        WalletFiles.deleteDeviceUnlock(environment)
         try FileManager.default.removeItem(at: environment.root)
     }
 
@@ -277,51 +294,41 @@ final class PasskeyUnlockTests: XCTestCase {
         XCTAssertEqual(status, errSecSuccess)
     }
 
-    private func passkeyWrapIsInHolderService() -> Bool {
+    private func deviceUnlockIsInHolderService() -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: environment.holderService,
-            kSecAttrAccount as String: PasskeyRecordKeyWrap.account,
+            kSecAttrAccount as String: DeviceUnlock.wrapAccount,
             kSecUseDataProtectionKeychain as String: true,
         ]
         return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
     }
-}
 
-private final class ScriptedPasskeyAuthorizer: PasskeyAuthorizing, @unchecked Sendable {
-    var prf: Data?
-    var supported: Bool
-    var credentialID: Data
-    var assertCredentialID: Data?
-    var createReturnsOutput: Bool
-    var assertCalls = 0
-    var createdSalt: Data?
-    var assertedSalt: Data?
-
-    init(prf: Data?, supported: Bool, credentialID: Data = Data(repeating: 0x09, count: 16), assertCredentialID: Data? = nil, createReturnsOutput: Bool = true) {
-        self.prf = prf
-        self.supported = supported
-        self.credentialID = credentialID
-        self.assertCredentialID = assertCredentialID
-        self.createReturnsOutput = createReturnsOutput
-    }
-
-    func create(challenge: Data, userID: Data, displayName: String, prfSalt: Data) async throws -> PasskeyCeremony {
-        createdSalt = prfSalt
-        return PasskeyCeremony(
-            credentialID: credentialID,
-            prfOutput: createReturnsOutput ? prf : nil,
-            prfSupported: supported
+    private func sampleCredential() throws -> StoredCredential {
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
+        let issued = try issueSoftwareCredential(
+            issuer: issuer,
+            holder: holder,
+            iss: "https://example.test",
+            vct: "https://example.test/vct/last1",
+            statusURI: "https://example.test/status",
+            claims: [("proof_of_age", .string("example"))],
+            now: 1_700_000_000,
+            lifetimeSeconds: 86_400
         )
-    }
-
-    func assert(challenge: Data, credentialID: Data, prfSalt: Data) async throws -> PasskeyCeremony {
-        assertCalls += 1
-        assertedSalt = prfSalt
-        return PasskeyCeremony(
-            credentialID: assertCredentialID ?? credentialID,
-            prfOutput: prf,
-            prfSupported: supported && prf != nil
+        return StoredCredential(
+            credentialId: issued.credentialId,
+            sdJwt: issued.sdJwt,
+            disclosures: issued.disclosures.map(\.disclosure),
+            holderKeyId: "holder-test",
+            holderBinding: "software",
+            status: "valid",
+            statusIndex: issued.statusIndex,
+            statusURI: issued.statusURI,
+            vct: "https://example.test/vct/last1",
+            iss: "https://example.test",
+            claims: []
         )
     }
 }

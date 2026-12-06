@@ -69,11 +69,12 @@ final class StatusRefreshCoordinator: @unchecked Sendable {
 
 private struct RootView: View {
     @ObservedObject var model: WalletModel
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
     var body: some View {
         screens
             .tint(BrandColor.primaryText)
-            .preferredColorScheme(BrandAppearance.screenshotOverride)
+            .preferredColorScheme(BrandAppearance.screenshotOverride ?? appearance.colorScheme)
     }
 
     @ViewBuilder
@@ -107,26 +108,26 @@ struct RecoveryRequiredView: View {
                         .foregroundStyle(BrandColor.foreground)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("recovery.required")
-                    if model.passkeyUnlockEnabled {
-                        Text("Passkey quick unlock can restore the store key on this device. It does not replace the 24-word phrase, and it does not survive a lost device.")
+                    if model.faceIDUnlockEnabled {
+                        Text("Face ID unlock can restore the store key on this iPhone. It does not replace the 24-word phrase, and it does not survive a lost device.")
                             .font(BrandFont.body)
                             .foregroundStyle(BrandColor.mutedForeground)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("Quick unlock with passkey") {
-                            Task { await model.assertPasskeyUnlock() }
+                        Button("Unlock with Face ID on this iPhone") {
+                            Task { await model.assertFaceIDUnlock() }
                         }
                         .buttonStyle(BrandPrimaryButtonStyle())
-                        .disabled(model.passkeyInFlight)
-                        .accessibilityIdentifier("passkey.quickUnlock")
-                        if let passkeyMessage = model.passkeyMessage {
-                            Text(passkeyMessage)
+                        .disabled(model.unlockInFlight)
+                        .accessibilityIdentifier("unlock.faceid")
+                        if let unlockMessage = model.unlockMessage {
+                            Text(unlockMessage)
                                 .font(BrandFont.footnote)
                                 .foregroundStyle(BrandColor.foreground)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("passkey.message")
+                                .accessibilityIdentifier("unlock.message")
                         }
                     }
-                    Text("This screen does not restore a backup over the wallet already on this device. Restore a backup from the welcome screen on a device that does not already have a wallet. The 24-word phrase opens that file. A synced passkey plus the file opens the same backup. Restored credentials need a new signing key.")
+                    Text("This screen does not restore a backup over the wallet already on this device. Restore a backup from the welcome screen on a device that does not already have a wallet. The 24-word phrase opens that file. Restored credentials need a new signing key.")
                         .font(BrandFont.footnote)
                         .foregroundStyle(BrandColor.mutedForeground)
                         .fixedSize(horizontal: false, vertical: true)

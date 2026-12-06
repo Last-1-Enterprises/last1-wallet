@@ -26,12 +26,16 @@
 	<false/>
 	<key>Last1OAuthClientID</key>
 	<string>$(WALLET_OAUTH_CLIENT_ID)</string>
+	<key>Last1PasskeyAppGroup</key>
+	<string>$(WALLET_APP_GROUP)</string>
+	<key>Last1PasskeyKeychainAccessGroup</key>
+	<string>$(WALLET_PASSKEY_KEYCHAIN_ACCESS_GROUP)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Last1 Wallet uses the camera to read a QR code. The scan stays on this device.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Confirm it is you before Last1 Wallet uses the holder key on this device.</string>
+	<string>Confirm it is you before Last1 Wallet unlocks or signs on this iPhone.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>app.last1.wallet.status-refresh</string>

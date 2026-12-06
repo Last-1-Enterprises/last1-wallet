@@ -4,14 +4,18 @@
 WALLET_BUNDLE_IDENTIFIER = app.last1.wallet
 WALLET_UI_TEST_BUNDLE_IDENTIFIER = app.last1.wallet.placeholder.uitests
 WALLET_UNIT_TEST_BUNDLE_IDENTIFIER = app.last1.wallet.placeholder.tests
+WALLET_PASSKEY_PROVIDER_BUNDLE_IDENTIFIER = app.last1.wallet.passkey
+WALLET_APP_GROUP = group.app.last1.wallet
+// Shared with the credential provider. $(AppIdentifierPrefix) is the Team ID when signed.
+WALLET_PASSKEY_KEYCHAIN_ACCESS_GROUP = $(AppIdentifierPrefix)app.last1.wallet
 
 // Placeholder only. It is not assigned to DEVELOPMENT_TEAM, so an unsigned
 // build does not try to sign with a fake team. A signed build sets
 // DEVELOPMENT_TEAM in Signing.local.xcconfig. See docs/M2_APP.md.
 WALLET_DEVELOPMENT_TEAM = TEAMIDPLACEHOLDER
 
-// Separate from last1.id account sign-in so wallet passkeys stay out of
-// last1.id sign-in sheets. See docs/M2_3_PASSKEY.md.
+// OAuth applinks host. Separate from last1.id account sign-in.
+// See docs/M2_3_FACE_ID.md.
 WALLET_PASSKEY_RP_ID = wallet.last1.id
 
 // OAuth client id sent to https://auth.last1.id. A slug, not a row UUID.

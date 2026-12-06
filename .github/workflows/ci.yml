@@ -47,8 +47,6 @@ jobs:
   swift:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, l1e-mac]
-    env:
-      LAST1_SIMULATOR_NAME: iPhone 16,iPhone 17,iPhone 16e
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -95,8 +93,6 @@ jobs:
   ios-app:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, l1e-mac]
-    env:
-      LAST1_SIMULATOR_NAME: iPhone 16,iPhone 17,iPhone 16e
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -143,10 +139,35 @@ jobs:
           }
           entitlements="ios/Last1Wallet/Last1Wallet/Last1Wallet.entitlements"
           grep -q 'applinks:$(WALLET_PASSKEY_RP_ID)' "$entitlements"
-          grep -q 'webcredentials:$(WALLET_PASSKEY_RP_ID)' "$entitlements"
+          if grep -q 'webcredentials:' "$entitlements"; then
+            echo "webcredentials must stay absent. The wallet does not register a platform passkey." >&2
+            exit 1
+          fi
+          grep -q 'com.apple.developer.authentication-services.autofill-credential-provider' "$entitlements"
+          grep -q '$(WALLET_APP_GROUP)' "$entitlements"
           grep -q 'WALLET_PASSKEY_RP_ID = wallet.last1.id' ios/Last1Wallet/Config/Signing.xcconfig
+          grep -q 'WALLET_APP_GROUP = group.app.last1.wallet' ios/Last1Wallet/Config/Signing.xcconfig
+          grep -q 'WALLET_PASSKEY_PROVIDER_BUNDLE_IDENTIFIER = app.last1.wallet.passkey' ios/Last1Wallet/Config/Signing.xcconfig
+          provider_entitlements="ios/Last1Wallet/Last1PasskeyProvider/Last1PasskeyProvider.entitlements"
+          grep -q 'com.apple.developer.authentication-services.autofill-credential-provider' "$provider_entitlements"
+          grep -q '$(WALLET_APP_GROUP)' "$provider_entitlements"
+          grep -q '$(WALLET_PASSKEY_KEYCHAIN_ACCESS_GROUP)' "$provider_entitlements"
+          grep -q 'com.apple.authentication-services-credential-provider-ui' ios/Last1Wallet/Last1PasskeyProvider/Info.plist
           check_plist "$RUNNER_TEMP/derived-last1-ios-debug/Build/Products/Debug-iphoneos/Last1Wallet.app/Info.plist"
           check_plist "$RUNNER_TEMP/derived-last1-ios-release/Build/Products/Release-iphoneos/Last1Wallet.app/Info.plist"
+          for config in Debug Release; do
+            lower=$(printf '%s' "$config" | tr '[:upper:]' '[:lower:]')
+            appex="$RUNNER_TEMP/derived-last1-ios-${lower}/Build/Products/${config}-iphoneos/Last1Wallet.app/PlugIns/Last1PasskeyProvider.appex"
+            if [ ! -d "$appex" ]; then
+              echo "missing passkey provider: $appex" >&2
+              exit 1
+            fi
+            bundle=$(plutil -extract CFBundleIdentifier raw -o - "$appex/Info.plist")
+            if [ "$bundle" != "app.last1.wallet.passkey" ]; then
+              echo "passkey provider bundle id changed: $bundle" >&2
+              exit 1
+            fi
+          done
       - name: Wallet unit tests, then onboarding UI tests
         run: bash ios/ci-ui-test.sh
       - name: Stop leftover Simulator and xcodebuild

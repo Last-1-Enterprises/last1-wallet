@@ -84,7 +84,6 @@ enum WalletFiles {
             } catch {
                 return .unreadable
             }
-            discardUnboundPasskeyWrap(environment)
         }
         return .ready(record)
     }
@@ -208,8 +207,8 @@ enum WalletFiles {
             throw WalletError(code: "wallet_exists", message: "A wallet is already on this device. Setup will not replace it.")
         }
         deleteRecordKey(environment)
-        deletePasskeyWrap(environment)
-        deleteBackupKeyWrap(environment)
+        discardLegacyPasskeyState(environment)
+        deleteDeviceUnlock(environment)
         deleteServiceItems(environment.holderService)
         BackupKeyStore.delete(service: environment.backupService)
     }
@@ -251,12 +250,12 @@ enum WalletFiles {
 
     static func matchOrRestoreRecordKey(_ key: Data, _ environment: WalletEnvironment) throws {
         guard key.count == 32 else {
-            throw WalletError(code: "decrypt_failed", message: "The passkey did not unwrap the store key.")
+            throw WalletError(code: "decrypt_failed", message: "The unlock key did not unwrap the store key.")
         }
         if recordKeyExists(environment) {
             let current = try copyRecordKey(environment)
             guard current == key else {
-                throw WalletError(code: "decrypt_failed", message: "The passkey did not match the store key.")
+                throw WalletError(code: "decrypt_failed", message: "The unlock key did not match the store key.")
             }
             return
         }
@@ -270,8 +269,67 @@ enum WalletFiles {
         }
     }
 
+    /// Drops the old platform-passkey PRF wraps. Credentials, the backup file,
+    /// the store key, and the 24-word seed stay. The passkey in a password
+    /// manager is not deleted.
+    static func discardLegacyPasskeyState(_ environment: WalletEnvironment) {
+        deletePasskeyWrap(environment)
+        deleteBackupKeyWrap(environment)
+    }
+
     static func deletePasskeyWrap(_ environment: WalletEnvironment) {
         SecItemDelete(passkeyWrapQuery(environment) as CFDictionary)
+    }
+
+    static func deleteDeviceUnlock(_ environment: WalletEnvironment) {
+        SecItemDelete(deviceUnlockWrapQuery(environment) as CFDictionary)
+        DeviceUnlockKeyStore(service: environment.storeService).delete()
+    }
+
+    static func deviceUnlockWrapExists(_ environment: WalletEnvironment) -> Bool {
+        var query = deviceUnlockWrapQuery(environment)
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func loadDeviceUnlockWrap(_ environment: WalletEnvironment) throws -> DeviceUnlockWrappedRecordKey? {
+        var query = deviceUnlockWrapQuery(environment)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data else {
+            throw WalletError(code: "keychain", message: "could not read the Face ID unlock wrap (\(status))")
+        }
+        do {
+            return try JSONDecoder().decode(DeviceUnlockWrappedRecordKey.self, from: data)
+        } catch {
+            throw WalletError(code: "device_unlock", message: "The stored Face ID unlock wrap could not be read.")
+        }
+    }
+
+    static func saveDeviceUnlockWrap(_ wrapped: DeviceUnlockWrappedRecordKey, _ environment: WalletEnvironment) throws {
+        let data = try JSONEncoder().encode(wrapped)
+        let query = deviceUnlockWrapQuery(environment)
+        SecItemDelete(query as CFDictionary)
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
+        add[kSecAttrSynchronizable as String] = false
+        let status = SecItemAdd(add as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw WalletError(code: "keychain", message: "could not store the Face ID unlock wrap (\(status))")
+        }
+    }
+
+    private static func deviceUnlockWrapQuery(_ environment: WalletEnvironment) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: environment.storeService,
+            kSecAttrAccount as String: DeviceUnlock.wrapAccount,
+            kSecUseDataProtectionKeychain as String: true,
+        ]
     }
 
     static func saveBackupKeyWrap(_ wrapped: PasskeyWrappedBackupKey, _ environment: WalletEnvironment) throws {
@@ -349,23 +407,6 @@ enum WalletFiles {
             return try JSONDecoder().decode(PasskeyWrappedRecordKey.self, from: data)
         } catch {
             throw WalletError(code: "passkey_wrap", message: "The stored passkey wrap could not be read.")
-        }
-    }
-
-    /// A wrap written before wallet ids existed cannot be bound to this setup. Drop it.
-    private static func discardUnboundPasskeyWrap(_ environment: WalletEnvironment) {
-        var query = passkeyWrapQuery(environment)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecItemNotFound { return }
-        guard status == errSecSuccess,
-              let data = item as? Data,
-              let wrapped = try? JSONDecoder().decode(PasskeyWrappedRecordKey.self, from: data),
-              !wrapped.walletID.isEmpty else {
-            deletePasskeyWrap(environment)
-            return
         }
     }
 

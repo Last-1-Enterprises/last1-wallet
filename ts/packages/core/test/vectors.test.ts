@@ -106,7 +106,7 @@ async function checkPair(vector: Vector): Promise<void> {
   const right = await verifySide(vector.right as Record<string, unknown>);
   assert.notEqual(left.subject, right.subject);
   assert.notEqual(left.credentialId, right.credentialId);
-  assert.notEqual(left.holderJwk.x, right.holderJwk.x);
+  assert.notEqual(left.holderJwk.pub, right.holderJwk.pub);
   const leftIdx = (left.claims.status as { status_list: { idx: number } }).status_list.idx;
   const rightIdx = (right.claims.status as { status_list: { idx: number } }).status_list.idx;
   assert.notEqual(leftIdx, rightIdx);

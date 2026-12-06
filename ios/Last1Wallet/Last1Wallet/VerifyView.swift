@@ -67,6 +67,11 @@ struct VerifyView: View {
                             .accessibilityIdentifier("verifier.camera")
                     }
                 }
+                if QRDebugFeed.showsPasteField {
+                    Section {
+                        QRDebugPasteField(identifier: "verifier.pasteQR", onSubmit: accept)
+                    }
+                }
                 Section {
                     Button(showAdvanced ? "Hide advanced" : "Advanced") { showAdvanced.toggle() }
                         .frame(minHeight: BrandSpace.tap)
@@ -107,7 +112,12 @@ struct VerifyView: View {
         .navigationTitle("Verify")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("verifier.root")
-        .onAppear(perform: issue)
+        .onAppear {
+            issue()
+            if let payload = QRDebugFeed.payloadFromProcess() {
+                accept(payload)
+            }
+        }
         .task(id: model.verifierRequestExpiresAt) {
             await renewWhenExpired()
         }
@@ -159,6 +169,15 @@ struct VerifyView: View {
     }
 
     private func accept(_ frame: String) {
+        switch WalletQR.verify(frame) {
+        case .presentationFrame(let text):
+            addPresentationFrame(text)
+        case .message(let text):
+            message = text
+        }
+    }
+
+    private func addPresentationFrame(_ frame: String) {
         do {
             try assembler.add(frame)
             guard let presentation = try assembler.presentation() else { return }
@@ -166,9 +185,7 @@ struct VerifyView: View {
             assembler = PresentationQRAssembler()
             Task { await finish(presentation) }
         } catch let error as WalletError where error.code == "malformed" {
-            message = frame.hasPrefix("L1R1.")
-                ? "That is a request code. The person sharing scans it in their own Last1 Wallet."
-                : "That QR code is not a Last1 proof. Scan the code the other person's Last1 Wallet shows."
+            message = "That QR code is not a Last1 proof. Scan the code the other person's Last1 Wallet shows."
         } catch let error as WalletError where error.code == "qr_conflict" {
             assembler = PresentationQRAssembler()
             message = walletScreenMessage(error, fallback: "That QR code is not a Last1 presentation.")

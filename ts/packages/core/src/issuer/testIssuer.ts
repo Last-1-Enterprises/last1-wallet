@@ -1,4 +1,4 @@
-import { exportPrivateJwk, exportPublicJwk, generateTestIssuerKeyPair } from "../es256.js";
+import { exportPrivateJwk, exportPublicJwk, generateTestIssuerKeyPair, type Mldsa65Key } from "../mldsa.js";
 import { WalletError } from "../errors.js";
 import { jwkThumbprint } from "../jwk.js";
 import { signJwt } from "../jwt.js";
@@ -52,7 +52,7 @@ export class TestIssuer {
     readonly iss: string,
     readonly statusUri: string,
     readonly kid: string,
-    private readonly privateKey: CryptoKey,
+    private readonly privateKey: Mldsa65Key,
     private readonly publicJwk: PublicJwk,
     private readonly privateJwk: PrivateJwk,
     private readonly env: FixtureEnv,
@@ -60,9 +60,9 @@ export class TestIssuer {
 
   static async create(options: { iss: string; statusUri: string; env?: FixtureEnv }): Promise<TestIssuer> {
     const pair = await generateTestIssuerKeyPair();
-    const thumbprint = await jwkThumbprint(await exportPublicJwk(pair.publicKey));
-    const publicJwk = await exportPublicJwk(pair.publicKey, thumbprint);
-    const privateJwk = await exportPrivateJwk(pair.privateKey, thumbprint);
+    const thumbprint = await jwkThumbprint(exportPublicJwk(pair.publicKey));
+    const publicJwk = exportPublicJwk(pair.publicKey, thumbprint);
+    const privateJwk = exportPrivateJwk(pair.privateKey, thumbprint);
     const issuer = new TestIssuer(
       options.iss,
       options.statusUri,
@@ -77,7 +77,7 @@ export class TestIssuer {
   }
 
   get jwks(): { keys: PublicJwk[] } {
-    return { keys: [{ ...this.publicJwk, alg: "ES256", kid: this.kid }] };
+    return { keys: [{ ...this.publicJwk, alg: "ML-DSA-65", kid: this.kid }] };
   }
 
   async issue(options: {
@@ -141,7 +141,7 @@ export class TestIssuer {
   async statusListJwt(now: number, ttlSeconds: number): Promise<string> {
     const lst = await encodeStatusList(this.bits);
     const token = await signJwt(
-      { alg: "ES256", typ: "statuslist+jwt", kid: this.kid },
+      { alg: "ML-DSA-65", typ: "statuslist+jwt", kid: this.kid },
       {
         iss: this.iss,
         sub: this.statusUri,

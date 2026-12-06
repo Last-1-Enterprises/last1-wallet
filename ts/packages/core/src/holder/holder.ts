@@ -1,7 +1,7 @@
 import { exportBackup, decryptBackup, type BackupBundle, type BackupIkm } from "../backup/bundle.js";
-import { importPublicJwk } from "../es256.js";
 import { WalletError } from "../errors.js";
-import { didJwk } from "../jwk.js";
+import { didJwk, samePublicJwk } from "../jwk.js";
+import { importPublicJwk } from "../mldsa.js";
 import { verifyJwt } from "../jwt.js";
 import { splitPresentation } from "../sdjwt/verify.js";
 import { presentSdJwt } from "../sdjwt/present.js";
@@ -50,7 +50,7 @@ export class Holder {
       });
       const issuedParts = splitPresentation(issued.compact);
       if (issuedParts.kbJwt) throw new WalletError("malformed", "holder rejects an SD-JWT+KB from the issuer");
-      await verifyJwt(issued.sdJwt, await importPublicJwk(issuer.jwks.keys[0]), { typ: "dc+sd-jwt" });
+      await verifyJwt(issued.sdJwt, importPublicJwk(issuer.jwks.keys[0]!), { typ: "dc+sd-jwt" });
       const record: CredentialRecord = {
         credentialId: issued.credentialId,
         sdJwt: issued.sdJwt,
@@ -165,5 +165,5 @@ export class Holder {
 }
 
 function sameJwk(left: PublicJwk, right: PublicJwk): boolean {
-  return left.x === right.x && left.y === right.y && left.crv === right.crv && left.kty === right.kty;
+  return samePublicJwk(left, right);
 }

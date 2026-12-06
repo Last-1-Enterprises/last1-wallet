@@ -10,8 +10,7 @@ import {
 } from "../ts/packages/core/dist/src/index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const x = bytesToBase64Url(new Uint8Array(32).fill(2));
-const y = bytesToBase64Url(new Uint8Array(32).fill(3));
+const pub = bytesToBase64Url(new Uint8Array(1952).fill(2));
 const phrase = `${Array.from({ length: 23 }, () => "abandon").join(" ")} art`;
 if (phrase.split(" ").length !== 24) throw new Error("BIP-39 test phrase must be 24 words");
 const seed = await mnemonicToSeed(phrase);
@@ -22,8 +21,8 @@ const record = {
   sdJwt: "example-sdjwt",
   disclosures: [{ name: "age_over_18", salt: "c2FsdC1leGFtcGxlLQ", disclosure: "ZXhhbXBsZS1kaXNjbG9zdXJl", digest: "ZXhhbXBsZS1kaWdlc3Q" }],
   holderKeyId: "holder-key-example",
-  devicePublicJwk: { kty: "EC", crv: "P-256", x, y },
-  boundPublicJwk: { kty: "EC", crv: "P-256", x, y },
+  devicePublicJwk: { kty: "AKP", alg: "ML-DSA-65", pub },
+  boundPublicJwk: { kty: "AKP", alg: "ML-DSA-65", pub },
   holderDid: "did:jwk:example",
   holderBinding: "software",
   status: { idx: 0, uri: "https://issuer.example.test/statuslists/1" },

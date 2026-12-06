@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct CredentialListView: View {
-    private enum Route: Hashable {
+    private enum ToolbarRoute: Hashable {
         case security
         case verify
     }
@@ -14,10 +14,10 @@ struct CredentialListView: View {
     @State private var backupError: String?
     /// Session-only. The banner returns on the next launch until a backup is saved.
     @State private var dismissedNudge: String?
-    @State private var route: Route?
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if let nudge = bannerNudge {
                     Section {
@@ -70,13 +70,16 @@ struct CredentialListView: View {
                         NavigationLink {
                             IdentityCredentialView(model: model)
                         } label: {
-                            VStack(alignment: .leading, spacing: BrandSpace.xs) {
-                                Text("Last1 ID")
-                                    .font(BrandFont.headline)
-                                    .foregroundStyle(BrandColor.foreground)
-                                Text(identitySummary)
-                                    .font(BrandFont.caption)
-                                    .foregroundStyle(BrandColor.mutedForeground)
+                            HStack(spacing: BrandSpace.md) {
+                                BrandMark(side: 40, decorative: true)
+                                VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                                    Text("Last1 ID")
+                                        .font(BrandFont.headline)
+                                        .foregroundStyle(BrandColor.foreground)
+                                    Text(identitySummary)
+                                        .font(BrandFont.caption)
+                                        .foregroundStyle(BrandColor.mutedForeground)
+                                }
                             }
                             .padding(.vertical, BrandSpace.xs)
                         }
@@ -103,10 +106,12 @@ struct CredentialListView: View {
             .accessibilityIdentifier("credentials.list")
             .navigationTitle("Credentials")
             .navigationBarTitleDisplayMode(.inline)
+            // NavigationLink in the toolbar does not push on l1e-mac (iOS 26).
+            // A Button that appends to the stack path does.
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        route = .security
+                        path.append(ToolbarRoute.security)
                     } label: {
                         Image(systemName: "gearshape")
                             .frame(minWidth: BrandSpace.tap, minHeight: BrandSpace.tap)
@@ -116,7 +121,7 @@ struct CredentialListView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        route = .verify
+                        path.append(ToolbarRoute.verify)
                     } label: {
                         Image(systemName: "qrcode.viewfinder")
                             .frame(minWidth: BrandSpace.tap, minHeight: BrandSpace.tap)
@@ -125,7 +130,7 @@ struct CredentialListView: View {
                     .accessibilityIdentifier("verifier.open")
                 }
             }
-            .navigationDestination(item: $route) { route in
+            .navigationDestination(for: ToolbarRoute.self) { route in
                 switch route {
                 case .security:
                     SecuritySettingsView(model: model)
@@ -244,9 +249,16 @@ struct CredentialListView: View {
 
 struct SecuritySettingsView: View {
     @ObservedObject var model: WalletModel
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @State private var exporting = false
     @State private var document = BackupFileDocument()
     @State private var backupError: String?
+
+    private var passkeyCountLabel: String {
+        let count = model.savedPasskeys.count
+        if count == 0 { return "None" }
+        return count == 1 ? "1 on this iPhone" : "\(count) on this iPhone"
+    }
 
     var body: some View {
         List {
@@ -267,55 +279,75 @@ struct SecuritySettingsView: View {
                 }
             } header: {
                 Text("Backup")
-                    .accessibilityIdentifier("settings.security")
             } footer: {
                 Text("Keep the file and the 24-word phrase. The phrase opens the file. Last1 does not keep a copy.")
                     .font(BrandFont.footnote)
             }
             Section {
-                Button {
-                    Task { await model.addPasskeyBackupRecovery() }
-                } label: {
-                    Label("Add passkey recovery", systemImage: "person.badge.key")
-                        .font(BrandFont.body)
-                        .frame(minHeight: BrandSpace.tap)
+                Button(model.faceIDUnlockEnabled ? "Check Face ID unlock" : "Unlock with Face ID on this iPhone") {
+                    Task { await model.useFaceIDUnlock() }
                 }
-                .disabled(model.passkeyInFlight)
-                .accessibilityIdentifier("backup.passkey")
-            } footer: {
-                Text("A passkey plus the backup file can open this wallet. It does not replace the 24-word phrase. A restored credential needs a new signing key on the device.")
-                    .font(BrandFont.footnote)
-            }
-            Section {
-                Button(model.passkeyUnlockEnabled ? "Check passkey quick unlock" : "Add passkey quick unlock") {
-                    Task { await model.usePasskeyUnlock() }
-                }
-                .disabled(model.passkeyInFlight)
+                .disabled(model.unlockInFlight)
                 .frame(minHeight: BrandSpace.tap)
-                .accessibilityIdentifier("passkey.unlock")
-                if model.passkeyUnlockEnabled {
-                    Button("Remove passkey quick unlock") {
-                        model.removePasskeyUnlock()
+                .accessibilityIdentifier("unlock.faceid")
+                if model.faceIDUnlockEnabled {
+                    Button("Remove Face ID unlock") {
+                        model.removeFaceIDUnlock()
                     }
-                    .disabled(model.passkeyInFlight)
+                    .disabled(model.unlockInFlight)
                     .frame(minHeight: BrandSpace.tap)
-                    .accessibilityIdentifier("passkey.remove")
-                    Text("Remove does not delete the passkey from the password manager.")
+                    .accessibilityIdentifier("unlock.faceid.remove")
+                    Text("Remove does not delete credentials or the backup file.")
                         .font(BrandFont.footnote)
                         .foregroundStyle(BrandColor.mutedForeground)
-                        .accessibilityIdentifier("passkey.remove.note")
+                        .accessibilityIdentifier("unlock.faceid.remove.note")
                 }
-                if let passkeyMessage = model.passkeyMessage {
-                    Text(passkeyMessage)
+                if let unlockMessage = model.unlockMessage {
+                    Text(unlockMessage)
                         .font(BrandFont.footnote)
                         .foregroundStyle(BrandColor.foreground)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("passkey.message")
+                        .accessibilityIdentifier("unlock.message")
                 }
             } header: {
                 Text("Quick unlock")
             } footer: {
-                Text("Quick unlock opens this wallet on this device. It does not replace the 24-word phrase, and it does not move to a new phone.")
+                Text("Face ID opens this wallet on this iPhone. The key never leaves this phone. It does not replace the 24-word phrase, and it does not move to a new phone.")
+                    .font(BrandFont.footnote)
+            }
+            Section {
+                Picker(selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Label(option.title, systemImage: option.symbol).tag(option)
+                    }
+                } label: {
+                    Label("Appearance", systemImage: "circle.lefthalf.filled")
+                        .font(BrandFont.body)
+                }
+                .frame(minHeight: BrandSpace.tap)
+                .accessibilityIdentifier("settings.appearance")
+            } header: {
+                Text("Display")
+            } footer: {
+                Text("System follows your iPhone's Light or Dark setting.")
+                    .font(BrandFont.footnote)
+            }
+            Section {
+                NavigationLink {
+                    PasskeysView(model: model)
+                } label: {
+                    LabeledContent("Passkeys") {
+                        Text(passkeyCountLabel)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    }
+                    .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("passkeys.open")
+            } header: {
+                Text("Passkeys")
+            } footer: {
+                Text("Last1 Wallet can replace a third-party password manager for post-quantum passkeys. It creates ML-DSA-65 (COSE -49) only.")
                     .font(BrandFont.footnote)
             }
             Section {
@@ -339,6 +371,9 @@ struct SecuritySettingsView: View {
         .navigationTitle("Security")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("settings.security")
+        .onAppear {
+            model.reloadSavedPasskeys()
+        }
         .fileExporter(
             isPresented: $exporting,
             document: document,
@@ -501,7 +536,7 @@ struct BackupActions: View {
                     .font(BrandFont.title)
                     .foregroundStyle(BrandColor.foreground)
                     .accessibilityAddTraits(.isHeader)
-                Text("The 24-word phrase opens this file. A synced passkey plus this file opens it when the file was saved with a passkey. Restored credentials need a new signing key. This replaces nothing if a wallet is already on the device.")
+                Text("The 24-word phrase opens this file. Restored credentials need a new signing key. This replaces nothing if a wallet is already on the device.")
                     .font(BrandFont.footnote)
                     .foregroundStyle(BrandColor.mutedForeground)
                     .fixedSize(horizontal: false, vertical: true)
@@ -523,12 +558,6 @@ struct BackupActions: View {
                 }
                 .buttonStyle(BrandPrimaryButtonStyle())
                 .accessibilityIdentifier("backup.restore.phrase")
-                Button("Restore with passkey") {
-                    Task { await restoreWithPasskey() }
-                }
-                .buttonStyle(BrandSecondaryButtonStyle())
-                .disabled(model.passkeyInFlight)
-                .accessibilityIdentifier("backup.restore.passkey")
                 if let backupError {
                     Text(backupError)
                         .font(BrandFont.footnote)
@@ -546,35 +575,6 @@ struct BackupActions: View {
             }
         }
     }
-
-    private func restoreWithPasskey() async {
-        guard model.beginPasskey() else { return }
-        defer { model.endPasskey() }
-        guard let restoreData else { return }
-        guard let object = try? JSONSerialization.jsonObject(with: restoreData) as? [String: Any],
-              let bundle = try? parsePortableBackup(object),
-              let wrap = bundle.passkeyWrap else {
-            backupError = "This backup has no passkey recovery. Use the 24-word phrase."
-            return
-        }
-        let authorizer = PlatformPasskeyAuthorizer()
-        do {
-            let ceremony = try await authorizer.assert(challenge: passkeyChallenge(), credentialID: wrap.credentialID, prfSalt: wrap.salt)
-            guard ceremony.credentialID == wrap.credentialID else {
-                backupError = "This passkey does not match the one in this backup. Use the 24-word phrase."
-                return
-            }
-            guard ceremony.prfSupported, let prf = ceremony.prfOutput else {
-                backupError = "This passkey did not return a PRF output. Use the 24-word phrase."
-                return
-            }
-            try model.restorePortableBackup(data: restoreData, prf: prf)
-            self.restoreData = nil
-            backupError = nil
-        } catch {
-            backupError = walletScreenMessage(error, fallback: "The backup could not be opened.")
-        }
-    }
 }
 
 
@@ -582,6 +582,7 @@ struct BackupActions: View {
 struct IdentityGetButton: View {
     @ObservedObject var model: WalletModel
     let title: String
+    var secondary: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpace.sm) {
@@ -591,21 +592,42 @@ struct IdentityGetButton: View {
                 HStack(spacing: BrandSpace.sm) {
                     if model.issuanceInFlight {
                         ProgressView()
+                    } else {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .accessibilityHidden(true)
                     }
                     Text(model.issuanceInFlight ? "Getting your credential…" : title)
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(BrandPrimaryButtonStyle())
+            .modifier(IdentityButtonStyle(secondary: secondary))
             .disabled(model.issuanceInFlight)
             .accessibilityIdentifier("identity.get")
             if let message = model.authorizationMessage ?? model.issuanceMessage {
-                Text(message)
-                    .font(BrandFont.footnote)
-                    .foregroundStyle(BrandColor.danger)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("identity.message")
+                let isNote = message == WalletModel.sheetClosedMessage
+                Label {
+                    Text(message)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: isNote ? "info.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(isNote ? BrandColor.primaryText : BrandColor.danger)
+                }
+                .font(BrandFont.footnote)
+                .foregroundStyle(isNote ? BrandColor.mutedForeground : BrandColor.danger)
+                .accessibilityIdentifier("identity.message")
             }
+        }
+    }
+}
+
+private struct IdentityButtonStyle: ViewModifier {
+    let secondary: Bool
+
+    func body(content: Content) -> some View {
+        if secondary {
+            content.buttonStyle(BrandSecondaryButtonStyle())
+        } else {
+            content.buttonStyle(BrandPrimaryButtonStyle())
         }
     }
 }
@@ -623,56 +645,220 @@ func identityClaimLabel(_ name: String) -> String {
     }
 }
 
+/// SF Symbol for each Last1 ID claim.
+func identityClaimSymbol(_ name: String) -> String {
+    switch name {
+    case "email_verified": return "envelope.fill"
+    case "phone_verified": return "phone.fill"
+    case "human_verified": return "person.badge.shield.checkmark.fill"
+    case "profile_completed": return "list.bullet.clipboard.fill"
+    case "veteran_status": return "medal.fill"
+    case "identity_proofed": return "person.text.rectangle.fill"
+    default: return "checkmark.seal.fill"
+    }
+}
+
+/// True and false claims show a mark instead of the words "true" and "false".
+enum IdentityClaimState: Equatable {
+    case confirmed
+    case notConfirmed
+    case value(String)
+
+    init(_ raw: String) {
+        switch raw.lowercased() {
+        case "true": self = .confirmed
+        case "false": self = .notConfirmed
+        default: self = .value(raw)
+        }
+    }
+}
+
+struct IdentityClaimRow: View {
+    let claim: StoredClaim
+
+    var body: some View {
+        let state = IdentityClaimState(claim.value)
+        HStack(spacing: BrandSpace.md) {
+            Image(systemName: identityClaimSymbol(claim.name))
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(state == .notConfirmed ? BrandColor.mutedForeground : BrandColor.primaryText)
+                .frame(width: 36, height: 36)
+                .background(
+                    Circle().fill(state == .notConfirmed ? BrandColor.muted : BrandColor.primary.opacity(0.16))
+                )
+                .accessibilityHidden(true)
+            Text(identityClaimLabel(claim.name))
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.foreground)
+            Spacer(minLength: BrandSpace.sm)
+            switch state {
+            case .confirmed:
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(BrandColor.success)
+                    .accessibilityLabel("Confirmed")
+            case .notConfirmed:
+                Text("Not confirmed")
+                    .font(BrandFont.subheadline)
+                    .foregroundStyle(BrandColor.mutedForeground)
+            case .value(let text):
+                Text(text)
+                    .font(BrandFont.subheadline)
+                    .foregroundStyle(BrandColor.mutedForeground)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+        .frame(minHeight: BrandSpace.tap)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("identity.claim.\(claim.name)")
+    }
+}
+
 struct IdentityCredentialView: View {
     @ObservedObject var model: WalletModel
 
     var body: some View {
-        List {
-            Section {
-                if model.identityClaims.isEmpty {
-                    Text("This credential has no proofs to share.")
-                } else {
-                    ForEach(model.identityClaims) { claim in
-                        HStack {
-                            Text(identityClaimLabel(claim.name))
-                            Spacer()
-                            Text(claim.value)
-                                .foregroundStyle(BrandColor.mutedForeground)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("identity.claim.\(claim.name)")
-                    }
-                }
-            } header: {
-                Text("What Last1 ID confirmed")
-            } footer: {
-                Text("You choose which of these to share each time. Nothing is shared until you show a QR code.")
+        ScrollView {
+            VStack(alignment: .leading, spacing: BrandSpace.lg) {
+                header
+                claimsCard
+                shareCard
+                copiesCard
+                IdentityGetButton(model: model, title: "Get a fresh credential", secondary: true)
             }
-            Section {
-                NavigationLink {
-                    PresentView(model: model, source: .identity)
-                } label: {
-                    Text("Share with someone")
-                }
-                .accessibilityIdentifier("identity.present")
-            } footer: {
-                Text("Scan the request code on their screen, pick what to share, and show them the QR code your phone makes.")
-            }
-            Section {
-                Text("\(model.identityCopiesUnused) unused copies on this phone")
-                    .accessibilityIdentifier("identity.copies")
-            } footer: {
-                Text("Each person or app you share with gets a different copy, so two of them cannot match their records to find you. Get a fresh credential when you run low or after your Last1 ID changes.")
-            }
-            Section {
-                IdentityGetButton(model: model, title: "Get a fresh credential")
-            }
+            .padding(.horizontal, BrandSpace.md)
+            .padding(.vertical, BrandSpace.lg)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(BrandColor.background)
+        .brandScreen()
         .navigationTitle("Last1 ID")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("identity.detail")
+    }
+
+    private var confirmedCount: Int {
+        model.identityClaims.filter { IdentityClaimState($0.value) == .confirmed }.count
+    }
+
+    private var header: some View {
+        HStack(spacing: BrandSpace.md) {
+            BrandMark(side: 52, decorative: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Last1 ID")
+                    .font(BrandFont.title)
+                    .foregroundStyle(BrandColor.foreground)
+                Label("Issued by auth.last1.id", systemImage: "checkmark.seal.fill")
+                    .font(BrandFont.footnote)
+                    .foregroundStyle(BrandColor.mutedForeground)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(BrandSpace.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: [BrandColor.primary.opacity(0.22), BrandColor.accent.opacity(0.14)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .background(BrandColor.card)
+        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
+                .stroke(BrandColor.border, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private var claimsCard: some View {
+        VStack(alignment: .leading, spacing: BrandSpace.sm) {
+            HStack {
+                Text("What Last1 ID confirmed")
+                    .font(BrandFont.headline)
+                    .foregroundStyle(BrandColor.foreground)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if !model.identityClaims.isEmpty {
+                    Text("\(confirmedCount) of \(model.identityClaims.count)")
+                        .font(BrandFont.caption.weight(.semibold))
+                        .foregroundStyle(BrandColor.success)
+                        .padding(.horizontal, BrandSpace.sm)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(BrandColor.success.opacity(0.14)))
+                }
+            }
+            VStack(spacing: 0) {
+                if model.identityClaims.isEmpty {
+                    Text("This credential has no proofs to share.")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, BrandSpace.sm)
+                } else {
+                    ForEach(Array(model.identityClaims.enumerated()), id: \.element.id) { index, claim in
+                        if index > 0 {
+                            Divider().overlay(BrandColor.border).padding(.leading, 52)
+                        }
+                        IdentityClaimRow(claim: claim)
+                            .padding(.vertical, BrandSpace.xs)
+                    }
+                }
+            }
+            .brandCard()
+            Text("You choose which of these to share each time. Nothing is shared until you show a QR code.")
+                .font(BrandFont.footnote)
+                .foregroundStyle(BrandColor.mutedForeground)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var shareCard: some View {
+        VStack(alignment: .leading, spacing: BrandSpace.sm) {
+            NavigationLink {
+                PresentView(model: model, source: .identity)
+            } label: {
+                HStack(spacing: BrandSpace.sm) {
+                    Image(systemName: "qrcode")
+                        .accessibilityHidden(true)
+                    Text("Share with someone")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(BrandPrimaryButtonStyle())
+            .accessibilityIdentifier("identity.present")
+            Text("Scan the request code on their screen, pick what to share, and show them the QR code your phone makes.")
+                .font(BrandFont.footnote)
+                .foregroundStyle(BrandColor.mutedForeground)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var copiesCard: some View {
+        let unused = model.identityCopiesUnused
+        let total = max(model.activeIdentityBatch?.copies.count ?? 0, unused)
+        let low = unused <= 2
+        return VStack(alignment: .leading, spacing: BrandSpace.sm) {
+            VStack(alignment: .leading, spacing: BrandSpace.sm) {
+                HStack(spacing: BrandSpace.sm) {
+                    Image(systemName: "square.stack.3d.up.fill")
+                        .foregroundStyle(low ? BrandColor.warning : BrandColor.primaryText)
+                        .accessibilityHidden(true)
+                    Text("\(unused) unused \(unused == 1 ? "copy" : "copies") on this phone")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .accessibilityIdentifier("identity.copies")
+                }
+                if total > 0 {
+                    ProgressView(value: Double(unused), total: Double(total))
+                        .tint(low ? BrandColor.warning : BrandColor.primary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .brandCard()
+            Text("Each person or app you share with gets a different copy, so two of them cannot match their records to find you. Get a fresh credential when you run low or after your Last1 ID changes.")
+                .font(BrandFont.footnote)
+                .foregroundStyle(BrandColor.mutedForeground)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

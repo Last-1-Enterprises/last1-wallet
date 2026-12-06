@@ -21,14 +21,16 @@ final class WalletModel: ObservableObject {
     @Published private(set) var verifierRequestQR = ""
     @Published private(set) var verifierRequestCode = ""
     @Published private(set) var verifierRequestExpiresAt: Date?
-    @Published private(set) var passkeyUnlockEnabled = false
-    @Published private(set) var passkeyMessage: String?
-    @Published private(set) var passkeyInFlight = false
+    @Published private(set) var faceIDUnlockEnabled = false
+    @Published private(set) var unlockMessage: String?
+    @Published private(set) var unlockInFlight = false
     @Published private(set) var backupNudge: String?
     @Published private(set) var statusMessage: String?
-    @Published private(set) var passkeyRecoveryEnabled = false
+    @Published private(set) var savedPasskeys: [PasskeyRecord] = []
+    @Published private(set) var passkeyListMessage: String?
 
     let environment: WalletEnvironment
+    let passkeyStore: PasskeyStore
     /// Slug sent as OAuth `client_id`. From Info.plist `Last1OAuthClientID`, or `last1-wallet` when that value is empty.
     let oauthClientID: String
     /// True only after the id_token verifies. A callback alone does not set this.
@@ -41,7 +43,11 @@ final class WalletModel: ObservableObject {
     @Published private(set) var issuanceMessage: String?
     private var authorization = OAuthAuthorization()
     private var webAuth: IssuerWebAuth?
-    /// Tests replace the token exchange. The default fetches the live JWKS and verifies the id_token.
+    /// Set by "Get my Last1 ID credential". It outlives the sign-in sheet, so a
+    /// sign-in finished from the emailed link (which returns through the
+    /// universal link, not the sheet) still downloads the credential.
+    private var issuanceRequested = false
+    /// Tests replace the token exchange. The default verifies the id_token against the pinned ML-DSA key.
     var redeemAuthorization: (@MainActor (String, OAuthPending) async -> Void)?
     private var records: CredentialRecordStore?
     private var requests: VerifierRequestBook?
@@ -57,6 +63,15 @@ final class WalletModel: ObservableObject {
 
     init(environment: WalletEnvironment = .live) {
         self.environment = environment
+        if environment == .live {
+            self.passkeyStore = PasskeyStore(environment: .live)
+        } else {
+            self.passkeyStore = PasskeyStore(environment: PasskeyEnvironment(
+                directory: environment.root.appendingPathComponent("passkeys", isDirectory: true),
+                secItemService: "last1.wallet.test.passkeys.\(environment.root.lastPathComponent)",
+                keychainAccessGroup: nil
+            ))
+        }
         let configured = Bundle.main.object(forInfoDictionaryKey: "Last1OAuthClientID") as? String
         self.oauthClientID = Last1OAuthClient.clientID(configured: configured)
         #if DEBUG
@@ -90,6 +105,7 @@ final class WalletModel: ObservableObject {
         issuanceMessage = nil
         authorizationMessage = nil
         issuanceInFlight = true
+        issuanceRequested = true
         startIssuerAuthorization()
     }
 
@@ -109,6 +125,7 @@ final class WalletModel: ObservableObject {
             authorizationReturned = false
             authorizationMessage = "Sign-in could not be completed."
             issuanceInFlight = false
+            issuanceRequested = false
             return
         }
     }
@@ -119,19 +136,40 @@ final class WalletModel: ObservableObject {
     }
 
     func receiveAuthorizationCallback(_ url: URL) {
-        switch authorization.consume(url) {
+        let result = authorization.consume(url)
+        switch result {
+        case .code, .providerError:
+            // The callback can arrive through the universal link while the
+            // sign-in sheet is still open, for example after the emailed link
+            // was opened in another browser. Close the sheet; its cancel is
+            // ignored because nothing is pending any more.
+            closeIssuerSheet()
+        case .ignored, .rejected:
+            // A stale link from an earlier attempt must not close a sheet
+            // that is still in use.
+            break
+        }
+        switch result {
         case .ignored:
             return
         case .providerError(let code):
             authorizationReturned = false
             authorizationMessage = code == "access_denied" ? "Sign-in was cancelled." : "Sign-in could not be completed."
             issuanceInFlight = false
+            issuanceRequested = false
         case .rejected(let message):
             authorizationReturned = false
             authorizationMessage = message
-            issuanceInFlight = false
+            if webAuth == nil {
+                issuanceInFlight = false
+                issuanceRequested = false
+            }
         case .code(let code, let pending):
             callbackAcceptCount += 1
+            authorizationMessage = nil
+            if issuanceRequested {
+                issuanceInFlight = true
+            }
             let hook = redeemAuthorization
             Task { @MainActor in
                 if let hook {
@@ -144,22 +182,39 @@ final class WalletModel: ObservableObject {
     }
 
     func completeIssuerSession(callbackURL: URL?, error: Error?) {
+        webAuth = nil
         if let callbackURL {
             receiveAuthorizationCallback(callbackURL)
             return
         }
-        authorization.clear()
+        // Nothing pending means the callback already came in another way.
+        guard authorization.pending != nil else { return }
         let cancelled = (error as NSError?)?.domain == ASWebAuthenticationSessionError.errorDomain
             && (error as NSError?)?.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
-        authorizationMessage = cancelled ? "Sign-in was cancelled." : "Sign-in could not be completed."
         authorizationReturned = false
         issuanceInFlight = false
+        if cancelled {
+            // Keep the pending sign-in. If they finish from the emailed link on
+            // this phone, the universal link completes it.
+            authorizationMessage = Self.sheetClosedMessage
+        } else {
+            authorization.clear()
+            issuanceRequested = false
+            authorizationMessage = "Sign-in could not be completed."
+        }
+    }
+
+    static let sheetClosedMessage = "Sign-in window closed. If you signed in from the email link, it finishes here on its own. Otherwise tap the button to try again."
+
+    private func closeIssuerSheet() {
+        let open = webAuth
+        webAuth = nil
+        open?.cancel()
     }
 
     private func redeemLive(code: String, pending: OAuthPending) async {
         do {
             let pins = try TrustStore.bundled().oauthKeys
-            let jwks = try await fetchRS256JWKS()
             let tokens = try await fetchOAuthTokens(
                 tokenEndpoint: URL(string: Last1OAuthClient.issuer + "/oauth/token")!,
                 clientID: pending.clientID,
@@ -170,7 +225,6 @@ final class WalletModel: ObservableObject {
             _ = try verifyIDToken(
                 tokens.idToken,
                 pins: pins,
-                jwks: jwks,
                 issuer: Last1OAuthClient.issuer,
                 audience: pending.clientID,
                 nonce: pending.nonce,
@@ -178,17 +232,22 @@ final class WalletModel: ObservableObject {
             )
             authorizationReturned = true
             authorizationMessage = nil
-            if issuanceInFlight {
+            let wanted = issuanceRequested
+            issuanceRequested = false
+            if wanted {
+                issuanceInFlight = true
                 await downloadIdentityCredential(bearer: tokens.accessToken)
             }
         } catch let error as WalletError {
             authorizationReturned = false
             authorizationMessage = error.message
             issuanceInFlight = false
+            issuanceRequested = false
         } catch {
             authorizationReturned = false
             authorizationMessage = "Sign-in could not be completed."
             issuanceInFlight = false
+            issuanceRequested = false
         }
     }
 
@@ -240,6 +299,7 @@ final class WalletModel: ObservableObject {
     func bootstrap() {
         if stage == .ready { return }
         WalletFiles.removeStaleBackupTemps(environment)
+        WalletFiles.discardLegacyPasskeyState(environment)
         let storedStatus = WalletFiles.loadStatusCache(environment)
         statusCache = storedStatus.entries
         statusCheckedAt = storedStatus.checkedAt
@@ -262,6 +322,7 @@ final class WalletModel: ObservableObject {
             }
             if WalletFiles.recordKeyExists(environment)
                 || WalletFiles.passkeyWrapExists(environment)
+                || WalletFiles.deviceUnlockWrapExists(environment)
                 || BackupKeyStore.exists(service: environment.backupService)
                 || holderKeys > 0 {
                 do {
@@ -276,7 +337,7 @@ final class WalletModel: ObservableObject {
             return
         case .ready(let record):
             if WalletFiles.databaseExists(environment), !WalletFiles.recordKeyExists(environment) {
-                enterRecovery(WalletFiles.passkeyWrapExists(environment) ? quickUnlockNotice : recoveryNotice)
+                enterRecovery(WalletFiles.deviceUnlockWrapExists(environment) ? quickUnlockNotice : recoveryNotice)
                 return
             }
             do {
@@ -308,8 +369,8 @@ final class WalletModel: ObservableObject {
         var createdBackup = false
         var createdStore = false
         do {
-            WalletFiles.deletePasskeyWrap(environment)
-            WalletFiles.deleteBackupKeyWrap(environment)
+            WalletFiles.discardLegacyPasskeyState(environment)
+            WalletFiles.deleteDeviceUnlock(environment)
             try BackupKeyStore.save(seed: seed, service: environment.backupService)
             createdBackupKey = true
             try WalletFiles.writeBackup(bundle, environment: environment, mode: .createNew)
@@ -344,8 +405,8 @@ final class WalletModel: ObservableObject {
             }
             if createdStore {
                 WalletFiles.deleteRecordKey(environment)
-                WalletFiles.deletePasskeyWrap(environment)
-                WalletFiles.deleteBackupKeyWrap(environment)
+                WalletFiles.discardLegacyPasskeyState(environment)
+                WalletFiles.deleteDeviceUnlock(environment)
                 WalletFiles.removeCreatedStore(environment)
             }
             if createdBackup {
@@ -929,13 +990,11 @@ final class WalletModel: ObservableObject {
         }
         let seed = try BackupKeyStore.load(service: environment.backupService)
         let rows = try credentials.map(backupCredential(from:))
-        let wrap = try WalletFiles.loadBackupKeyWrap(environment)
         let bundle = try exportPortableBackup(
             credentials: rows,
             exportedAt: Int(Date().timeIntervalSince1970),
             walletID: walletID,
-            key: .bip39Seed(seed),
-            passkeyWrap: wrap
+            key: .bip39Seed(seed)
         )
         return try JSONSerialization.data(withJSONObject: portableBackupObject(bundle), options: [.sortedKeys])
     }
@@ -955,219 +1014,189 @@ final class WalletModel: ObservableObject {
         defer { phrase.removeAll() }
         let seed = try bip39BackupSeed(phrase: phrase)
         phrase.removeAll()
-        try restorePortableBackup(data: data, seed: seed, verifiedWrap: nil, prf: nil)
+        try restorePortableBackup(data: data, seed: seed)
     }
 
-    func restorePortableBackup(data: Data, prf: Data) throws {
-        try refuseRestoreOverExistingWallet()
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw WalletError(code: "malformed", message: "The backup file could not be read.")
-        }
-        let bundle = try parsePortableBackup(object)
-        guard let wrap = bundle.passkeyWrap else {
-            throw WalletError(code: "not_found", message: "This backup has no passkey recovery. Use the 24-word phrase.")
-        }
-        let seed = try unwrapBackupKey(wrap, prf: prf, walletID: bundle.walletID)
-        try restorePortableBackup(data: data, seed: seed, verifiedWrap: wrap, prf: prf)
-    }
-
-    func addPasskeyBackupRecovery(using authorizer: any PasskeyAuthorizing = PlatformPasskeyAuthorizer()) async {
-        guard beginPasskey() else { return }
-        defer { endPasskey() }
-        guard stage == .ready, let walletID = currentWalletID() else {
-            passkeyMessage = "A 24-word recovery phrase is required before passkey recovery can be added."
-            return
-        }
-        do {
-            let seed = try BackupKeyStore.load(service: environment.backupService)
-            let material = preparePasskeyRegistration()
-            let salt = material.salt
-            let nonce = material.nonce
-            let existing = try WalletFiles.loadPasskeyWrap(environment)
-            let ceremony: PasskeyCeremony
-            if let existing {
-                ceremony = try await authorizer.assert(challenge: passkeyChallenge(), credentialID: existing.credentialID, prfSalt: salt)
-                guard ceremony.credentialID == existing.credentialID else {
-                    passkeyMessage = credentialMismatchMessage
-                    return
-                }
-            } else {
-                var created = try await authorizer.create(
-                    challenge: material.challenge,
-                    userID: material.userID,
-                    displayName: PasskeyRelyingParty.name,
-                    prfSalt: salt
-                )
-                if created.prfSupported, created.prfOutput == nil {
-                    created = try await authorizer.assert(challenge: passkeyChallenge(), credentialID: created.credentialID, prfSalt: salt)
-                }
-                ceremony = created
-            }
-            guard ceremony.prfSupported, let prf = ceremony.prfOutput else {
-                passkeyMessage = "This passkey did not return a PRF output. The 24-word phrase is still the way to restore a backup."
-                return
-            }
-            let wrapped = try wrapBackupKey(seed: seed, prf: prf, credentialID: ceremony.credentialID, walletID: walletID, salt: salt, nonce: nonce)
-            try WalletFiles.saveBackupKeyWrap(wrapped, environment)
-            passkeyRecoveryEnabled = true
-            passkeyMessage = "Passkey recovery can open a backup saved in Files. It does not replace the 24-word phrase. Restored credentials need a new signing key."
-        } catch is CancellationError {
-            passkeyMessage = canceledPasskeyMessage
-        } catch let error as ASAuthorizationError where error.code == .canceled {
-            passkeyMessage = canceledPasskeyMessage
-        } catch {
-            passkeyMessage = "Passkey recovery could not be added. The 24-word phrase is unchanged."
-        }
-    }
-
-    func usePasskeyUnlock(using authorizer: any PasskeyAuthorizing = PlatformPasskeyAuthorizer()) async {
-        if passkeyUnlockEnabled {
-            await assertPasskeyUnlock(using: authorizer)
+    func useFaceIDUnlock() async {
+        if faceIDUnlockEnabled {
+            await assertFaceIDUnlock()
         } else {
-            await addPasskeyUnlock(using: authorizer)
+            await addFaceIDUnlock()
         }
     }
 
-    func addPasskeyUnlock(using authorizer: any PasskeyAuthorizing) async {
-        guard beginPasskey() else { return }
-        defer { endPasskey() }
+    func addFaceIDUnlock() async {
+        guard beginUnlock() else { return }
+        defer { endUnlock() }
         guard stage == .ready else {
-            passkeyMessage = "A 24-word recovery phrase is required before a passkey can be added."
+            unlockMessage = "A 24-word recovery phrase is required before Face ID unlock can be added."
             return
         }
         guard let walletID = currentWalletID() else {
-            passkeyMessage = "This wallet could not be identified, so the passkey was not stored."
+            unlockMessage = "This wallet could not be identified, so Face ID unlock was not stored."
             return
         }
-        let material = preparePasskeyRegistration()
         do {
-            let created = try await authorizer.create(
-                challenge: material.challenge,
-                userID: material.userID,
-                displayName: "Last1 Wallet",
-                prfSalt: material.salt
-            )
-            guard created.prfSupported else {
-                passkeyMessage = PasskeyRecordKeyWrap.unsupportedMessage
-                return
-            }
-            var prf = created.prfOutput
-            let credentialID = created.credentialID
-            if prf == nil {
-                guard !credentialID.isEmpty else {
-                    passkeyMessage = "Passkey quick unlock could not be completed. The 24-word phrase is unchanged."
-                    return
-                }
-                let asserted = try await authorizer.assert(
-                    challenge: passkeyChallenge(),
-                    credentialID: credentialID,
-                    prfSalt: material.salt
-                )
-                if asserted.credentialID != credentialID {
-                    passkeyMessage = credentialMismatchMessage
-                    return
-                }
-                prf = asserted.prfOutput
-            }
-            guard let prf else {
-                passkeyMessage = "This passkey supports PRF, but it did not return an output. Nothing was stored. The 24-word phrase is unchanged."
-                return
-            }
+            let context = try await evaluateFaceID(reason: "Turn on Face ID unlock for Last1 Wallet on this iPhone.")
             let recordKey = try WalletFiles.copyRecordKey(environment)
-            let result = try passkeyUnlockFromCeremony(
+            let store = DeviceUnlockKeyStore(service: environment.storeService)
+            let wrapped = try store.wrapRecordKey(
                 recordKey: recordKey,
-                credentialID: credentialID,
-                prf: prf,
-                prfSupported: true,
                 walletID: walletID,
-                salt: material.salt,
-                nonce: material.nonce
+                authenticationContext: context
             )
-            switch result {
-            case .unsupported:
-                passkeyMessage = PasskeyRecordKeyWrap.unsupportedMessage
-            case .wrapped(let wrapped):
-                try WalletFiles.savePasskeyWrap(wrapped, environment)
-                passkeyUnlockEnabled = true
-                passkeyMessage = "Passkey quick unlock is on for this device. It does not replace the 24-word phrase, and it does not survive a lost device. This passkey is not a signing key."
+            do {
+                try WalletFiles.saveDeviceUnlockWrap(wrapped, environment)
+            } catch {
+                store.delete()
+                throw error
             }
+            faceIDUnlockEnabled = true
+            unlockMessage = "Face ID unlock is on for this iPhone. It does not replace the 24-word phrase, and it does not survive a lost device."
+        } catch let error as WalletError where error.code == "canceled" {
+            unlockMessage = canceledUnlockMessage
         } catch is CancellationError {
-            passkeyMessage = canceledPasskeyMessage
-        } catch let error as ASAuthorizationError where error.code == .canceled {
-            passkeyMessage = canceledPasskeyMessage
+            unlockMessage = canceledUnlockMessage
+        } catch let error as LAError where error.code == .userCancel || error.code == .appCancel || error.code == .systemCancel {
+            unlockMessage = canceledUnlockMessage
         } catch {
-            passkeyMessage = "Passkey quick unlock could not be completed. The 24-word phrase is unchanged."
+            unlockMessage = walletScreenMessage(error, fallback: "Face ID unlock could not be completed. The 24-word phrase is unchanged.")
         }
     }
 
-    func assertPasskeyUnlock(using authorizer: any PasskeyAuthorizing = PlatformPasskeyAuthorizer()) async {
-        guard beginPasskey() else { return }
-        defer { endPasskey() }
+    func assertFaceIDUnlock() async {
+        guard beginUnlock() else { return }
+        defer { endUnlock() }
         guard stage == .ready || stage == .needsRecovery else {
-            passkeyMessage = "A 24-word recovery phrase is required before a passkey can be used."
+            unlockMessage = "A 24-word recovery phrase is required before Face ID unlock can be used."
             return
         }
         let wasLocked = stage == .needsRecovery
         do {
-            guard let wrapped = try WalletFiles.loadPasskeyWrap(environment) else {
-                passkeyUnlockEnabled = false
-                passkeyMessage = "No passkey quick unlock is stored. The 24-word phrase is unchanged."
+            guard let wrapped = try WalletFiles.loadDeviceUnlockWrap(environment) else {
+                faceIDUnlockEnabled = false
+                unlockMessage = "No Face ID unlock is stored. The 24-word phrase is unchanged."
                 return
             }
             guard let walletID = currentWalletID() else {
-                passkeyMessage = "This wallet could not be identified, so the passkey was not used."
+                unlockMessage = "This wallet could not be identified, so Face ID unlock was not used."
                 return
             }
-            let ceremony = try await authorizer.assert(
-                challenge: passkeyChallenge(),
-                credentialID: wrapped.credentialID,
-                prfSalt: wrapped.salt
+            let context = try await evaluateFaceID(reason: "Unlock Last1 Wallet on this iPhone.")
+            let recordKey = try DeviceUnlockKeyStore(service: environment.storeService).unwrapRecordKey(
+                wrapped,
+                walletID: walletID,
+                authenticationContext: context
             )
-            guard ceremony.credentialID == wrapped.credentialID else {
-                passkeyMessage = credentialMismatchMessage
-                return
-            }
-            guard ceremony.prfSupported, let prf = ceremony.prfOutput else {
-                passkeyMessage = PasskeyRecordKeyWrap.unsupportedMessage
-                return
-            }
-            let recordKey = try unwrapRecordKey(wrapped, prf: prf, walletID: walletID)
             try WalletFiles.matchOrRestoreRecordKey(recordKey, environment)
             if wasLocked {
                 try reopenAfterQuickUnlock()
-                passkeyMessage = "Passkey quick unlock restored the store key on this device. It does not replace the 24-word phrase, and it does not survive a lost device."
+                unlockMessage = "Face ID restored the store key on this iPhone. It does not replace the 24-word phrase, and it does not survive a lost device."
             } else {
-                passkeyMessage = "Passkey quick unlock matched the store key on this device. It does not replace the 24-word phrase."
+                unlockMessage = "Face ID matched the store key on this iPhone. It does not replace the 24-word phrase."
             }
         } catch let error as WalletError where error.code == "decrypt_failed" {
-            passkeyMessage = "This passkey did not unlock the store key. The 24-word phrase is unchanged."
-        } catch let error as WalletError where error.code == "passkey_wrap" || error.code == "store_unreadable" {
-            passkeyMessage = walletScreenMessage(error, fallback: "Passkey quick unlock could not be completed. The 24-word phrase is unchanged.")
+            unlockMessage = "Face ID did not unlock the store key. The 24-word phrase is unchanged."
+        } catch let error as WalletError where error.code == "device_unlock" || error.code == "store_unreadable" {
+            unlockMessage = walletScreenMessage(error, fallback: "Face ID unlock could not be completed. The 24-word phrase is unchanged.")
+        } catch let error as WalletError where error.code == "canceled" {
+            unlockMessage = canceledUnlockMessage
         } catch is CancellationError {
-            passkeyMessage = canceledPasskeyMessage
-        } catch let error as ASAuthorizationError where error.code == .canceled {
-            passkeyMessage = canceledPasskeyMessage
+            unlockMessage = canceledUnlockMessage
+        } catch let error as LAError where error.code == .userCancel || error.code == .appCancel || error.code == .systemCancel {
+            unlockMessage = canceledUnlockMessage
         } catch {
-            passkeyMessage = "Passkey quick unlock could not be completed. The 24-word phrase is unchanged."
+            unlockMessage = walletScreenMessage(error, fallback: "Face ID unlock could not be completed. The 24-word phrase is unchanged.")
         }
     }
 
-    func removePasskeyUnlock() {
-        guard beginPasskey() else { return }
-        defer { endPasskey() }
-        WalletFiles.deletePasskeyWrap(environment)
-        passkeyUnlockEnabled = false
-        passkeyMessage = "Passkey quick unlock was removed from this wallet. The passkey stays in the password manager. The 24-word phrase is unchanged."
+    func removeFaceIDUnlock() {
+        guard beginUnlock() else { return }
+        defer { endUnlock() }
+        WalletFiles.deleteDeviceUnlock(environment)
+        faceIDUnlockEnabled = false
+        unlockMessage = "Face ID unlock was removed from this iPhone. The 24-word phrase is unchanged."
     }
 
-    func beginPasskey() -> Bool {
-        guard !passkeyInFlight else { return false }
-        passkeyInFlight = true
+    func reloadSavedPasskeys() {
+        do {
+            savedPasskeys = try passkeyStore.list().sorted { lhs, rhs in
+                if lhs.relyingPartyID == rhs.relyingPartyID {
+                    return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+                }
+                return lhs.relyingPartyID.localizedCaseInsensitiveCompare(rhs.relyingPartyID) == .orderedAscending
+            }
+            passkeyListMessage = nil
+        } catch {
+            savedPasskeys = []
+            passkeyListMessage = "Saved passkeys could not be read."
+        }
+    }
+
+    func renameSavedPasskey(id: Data, displayName: String) {
+        do {
+            try passkeyStore.updateDisplayName(credentialID: id, displayName: displayName)
+            passkeyListMessage = nil
+            reloadSavedPasskeys()
+        } catch {
+            passkeyListMessage = "That passkey could not be renamed."
+        }
+    }
+
+    func deleteSavedPasskey(id: Data) {
+        do {
+            let record = try passkeyStore.record(credentialID: id)
+            try passkeyStore.delete(credentialID: id)
+            if let record {
+                PasskeyIdentitySync.remove(record)
+            }
+            passkeyListMessage = nil
+            reloadSavedPasskeys()
+        } catch {
+            passkeyListMessage = "That passkey could not be deleted."
+        }
+    }
+
+    func beginUnlock() -> Bool {
+        guard !unlockInFlight else { return false }
+        unlockInFlight = true
         return true
     }
 
-    func endPasskey() {
-        passkeyInFlight = false
+    func endUnlock() {
+        unlockInFlight = false
+    }
+
+    private func evaluateFaceID(reason: String) async throws -> LAContext? {
+        #if targetEnvironment(simulator)
+        return nil
+        #else
+        let context = LAContext()
+        context.localizedCancelTitle = "Cancel"
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            throw WalletError(
+                code: "biometry",
+                message: "Turn on Face ID in iPhone Settings, then try again. The 24-word phrase is unchanged."
+            )
+        }
+        do {
+            let ok = try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
+            guard ok else {
+                throw WalletError(code: "canceled", message: canceledUnlockMessage)
+            }
+            return context
+        } catch let error as WalletError {
+            throw error
+        } catch let error as LAError where error.code == .userCancel || error.code == .appCancel || error.code == .systemCancel {
+            throw WalletError(code: "canceled", message: canceledUnlockMessage)
+        } catch {
+            throw WalletError(
+                code: "biometry",
+                message: "Face ID could not be used. The 24-word phrase is unchanged."
+            )
+        }
+        #endif
     }
 
     private func currentWalletID() -> String? {
@@ -1196,13 +1225,13 @@ final class WalletModel: ObservableObject {
     }
 
     private func markReady() {
-        passkeyUnlockEnabled = WalletFiles.passkeyWrapExists(environment)
-        passkeyRecoveryEnabled = (try? WalletFiles.loadBackupKeyWrap(environment)) != nil
+        faceIDUnlockEnabled = WalletFiles.deviceUnlockWrapExists(environment)
+        reloadSavedPasskeys()
         stage = .ready
         refreshBackupNudge()
     }
 
-    private func restorePortableBackup(data: Data, seed: Data, verifiedWrap: PasskeyWrappedBackupKey?, prf: Data?) throws {
+    private func restorePortableBackup(data: Data, seed: Data) throws {
         try refuseRestoreOverExistingWallet()
         guard seed.count == 64 else {
             throw WalletError(code: "malformed", message: "backup seed must be 64 bytes")
@@ -1215,12 +1244,6 @@ final class WalletModel: ObservableObject {
             throw WalletError(code: "malformed", message: "This backup file is not a version 2 wallet backup.")
         }
         let expected = bundle.walletID
-        if let verifiedWrap, let prf {
-            let openedSeed = try unwrapBackupKey(verifiedWrap, prf: prf, walletID: expected)
-            guard openedSeed == seed else {
-                throw WalletError(code: "decrypt_failed", message: "The passkey wrap does not open this backup.")
-            }
-        }
         let opened = try decryptPortableBackup(bundle: bundle, key: .bip39Seed(seed), walletID: expected)
         let restored = opened.credentials.map { credential -> StoredCredential in
             StoredCredential(
@@ -1239,19 +1262,10 @@ final class WalletModel: ObservableObject {
             )
         }
         try installRestoredWallet(seed: seed, walletID: expected, credentials: restored)
-        var recoveryNote = ""
-        if let verifiedWrap {
-            do {
-                try WalletFiles.saveBackupKeyWrap(verifiedWrap, environment)
-                passkeyRecoveryEnabled = true
-            } catch {
-                recoveryNote = " Passkey recovery was not set up on this device. The 24-word phrase still opens this wallet."
-            }
-        }
         let health = BackupHealthRecord(savedAt: opened.exportedAt, credentialIDs: restored.map(\.credentialId))
         try? WalletFiles.saveBackupHealth(health, environment: environment)
         refreshBackupNudge()
-        notice = "Backup restored. These credentials need a new signing key before they can be presented. The Secure Enclave key was not in the backup." + recoveryNote
+        notice = "Backup restored. These credentials need a new signing key before they can be presented. The Secure Enclave key was not in the backup."
     }
 
     /// Restore installs a wallet only when this device does not already have one.
@@ -1357,7 +1371,7 @@ final class WalletModel: ObservableObject {
 
     private func enterRecovery(_ message: String) {
         notice = message
-        passkeyUnlockEnabled = WalletFiles.passkeyWrapExists(environment)
+        faceIDUnlockEnabled = WalletFiles.deviceUnlockWrapExists(environment)
         stage = .needsRecovery
     }
 
@@ -1366,15 +1380,11 @@ final class WalletModel: ObservableObject {
     }
 
     private var quickUnlockNotice: String {
-        "The store key is missing on this device. Passkey quick unlock can restore it here. It does not replace the 24-word phrase, and it does not survive a lost device."
+        "The store key is missing on this iPhone. Face ID unlock can restore it here. It does not replace the 24-word phrase, and it does not survive a lost device."
     }
 
-    private var canceledPasskeyMessage: String {
-        "Passkey quick unlock was canceled. The 24-word phrase is unchanged."
-    }
-
-    private var credentialMismatchMessage: String {
-        "This passkey does not match the one stored for this wallet. The 24-word phrase is unchanged."
+    private var canceledUnlockMessage: String {
+        "Face ID unlock was canceled. The 24-word phrase is unchanged."
     }
 }
 
@@ -1558,11 +1568,12 @@ final class IssuerWebAuth: NSObject, ASWebAuthenticationPresentationContextProvi
         return session.start()
     }
 
+    func cancel() {
+        session?.cancel()
+        session = nil
+    }
+
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        if let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) {
-            return window
-        }
-        return ASPresentationAnchor()
+        appPresentationAnchorOnMain()
     }
 }

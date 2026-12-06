@@ -69,6 +69,11 @@ struct PresentView: View {
                 }
             }
         }
+        .onAppear {
+            if let payload = QRDebugFeed.payloadFromProcess() {
+                acceptRequest(payload)
+            }
+        }
     }
 
     private var picker: some View {
@@ -96,6 +101,9 @@ struct PresentView: View {
                 if scanningRequest {
                     QRScanner(onFrame: acceptRequest, onUnavailable: cameraUnavailable)
                         .frame(height: 180)
+                }
+                if QRDebugFeed.showsPasteField {
+                    QRDebugPasteField(identifier: "present.pasteQR", onSubmit: acceptRequest)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     RequestCodeField(text: requestModel.text) { text in
@@ -198,9 +206,13 @@ struct PresentView: View {
     }
 
     private func acceptRequest(_ frame: String) {
-        guard frame.hasPrefix("L1R1.") else { return }
-        requestModel.setText(frame)
-        scanningRequest = false
+        switch WalletQR.present(frame) {
+        case .useRequest(let raw):
+            requestModel.setText(raw)
+            scanningRequest = false
+        case .message(let text):
+            requestModel.message = text
+        }
     }
 
     private func cameraUnavailable() {
@@ -248,6 +260,23 @@ private final class DisclosureRequest: ObservableObject {
             authenticated = false
             return
         }
+        switch WalletQR.present(trimmed) {
+        case .useRequest(let raw):
+            resolve(raw, trust: trust)
+        case .message(let text):
+            switch ScannedQRPayload.parse(trimmed) {
+            case .unrecognized:
+                resolve(trimmed, trust: trust)
+            default:
+                request = nil
+                warning = nil
+                authenticated = false
+                message = text
+            }
+        }
+    }
+
+    private func resolve(_ text: String, trust: VerifierTrust) {
         do {
             let resolved = try resolveVerifierRequest(text, trust: trust, now: Int(Date().timeIntervalSince1970))
             request = resolved.request
@@ -258,7 +287,7 @@ private final class DisclosureRequest: ObservableObject {
             request = nil
             warning = nil
             authenticated = false
-            var compact = trimmed.filter { !$0.isWhitespace }
+            var compact = text.trimmingCharacters(in: .whitespacesAndNewlines).filter { !$0.isWhitespace }
             if compact.hasPrefix("L1R1.") {
                 compact.removeFirst("L1R1.".count)
             }

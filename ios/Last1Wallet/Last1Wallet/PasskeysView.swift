@@ -1,0 +1,168 @@
+import SwiftUI
+
+struct PasskeysView: View {
+    @ObservedObject var model: WalletModel
+
+    var body: some View {
+        List {
+            Section {
+                Text("Last1 Wallet creates ML-DSA-65 passkeys (COSE -49) only. Enable the provider under Settings, Passwords, AutoFill, then create a passkey on a site that asks for -49.")
+                    .font(BrandFont.footnote)
+                    .foregroundStyle(BrandColor.mutedForeground)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .listRowBackground(Color.clear)
+            }
+            if model.savedPasskeys.isEmpty {
+                Section {
+                    Text("No passkeys on this device")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .accessibilityIdentifier("passkeys.empty")
+                }
+            } else {
+                Section {
+                    ForEach(model.savedPasskeys) { record in
+                        NavigationLink {
+                            PasskeyDetailView(model: model, recordID: record.credentialID)
+                        } label: {
+                            VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                                Text(record.title)
+                                    .font(BrandFont.headline)
+                                    .foregroundStyle(BrandColor.foreground)
+                                Text(record.relyingPartyID)
+                                    .font(BrandFont.caption)
+                                    .foregroundStyle(BrandColor.mutedForeground)
+                            }
+                            .padding(.vertical, BrandSpace.xs)
+                        }
+                        .accessibilityIdentifier("passkeys.row")
+                    }
+                } header: {
+                    Text("On this iPhone")
+                }
+            }
+            if let message = model.passkeyListMessage {
+                Section {
+                    Text(message)
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.foreground)
+                        .accessibilityIdentifier("passkeys.message")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(BrandColor.background)
+        .navigationTitle("Passkeys")
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("passkeys.list")
+        .onAppear {
+            model.reloadSavedPasskeys()
+        }
+    }
+}
+
+struct PasskeyDetailView: View {
+    @ObservedObject var model: WalletModel
+    let recordID: Data
+    @State private var draftName = ""
+    @State private var confirmDelete = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var record: PasskeyRecord? {
+        model.savedPasskeys.first { $0.credentialID == recordID }
+    }
+
+    var body: some View {
+        List {
+            if let record {
+                Section {
+                    LabeledContent("Site") {
+                        Text(record.relyingPartyID)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                            .textSelection(.enabled)
+                    }
+                    LabeledContent("Account") {
+                        Text(record.userName.isEmpty ? "None" : record.userName)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    }
+                    LabeledContent("Algorithm") {
+                        Text("ML-DSA-65 (COSE -49)")
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    }
+                    LabeledContent("Key") {
+                        Text(record.backend == .secureEnclave ? "Secure Enclave" : "Simulator software key")
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    }
+                }
+                Section {
+                    TextField("Name on this iPhone", text: $draftName)
+                        .font(BrandFont.body)
+                        .frame(minHeight: BrandSpace.tap)
+                        .accessibilityIdentifier("passkeys.rename.field")
+                    Button("Save name") {
+                        model.renameSavedPasskey(id: record.credentialID, displayName: draftName)
+                    }
+                    .frame(minHeight: BrandSpace.tap)
+                    .accessibilityIdentifier("passkeys.rename.save")
+                } header: {
+                    Text("Name")
+                } footer: {
+                    Text("This name is only on this iPhone. It does not change the account name the site stored.")
+                        .font(BrandFont.footnote)
+                }
+                Section {
+                    Button("Delete passkey", role: .destructive) {
+                        confirmDelete = true
+                    }
+                    .frame(minHeight: BrandSpace.tap)
+                    .accessibilityIdentifier("passkeys.delete")
+                } footer: {
+                    Text("Deletes the ML-DSA-65 key from this iPhone. The site will not be signed out by this. You can create a new Last1 passkey there.")
+                        .font(BrandFont.footnote)
+                }
+            } else {
+                Section {
+                    Text("That passkey is not on this device.")
+                        .font(BrandFont.body)
+                }
+            }
+            if let message = model.passkeyListMessage {
+                Section {
+                    Text(message)
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.foreground)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(BrandColor.background)
+        .navigationTitle("Passkey")
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("passkeys.detail")
+        .onAppear {
+            if draftName.isEmpty {
+                draftName = record?.displayName ?? ""
+            }
+        }
+        .confirmationDialog(
+            "Delete this passkey?",
+            isPresented: $confirmDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete passkey", role: .destructive) {
+                model.deleteSavedPasskey(id: recordID)
+                dismiss()
+            }
+            .accessibilityIdentifier("passkeys.delete.confirm")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes the ML-DSA-65 key from this iPhone. It cannot be undone.")
+        }
+    }
+}

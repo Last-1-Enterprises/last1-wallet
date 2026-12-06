@@ -4,16 +4,11 @@ import Foundation
 
 enum DebugTestIssuer {
     static let iss = "https://example.test"
-    /// RFC 6979 section A.2.5 P-256 test vector. This is not a Last1 issuer key.
-    private static let scalar: [UInt8] = [
-        0xC9, 0xAF, 0xA9, 0xD8, 0x45, 0xBA, 0x75, 0x16,
-        0x6B, 0x5C, 0x21, 0x57, 0x67, 0xB1, 0xD6, 0x93,
-        0x4E, 0x50, 0xC3, 0xDB, 0x36, 0xE8, 0x9B, 0x12,
-        0x7B, 0x8A, 0x62, 0x2B, 0x12, 0x0F, 0x67, 0x21,
-    ]
+    /// Fixed 32-byte ML-DSA-65 seed for simulator debug credentials. This is not a Last1 issuer key.
+    private static let seed = Data(repeating: 0x11, count: 32)
 
-    static func key() throws -> SoftwareP256Key {
-        try SoftwareP256Key(rawRepresentation: Data(scalar))
+    static func key() throws -> SoftwareMLDSA65Key {
+        try SoftwareMLDSA65Key(seedRepresentation: seed)
     }
 
     static func jwk() throws -> PublicJWK {
@@ -34,7 +29,7 @@ enum DebugTestCredential {
         let keys = SecureEnclaveKeyStore(service: holderService)
         let holder = try keys.generateSigningKey(requireUserPresence: true)
         let raw = try keys.simulatorFallbackKeyBytes(keyId: holder.id)
-        let softwareHolder = try SoftwareP256Key(rawRepresentation: raw)
+        let softwareHolder = try SoftwareMLDSA65Key(seedRepresentation: raw)
         let issuer = try DebugTestIssuer.key()
         let now = Int(Date().timeIntervalSince1970)
         let issued = try issueSoftwareCredential(
@@ -64,8 +59,7 @@ enum DebugTestCredential {
             vct: "https://example.test/vct/last1",
             iss: DebugTestIssuer.iss,
             claims: claims,
-            issuerX: issued.issuerJWK.x,
-            issuerY: issued.issuerJWK.y,
+            issuerPub: issued.issuerJWK.pub,
             issuerKid: issued.issuerJWK.kid,
             statusToken: issued.statusToken,
             statusFetchedAt: now,

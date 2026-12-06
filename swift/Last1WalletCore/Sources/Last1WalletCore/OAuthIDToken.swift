@@ -1,5 +1,5 @@
+import CryptoKit
 import Foundation
-import Security
 
 public struct OAuthPending: Equatable, Sendable {
     public var state: String
@@ -90,15 +90,49 @@ func oauthConstantTimeEqual(_ left: String, _ right: String) -> Bool {
     timingSafeEqual(sha256Base64URL(left), sha256Base64URL(right))
 }
 
-public struct RS256JWK: Equatable, Sendable {
-    public var kid: String
-    public var n: String
-    public var e: String
+/// Last1 ID OIDC tokens: compact JWS, `alg` `ML-DSA-65`, JWK `kty` `AKP`.
+public enum Last1OAuthJOSE {
+    public static let mlDSA65 = "ML-DSA-65"
+    public static let mlDSA87 = "ML-DSA-87"
+    public static let akp = "AKP"
+    public static let productionKid = "last1-mldsa65"
+    /// RFC 7638 SHA-256 thumbprint of the production AKP JWK (`alg`, `kty`, `pub`).
+    public static let productionThumbprint = "jvtvJTxjUefN5iVa5503I61MxuNAtKy7aU5Ahox7ZgU"
+    public static let mlDSA65PublicKeyByteCount = 1952
+    public static let mlDSA65SignatureByteCount = 3309
+    public static let mlDSA87PublicKeyByteCount = 2592
+    public static let mlDSA87SignatureByteCount = 4627
 
-    public init(kid: String, n: String, e: String) {
+    public static let allowedAlgs: Set<String> = [mlDSA65, mlDSA87]
+
+    public static func publicKeyByteCount(alg: String) -> Int? {
+        switch alg {
+        case mlDSA65: return mlDSA65PublicKeyByteCount
+        case mlDSA87: return mlDSA87PublicKeyByteCount
+        default: return nil
+        }
+    }
+
+    public static func signatureByteCount(alg: String) -> Int? {
+        switch alg {
+        case mlDSA65: return mlDSA65SignatureByteCount
+        case mlDSA87: return mlDSA87SignatureByteCount
+        default: return nil
+        }
+    }
+}
+
+/// Pinned last1.id OAuth signing key. `pub` is the raw ML-DSA public key, base64url.
+/// Verification uses this pin, not a live JWKS fetch.
+public struct AKPJWK: Equatable, Sendable {
+    public var kid: String
+    public var alg: String
+    public var pub: String
+
+    public init(kid: String, alg: String, pub: String) {
         self.kid = kid
-        self.n = n
-        self.e = e
+        self.alg = alg
+        self.pub = pub
     }
 }
 
@@ -108,21 +142,23 @@ public struct VerifiedIDToken: Equatable, Sendable {
 
 public let issuerKeyUnpinnedMessage = "Please update Last1 Wallet"
 
-/// RS256 id_token check. The signature is verified with the live JWKS key.
-/// The `kid` must be pinned for this issuer, and that live key's RFC 7638
-/// thumbprint must equal the pin. An unknown kid, or a known kid whose live
-/// key does not match the pin, fails closed with `issuer_key_unpinned`.
+/// ML-DSA id_token check against pinned raw public keys.
+/// `alg` must be `ML-DSA-65` or `ML-DSA-87`. The `kid` must be pinned for this
+/// issuer, and the pin's raw `pub` is what verifies the signature. RS256, ES256,
+/// EdDSA, HS*, and `alg=none` fail closed. An unknown kid fails with `issuer_key_unpinned`.
 public func verifyIDToken(
     _ token: String,
     pins: [PinnedOAuthJWK],
-    jwks: [RS256JWK],
     issuer: String,
     audience: String,
     nonce: String,
     now: Int
 ) throws -> VerifiedIDToken {
     let decoded = try decodeJWT(token)
-    guard decoded.header["alg"]?.string == "RS256" else {
+    if decoded.header["crit"] != nil {
+        throw WalletError(code: "alg_invalid", message: "Sign-in could not be completed.")
+    }
+    guard let alg = decoded.header["alg"]?.string, Last1OAuthJOSE.allowedAlgs.contains(alg) else {
         throw WalletError(code: "alg_invalid", message: "Sign-in could not be completed.")
     }
     guard let kid = decoded.header["kid"]?.string, !kid.isEmpty else {
@@ -132,21 +168,30 @@ public func verifyIDToken(
     guard !pinned.isEmpty else {
         throw WalletError(code: "issuer_key_unpinned", message: issuerKeyUnpinnedMessage)
     }
-    guard let jwk = jwks.first(where: { $0.kid == kid }) else {
-        throw WalletError(code: "issuer_key_unavailable", message: "Sign-in could not be completed.")
+    guard let pin = pinned.first(where: { $0.alg == alg && $0.kty == Last1OAuthJOSE.akp }) else {
+        throw WalletError(code: "alg_invalid", message: "Sign-in could not be completed.")
     }
-    let thumbprint = rsaJwkThumbprint(n: jwk.n, e: jwk.e)
-    guard pinned.contains(where: { $0.thumbprint == thumbprint }) else {
+    guard let expectedSig = Last1OAuthJOSE.signatureByteCount(alg: alg),
+          decoded.signature.count == expectedSig else {
+        throw WalletError(code: "signature_invalid", message: "Sign-in could not be completed.")
+    }
+    guard let pub = Data(base64URLEncoded: pin.pub),
+          pub.count == Last1OAuthJOSE.publicKeyByteCount(alg: alg),
+          pin.thumbprint == akpJwkThumbprint(alg: pin.alg, pub: pin.pub) else {
         throw WalletError(code: "issuer_key_unpinned", message: issuerKeyUnpinnedMessage)
     }
-    guard let key = rs256PublicKey(n: jwk.n, e: jwk.e),
-          SecKeyVerifySignature(
-            key,
-            .rsaSignatureMessagePKCS1v15SHA256,
-            Data(decoded.signingInput.utf8) as CFData,
-            decoded.signature as CFData,
-            nil
-          ) else {
+    do {
+        guard try verifyPinnedMLDSA(
+            alg: alg,
+            publicKey: pub,
+            signature: decoded.signature,
+            message: Data(decoded.signingInput.utf8)
+        ) else {
+            throw WalletError(code: "signature_invalid", message: "Sign-in could not be completed.")
+        }
+    } catch let error as WalletError {
+        throw error
+    } catch {
         throw WalletError(code: "signature_invalid", message: "Sign-in could not be completed.")
     }
     guard decoded.payload["iss"]?.string == issuer else {
@@ -154,6 +199,9 @@ public func verifyIDToken(
     }
     guard audienceMatches(decoded.payload["aud"], audience) else {
         throw WalletError(code: "aud_invalid", message: "Sign-in could not be completed.")
+    }
+    if let tokenType = decoded.payload["token_type"]?.string, tokenType != "id_token" {
+        throw WalletError(code: "token_invalid", message: "Sign-in could not be completed.")
     }
     let exp = try claimUnixTime(decoded.payload["exp"])
     let iat = try claimUnixTime(decoded.payload["iat"])
@@ -181,36 +229,25 @@ public func issuerJWKSURL(issuer: String = Last1OAuthClient.issuer) throws -> UR
     return jwks
 }
 
-public func rs256JWKs(from data: Data) throws -> [RS256JWK] {
+public func akpJWKs(from data: Data) throws -> [AKPJWK] {
     guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
           let keys = root["keys"] as? [[String: Any]] else {
         throw WalletError(code: "issuer_key_unavailable", message: "Sign-in could not be completed.")
     }
     return keys.compactMap { row in
         let kty = row["kty"] as? String ?? ""
-        guard kty == "RSA" else { return nil }
+        guard kty == Last1OAuthJOSE.akp else { return nil }
         if let use = row["use"] as? String, use != "sig" { return nil }
-        if let alg = row["alg"] as? String, alg != "RS256" { return nil }
+        let alg = row["alg"] as? String ?? ""
+        guard Last1OAuthJOSE.allowedAlgs.contains(alg) else { return nil }
         guard let kid = row["kid"] as? String, !kid.isEmpty,
-              let n = row["n"] as? String, !n.isEmpty,
-              let e = row["e"] as? String, !e.isEmpty else {
+              let pub = row["pub"] as? String, !pub.isEmpty,
+              let bytes = Data(base64URLEncoded: pub),
+              bytes.count == Last1OAuthJOSE.publicKeyByteCount(alg: alg) else {
             return nil
         }
-        return RS256JWK(kid: kid, n: n, e: e)
+        return AKPJWK(kid: kid, alg: alg, pub: pub)
     }
-}
-
-public func fetchRS256JWKS(issuer: String = Last1OAuthClient.issuer, session: URLSession = .shared) async throws -> [RS256JWK] {
-    let url = try issuerJWKSURL(issuer: issuer)
-    var request = URLRequest(url: url)
-    request.httpShouldHandleCookies = false
-    let (data, response) = try await session.data(for: request)
-    guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-          response.url?.scheme == "https",
-          response.url?.host == "auth.last1.id" else {
-        throw WalletError(code: "issuer_key_unavailable", message: "Sign-in could not be completed.")
-    }
-    return try rs256JWKs(from: data)
 }
 
 /// Tokens from the authorization-code exchange. The access token is the OpenID4VCI bearer.
@@ -298,110 +335,20 @@ private func exchangeAuthorizationCode(
     return root
 }
 
-func rs256PublicKey(n: String, e: String) -> SecKey? {
-    guard let modulus = Data(base64URLEncoded: n), modulus.count >= 256,
-          let exponent = Data(base64URLEncoded: e), !exponent.isEmpty, exponent.count <= 8 else {
-        return nil
+func verifyPinnedMLDSA(alg: String, publicKey: Data, signature: Data, message: Data) throws -> Bool {
+    guard #available(iOS 26.0, macOS 26.0, *) else {
+        throw WalletError(code: "os", message: "Sign-in could not be completed.")
     }
-    let pkcs1 = pkcs1RSAPublicKey(modulus: modulus, exponent: exponent)
-    let attributes = [
-        kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
-        kSecAttrKeyClass as String: kSecAttrKeyClassPublic,
-    ] as CFDictionary
-    return SecKeyCreateWithData(pkcs1 as CFData, attributes, nil)
-}
-
-func pkcs1RSAPublicKey(modulus: Data, exponent: Data) -> Data {
-    let body = derInteger(modulus) + derInteger(exponent)
-    var out = Data([0x30])
-    out.append(derLength(body.count))
-    out.append(body)
-    return out
-}
-
-private func derLength(_ count: Int) -> Data {
-    if count < 0x80 { return Data([UInt8(count)]) }
-    var rest = count
-    var bytes = [UInt8]()
-    while rest > 0 {
-        bytes.insert(UInt8(rest & 0xff), at: 0)
-        rest >>= 8
+    switch alg {
+    case Last1OAuthJOSE.mlDSA65:
+        let key = try MLDSA65.PublicKey(rawRepresentation: publicKey)
+        return key.isValidSignature(signature, for: message)
+    case Last1OAuthJOSE.mlDSA87:
+        let key = try MLDSA87.PublicKey(rawRepresentation: publicKey)
+        return key.isValidSignature(signature, for: message)
+    default:
+        return false
     }
-    return Data([0x80 | UInt8(bytes.count)]) + bytes
-}
-
-private func derInteger(_ unsigned: Data) -> Data {
-    var body = unsigned
-    while body.count > 1, body[body.startIndex] == 0 {
-        body.removeFirst()
-    }
-    if body.isEmpty { body = Data([0]) }
-    if body[body.startIndex] >= 0x80 {
-        body.insert(0, at: body.startIndex)
-    }
-    var out = Data([0x02])
-    out.append(derLength(body.count))
-    out.append(body)
-    return out
-}
-
-@_spi(Testing)
-public func pkcs1UnsignedIntegers(_ data: Data) throws -> (n: Data, e: Data) {
-    var index = data.startIndex
-    func readByte() throws -> UInt8 {
-        guard index < data.endIndex else {
-            throw WalletError(code: "malformed", message: "DER ended early")
-        }
-        let byte = data[index]
-        index = data.index(after: index)
-        return byte
-    }
-    func readLength() throws -> Int {
-        let first = try readByte()
-        if first < 0x80 { return Int(first) }
-        let count = Int(first & 0x7f)
-        guard count > 0, count <= 4 else {
-            throw WalletError(code: "malformed", message: "DER length is invalid")
-        }
-        var length = 0
-        for _ in 0..<count {
-            length = (length << 8) | Int(try readByte())
-        }
-        return length
-    }
-    func readValue(_ tag: UInt8) throws -> Data {
-        let actual = try readByte()
-        guard actual == tag else {
-            throw WalletError(code: "malformed", message: "DER tag is unexpected")
-        }
-        let length = try readLength()
-        let end = data.index(index, offsetBy: length, limitedBy: data.endIndex)
-        guard let end else {
-            throw WalletError(code: "malformed", message: "DER value is truncated")
-        }
-        let slice = data[index..<end]
-        index = end
-        return Data(slice)
-    }
-    func unsigned(_ raw: Data) -> Data {
-        var body = raw
-        while body.first == 0, body.count > 1 { body.removeFirst() }
-        return body
-    }
-    guard try readByte() == 0x30 else {
-        throw WalletError(code: "malformed", message: "DER tag is unexpected")
-    }
-    let sequenceLength = try readLength()
-    let sequenceEnd = data.index(index, offsetBy: sequenceLength, limitedBy: data.endIndex)
-    guard sequenceEnd == data.endIndex else {
-        throw WalletError(code: "malformed", message: "DER value is truncated")
-    }
-    let modulus = unsigned(try readValue(0x02))
-    let exponent = unsigned(try readValue(0x02))
-    guard index == data.endIndex else {
-        throw WalletError(code: "malformed", message: "DER value is truncated")
-    }
-    return (modulus, exponent)
 }
 
 private func claimUnixTime(_ value: JSON?) throws -> Int {

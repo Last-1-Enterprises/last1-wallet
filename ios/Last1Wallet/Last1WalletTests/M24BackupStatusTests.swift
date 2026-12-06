@@ -47,7 +47,7 @@ final class M24BackupStatusTests: XCTestCase {
         let fetchedAt = 1_700_000_000
         let now = fetchedAt + 90
         try model.rememberStatusList(uri: uri, token: "cached-token", fetchedAt: fetchedAt, maxAge: 30)
-        let issuer = SoftwareP256Key().publicJWK
+        let issuer = SoftwareMLDSA65Key().publicJWK
         let trust = TrustStore(keysByIssuer: [credential.iss: [issuer]])
         let refreshing = RecordingStatusRefresh()
         let message = await model.refreshHeldStatus(trust: trust, refreshing: refreshing, now: now)
@@ -126,7 +126,7 @@ final class M24BackupStatusTests: XCTestCase {
             checkedAt: [uri: fetchedAt, other: fetchedAt],
             environment: environment
         )
-        let issuer = SoftwareP256Key().publicJWK
+        let issuer = SoftwareMLDSA65Key().publicJWK
         let trust = TrustStore(
             keysByIssuer: ["https://example.test": [issuer]],
             statusURIByIssuer: ["https://example.test": uri]
@@ -153,7 +153,7 @@ final class M24BackupStatusTests: XCTestCase {
             checkedAt: [uri: older],
             environment: environment
         )
-        let issuer = SoftwareP256Key().publicJWK
+        let issuer = SoftwareMLDSA65Key().publicJWK
         let trust = TrustStore(
             keysByIssuer: ["https://example.test": [issuer]],
             statusURIByIssuer: ["https://example.test": uri]
@@ -166,58 +166,57 @@ final class M24BackupStatusTests: XCTestCase {
         XCTAssertEqual(model.statusCacheAge(uri: uri, now: newer + 10), 10)
     }
 
-    func testPasskeyRestoreInstallsAFreshWallet() async throws {
+    func testLegacyPasskeyWrapInABackupFileStillRestoresWithThePhrase() throws {
         let phrase = try generateRecoveryPhrase()
         let source = WalletModel(environment: environment)
         try source.completeRecovery(phrase: phrase)
         try source.saveCredentials([try sampleCredential()])
         let prf = Data(repeating: 0x41, count: 32)
-        await source.addPasskeyBackupRecovery(using: ScriptedBackupAuthorizer(prf: prf))
-        XCTAssertTrue(source.passkeyRecoveryEnabled)
-        let data = try source.portableBackupData()
+        let seed = try BackupKeyStore.load(service: environment.backupService)
+        let wrap = try wrapBackupKey(
+            seed: seed,
+            prf: prf,
+            credentialID: Data(repeating: 0x09, count: 16),
+            walletID: try XCTUnwrap(self.walletID()),
+            salt: Data(repeating: 0x22, count: 32),
+            nonce: Data(repeating: 0x33, count: 12)
+        )
+        let rows = try source.credentials.map(backupCredential(from:))
+        let bundled = try exportPortableBackup(
+            credentials: rows,
+            exportedAt: Int(Date().timeIntervalSince1970),
+            walletID: try XCTUnwrap(self.walletID()),
+            key: .bip39Seed(seed),
+            passkeyWrap: wrap
+        )
+        let data = try JSONSerialization.data(withJSONObject: portableBackupObject(bundled), options: [.sortedKeys])
+        XCTAssertNotNil(try parsePortableBackup(try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])).passkeyWrap)
+
         let restored = WalletModel(environment: makeEnvironment())
-        try restored.restorePortableBackup(data: data, prf: prf)
+        try restored.restorePortableBackup(data: data, phrase: phrase)
         XCTAssertEqual(restored.stage, .ready)
         XCTAssertEqual(restored.credentials.map(\.needsReissue), [true])
-        XCTAssertTrue(restored.passkeyRecoveryEnabled)
-        let request = VerifierRequest(nonce: "nonce-1", aud: "https://verifier.example.test", expiresAt: Int(Date().timeIntervalSince1970) + 60)
-        do {
-            _ = try await restored.present(credential: try XCTUnwrap(restored.credentials.first), disclose: [], request: request)
-            XCTFail("a restored credential was presented")
-        } catch let error as WalletError {
-            XCTAssertEqual(error.code, "needs_reissue")
-        }
+        XCTAssertFalse(restored.faceIDUnlockEnabled)
+        XCTAssertNil(try WalletFiles.loadBackupKeyWrap(restored.environment))
+        let exported = try restored.portableBackupData()
+        let exportedObject = try XCTUnwrap(try JSONSerialization.jsonObject(with: exported) as? [String: Any])
+        XCTAssertNil(exportedObject["passkeyWrap"])
     }
 
-    func testStrippedOrForeignPasskeyWrapDoesNotInstallAWallet() async throws {
+    func testStrippedPasskeyWrapStillRestoresWithThePhrase() throws {
         let phrase = try generateRecoveryPhrase()
         let source = WalletModel(environment: environment)
         try source.completeRecovery(phrase: phrase)
         try source.saveCredentials([try sampleCredential()])
-        let prf = Data(repeating: 0x41, count: 32)
-        await source.addPasskeyBackupRecovery(using: ScriptedBackupAuthorizer(prf: prf))
-        XCTAssertTrue(source.passkeyRecoveryEnabled)
         let data = try source.portableBackupData()
         var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         object["passkeyWrap"] = ["walletID": "wallet-a"]
         let stripped = try JSONSerialization.data(withJSONObject: object)
         let strippedWallet = WalletModel(environment: makeEnvironment())
-        XCTAssertThrowsError(try strippedWallet.restorePortableBackup(data: stripped, prf: prf)) { error in
-            XCTAssertEqual((error as? WalletError)?.code, "malformed")
-        }
-        XCTAssertFalse(WalletFiles.protectsStoredWallet(strippedWallet.environment))
-
-        var foreign = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        var wrap = try XCTUnwrap(foreign["passkeyWrap"] as? [String: Any])
-        wrap["ciphertext"] = Data(repeating: 0x01, count: 32).base64URLEncodedString()
-        foreign["passkeyWrap"] = wrap
-        let foreignData = try JSONSerialization.data(withJSONObject: foreign)
-        let foreignWallet = WalletModel(environment: makeEnvironment())
-        XCTAssertThrowsError(try foreignWallet.restorePortableBackup(data: foreignData, prf: prf)) { error in
-            XCTAssertEqual((error as? WalletError)?.code, "decrypt_failed")
-        }
-        XCTAssertFalse(WalletFiles.protectsStoredWallet(foreignWallet.environment))
-        XCTAssertNil(try? WalletFiles.loadBackupKeyWrap(foreignWallet.environment))
+        try strippedWallet.restorePortableBackup(data: stripped, phrase: phrase)
+        XCTAssertEqual(strippedWallet.stage, .ready)
+        XCTAssertNil(try WalletFiles.loadBackupKeyWrap(strippedWallet.environment))
+        XCTAssertFalse(strippedWallet.faceIDUnlockEnabled)
     }
 
     func testPortableRestoreRefusesAVersionOneBundle() throws {
@@ -231,23 +230,17 @@ final class M24BackupStatusTests: XCTestCase {
         XCTAssertFalse(WalletFiles.databaseExists(model.environment))
     }
 
-    func testPasskeyRecoveryUnwrapsTheBackupSeed() async throws {
-        let phrase = try generateRecoveryPhrase()
-        let model = WalletModel(environment: environment)
-        try model.completeRecovery(phrase: phrase)
-        let prf = Data(repeating: 0x41, count: 32)
-        await model.addPasskeyBackupRecovery(using: ScriptedBackupAuthorizer(prf: prf))
-        XCTAssertTrue(model.passkeyRecoveryEnabled)
+    func testPortableBackupOmitsPasskeyWrap() throws {
+        let model = try openWallet()
         let data = try model.portableBackupData()
         let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let bundle = try parsePortableBackup(object)
-        let wrap = try XCTUnwrap(bundle.passkeyWrap)
-        guard case .ready(let record) = WalletFiles.readSetup(environment) else {
-            return XCTFail("missing setup")
-        }
-        let seed = try unwrapBackupKey(wrap, prf: prf, walletID: record.id)
-        XCTAssertEqual(seed, try BackupKeyStore.load(service: environment.backupService))
+        XCTAssertNil(object["passkeyWrap"])
         XCTAssertNotEqual(PasskeyBackupKeyWrap.info, PasskeyRecordKeyWrap.info)
+    }
+
+    private func walletID() -> String? {
+        guard case .ready(let record) = WalletFiles.readSetup(environment) else { return nil }
+        return record.id
     }
 
     private func openWallet() throws -> WalletModel {
@@ -274,8 +267,8 @@ final class M24BackupStatusTests: XCTestCase {
     }
 
     private func sampleCredential() throws -> StoredCredential {
-        let issuer = SoftwareP256Key()
-        let holder = SoftwareP256Key()
+        let issuer = SoftwareMLDSA65Key()
+        let holder = SoftwareMLDSA65Key()
         let issued = try issueSoftwareCredential(
             issuer: issuer,
             holder: holder,
@@ -329,22 +322,6 @@ private final class RecordingStatusRefresh: StatusListRefreshing, @unchecked Sen
     func refresh(uri: String, keys: [PublicJWK], now: Int) async throws -> StatusCacheEntry {
         uris.append(uri)
         throw URLError(.notConnectedToInternet)
-    }
-}
-
-private final class ScriptedBackupAuthorizer: PasskeyAuthorizing, @unchecked Sendable {
-    var prf: Data
-
-    init(prf: Data) {
-        self.prf = prf
-    }
-
-    func create(challenge: Data, userID: Data, displayName: String, prfSalt: Data) async throws -> PasskeyCeremony {
-        PasskeyCeremony(credentialID: Data(repeating: 0x09, count: 16), prfOutput: prf, prfSupported: true)
-    }
-
-    func assert(challenge: Data, credentialID: Data, prfSalt: Data) async throws -> PasskeyCeremony {
-        PasskeyCeremony(credentialID: credentialID, prfOutput: prf, prfSupported: true)
     }
 }
 

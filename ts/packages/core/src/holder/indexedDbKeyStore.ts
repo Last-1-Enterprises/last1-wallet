@@ -1,13 +1,13 @@
-import { exportPublicJwk, generateHolderKeyPair } from "../es256.js";
 import { WalletError } from "../errors.js";
 import { didJwk } from "../jwk.js";
+import { exportPublicJwk, generateHolderKeyPair, keyFromSeed, type Mldsa65Key } from "../mldsa.js";
 import type { GeneratedKey, HolderBinding, PublicJwk } from "../types.js";
 import type { KeyStore } from "./memoryKeyStore.js";
 
 type StoredKey = {
   id: string;
   publicJwk: PublicJwk;
-  privateKey: CryptoKey;
+  seed: Uint8Array;
   binding: "software";
 };
 
@@ -20,15 +20,15 @@ export class IndexedDbKeyStore implements KeyStore {
       throw new WalletError("not_supported", "hardware holder keys are provided by the Swift Secure Enclave backend");
     }
     const pair = await generateHolderKeyPair();
-    const publicJwk = await exportPublicJwk(pair.publicKey);
+    const publicJwk = exportPublicJwk(pair.publicKey);
     const id = crypto.randomUUID();
-    const record: StoredKey = { id, publicJwk, privateKey: pair.privateKey, binding: "software" };
+    const record: StoredKey = { id, publicJwk, seed: pair.privateKey.seed, binding: "software" };
     await mutate(STORE, (store) => store.put(record));
-    return { id, publicJwk, did: didJwk(publicJwk), binding: "software", extractable: false };
+    return { id, publicJwk, did: didJwk(publicJwk), binding: "software", extractable: true };
   }
 
-  async getPrivateKey(id: string): Promise<CryptoKey> {
-    return (await this.require(id)).privateKey;
+  async getPrivateKey(id: string): Promise<Mldsa65Key> {
+    return keyFromSeed((await this.require(id)).seed);
   }
 
   async getPublicJwk(id: string): Promise<PublicJwk> {
@@ -36,14 +36,8 @@ export class IndexedDbKeyStore implements KeyStore {
   }
 
   async nonExportable(id: string): Promise<boolean> {
-    const key = (await this.require(id)).privateKey;
-    if (key.extractable !== false) return false;
-    try {
-      await crypto.subtle.exportKey("jwk", key);
-      return false;
-    } catch {
-      return true;
-    }
+    await this.require(id);
+    return false;
   }
 
   async listIds(): Promise<string[]> {

@@ -1,0 +1,37 @@
+title = "last1-wallet gitleaks config"
+
+# last1-security PR scans load this file from the base ref (or the shared
+# last1-security config when the base has no file). Allowlist changes in a
+# pull request take effect after merge. Do not mix [allowlist] with
+# [[allowlists]]; gitleaks v8.30.1 cannot load both.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "last1-wallet SDJWT.swift: CryptoKit MLDSA65.PrivateKey is a Swift type name under @_spi(Testing), not a credential."
+paths = [
+  '''(^|/)swift/Last1WalletCore/Sources/Last1WalletCore/SDJWT\.swift$''',
+]
+targetRules = ["generic-api-key"]
+
+[[allowlists]]
+description = "last1-wallet PasskeyKeyStore.swift: CryptoKit MLDSA65.PrivateKey is a Swift type name, not a credential. Historical `let key:` on this path is a false positive."
+paths = [
+  '''(^|/)ios/Last1Wallet/Passkeys/PasskeyKeyStore\.swift$''',
+]
+targetRules = ["generic-api-key"]
+
+[[allowlists]]
+description = "last1-wallet DeviceUnlock.swift: CryptoKit MLKEM768.PrivateKey is a Swift type name, not a credential."
+paths = [
+  '''(^|/)swift/Last1WalletCore/Sources/Last1WalletCore/DeviceUnlock\.swift$''',
+]
+targetRules = ["generic-api-key"]
+
+[[allowlists]]
+description = "last1-wallet issuers.json pins public AKP JWKs only (kty, alg, kid, pub, thumbprint). No private seed."
+paths = [
+  '''(^|/)swift/Last1WalletCore/Sources/Last1WalletCore/Trust/issuers\.json$''',
+]
+targetRules = ["generic-api-key"]

@@ -24,15 +24,15 @@ final class SoftwareHolder {
 
     let iss: String
     let statusURI: String
-    let issuerKey: SoftwareP256Key
+    let issuerKey: SoftwareMLDSA65Key
     private var records: [Record] = []
-    private var keys: [String: SoftwareP256Key] = [:]
+    private var keys: [String: SoftwareMLDSA65Key] = [:]
     private var nextStatus = 0
 
     init(iss: String, statusURI: String) {
         self.iss = iss
         self.statusURI = statusURI
-        self.issuerKey = SoftwareP256Key()
+        self.issuerKey = SoftwareMLDSA65Key()
     }
 
     var issuerJWK: PublicJWK {
@@ -42,7 +42,7 @@ final class SoftwareHolder {
     }
 
     func issue(vct: String, now: Int, lifetimeSeconds: Int, claims: [(String, JSON)], omitKid: Bool = false) throws -> Record {
-        let holder = SoftwareP256Key()
+        let holder = SoftwareMLDSA65Key()
         let issued = try issueSoftwareCredential(
             issuer: issuerKey,
             holder: holder,
@@ -91,7 +91,7 @@ final class SoftwareHolder {
         if record.used {
             throw WalletError(code: "credential_reused", message: "credential was already presented")
         }
-        if record.devicePublicJwk.x != record.boundPublicJwk.x || record.devicePublicJwk.y != record.boundPublicJwk.y {
+        if record.devicePublicJwk.pub != record.boundPublicJwk.pub {
             throw WalletError(code: "needs_reissue", message: "device key does not match cnf.jwk")
         }
         guard let key = keys[credentialId] else {
@@ -115,9 +115,9 @@ final class SoftwareHolder {
     }
 
     func restoreBackup(bundle: BackupBundle, key: BackupKey) throws -> [Record] {
-        var created: [SoftwareP256Key] = []
+        var created: [SoftwareMLDSA65Key] = []
         let restored = try Last1WalletCore.restoreBackup(bundle: bundle, key: key) {
-            let key = SoftwareP256Key()
+            let key = SoftwareMLDSA65Key()
             created.append(key)
             return key.publicJWK
         }
@@ -160,12 +160,12 @@ final class SoftwareHolder {
     }
 
     func holderPrivateKey(_ credentialId: String) -> Data? {
-        keys[credentialId]?.rawRepresentation
+        keys[credentialId]?.seedRepresentation
     }
 
     func serverDump() -> [String: Any] {
         [
-            "issuerPrivateKey": issuerKey.rawRepresentation.base64URLEncodedString(),
+            "issuerPrivateKey": issuerKey.seedRepresentation.base64URLEncodedString(),
             "env": [
                 "NODE_ENV": "test",
                 "DATABASE_URL": "postgres://fixture.example.test/wallet",

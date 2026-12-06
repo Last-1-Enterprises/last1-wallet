@@ -1,15 +1,19 @@
 export type HolderBinding = "hardware" | "software";
 
+/**
+ * Public AKP JWK for ML-DSA-65.
+ * RFC 9964 (formerly draft-ietf-cose-dilithium-11) §3 and §5.
+ * Member order for did:jwk is kty, alg, pub. Thumbprint members are alg, kty, pub.
+ */
 export type PublicJwk = {
-  kty: "EC";
-  crv: "P-256";
-  x: string;
-  y: string;
+  kty: "AKP";
+  alg: "ML-DSA-65";
+  pub: string;
   kid?: string;
-  alg?: "ES256";
 };
 
-export type PrivateJwk = PublicJwk & { d: string };
+/** Private AKP JWK. `priv` is the 32-byte ML-DSA seed, not the expanded secret key. */
+export type PrivateJwk = PublicJwk & { priv: string };
 
 export type DisclosureRecord = {
   name: string;
@@ -46,7 +50,11 @@ export type GeneratedKey = {
   publicJwk: PublicJwk;
   did: string;
   binding: HolderBinding;
-  extractable: false;
+  /**
+   * Browser and Node holder keys are software keys. WebCrypto has no ML-DSA, so
+   * the seed is stored as bytes and cannot be marked non-extractable.
+   */
+  extractable: true;
 };
 
 export type VerifyResult = {

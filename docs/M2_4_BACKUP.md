@@ -1,6 +1,6 @@
 # M2.4 backup, status refresh, and signed requests
 
-The 24-word phrase is still the primary recovery method. Passkey recovery is an additional way to open a backup the user saved. It does not replace the phrase.
+The 24-word phrase is still the primary recovery method. Face ID unlock on this iPhone is optional and does not open a backup file on a new phone. See `docs/M2_3_FACE_ID.md`.
 
 ## Backup file
 
@@ -14,13 +14,9 @@ Restore runs only when this device has no wallet. An open wallet is left as it i
 
 The version 1 `backup-bundle.json` in the app export folder is unchanged. It is the on-device copy. It is not the file the user saves in Files.
 
-## Passkey recovery
+## Recovery
 
-When the user adds passkey recovery, PRF output wraps the 64-byte backup seed. HKDF info is `last1-wallet-backup-key-wrap-v1`. That is not the M2.3 store-key wrap (`last1-wallet-record-key-wrap-v1`), and it is not the version 2 file key (`last1-wallet-backup-v2`). The wrap is stored in the backup Keychain and copied into the next file saved in Files.
-
-On a device with no wallet, Restore with passkey asserts that passkey, checks the returned credential id, unwraps the seed, and opens the bundle. The button is disabled while that prompt is in progress. The wrap is saved only after that unwrap succeeds. If that save fails, the wallet is still restored and the screen says passkey recovery was not set up. A stripped wrap or a wrap for another seed is refused and does not create a wallet. The phrase still opens the same file. A backup saved before passkey recovery was added has no wrap, so only the phrase opens it. Phrase restore does not keep a wrap it could not unwrap.
-
-A synced passkey plus the backup file unwraps the same seed as the phrase. Together they are as strong as the phrase. Anyone who has both can restore the backup. The phrase stays the primary method.
+The phrase opens the file. A backup saved with an older passkey wrap still opens with the phrase. New files do not include a passkey wrap. Restore does not replace a wallet already on the device. Face ID unlock is device-only and is not a way to open this file on a new phone.
 
 ## Backup nudge
 
@@ -34,10 +30,10 @@ The refresh fetches signed status lists for pinned issuers, batch copies, and he
 
 ## Signed verifier requests
 
-A compact JWT with `typ` `oauth-authz-req+jwt` is an OpenID4VP signed request. The wallet verifies ES256 against a key pinned for that exact `client_id` in `Trust/verifiers.json`. `alg` `none` and `HS256` are refused. The `kid` must match a pinned key. The presentation audience is that `client_id`, and the nonce is the signed nonce. Those are the values Last1 ID puts on the key-binding JWT and checks on verify. The request object's own `aud` is accepted only when it is absent or `https://self-issued.me/v2`, as one string or as an array whose only value is that string. Any other request audience is refused. The presentation still uses `client_id`.
+A compact JWT with `typ` `oauth-authz-req+jwt` is an OpenID4VP signed request. The wallet verifies ML-DSA-65 against a key pinned for that exact `client_id` in `Trust/verifiers.json`. `alg` `none` and HMAC algs are refused. The `kid` must match a pinned key. The presentation audience is that `client_id`, and the nonce is the signed nonce. Those are the values Last1 ID puts on the key-binding JWT and checks on verify. The request object's own `aud` is accepted only when it is absent or `https://self-issued.me/v2`, as one string or as an array whose only value is that string. Any other request audience is refused. The presentation still uses `client_id`.
 
 The request must include `iat` and `exp`. `nbf` is honored when present. Clock skew is 60 seconds. `exp` minus `iat` cannot be more than 10 minutes. When `iss` is present it must equal `client_id`. `response_uri`, `redirect_uri`, and `response_mode` are refused. This wallet shows a QR and does not post the presentation to those endpoints.
 
-An `x5c` chain is refused even when the same `client_id` has a pinned key. A `did:` client id is matched as that exact string. This wallet does not resolve DIDs and does not talk to last1.id to fetch a key. A placeholder entry in `Trust/verifiers.json` is skipped by `VerifierTrust.load` and is not trusted. Pin `kid`, `x`, and `y` and set `placeholder` to false before a signed request from that verifier can succeed.
+An `x5c` chain is refused even when the same `client_id` has a pinned key. A `did:` client id is matched as that exact string. This wallet does not resolve DIDs and does not talk to last1.id to fetch a key. A placeholder entry in `Trust/verifiers.json` is skipped by `VerifierTrust.load` and is not trusted. Pin `kid` and `pub` and set `placeholder` to false before a signed request from that verifier can succeed.
 
 An unsigned `L1R1` request still works when its `aud` is not a pinned `client_id`. The present screen says "Unverified verifier" and "claims to be" that id. It does not show the unverified id as the verifier's name. The warning is "Unverified verifier. This request is not signed, so the verifier ID is not authenticated." The wallet's own verifier mode issues those unsigned codes, so refusing every unsigned request would stop that mode. An unsigned request whose `aud` equals a pinned `client_id` is refused, so a signed verifier cannot be downgraded. A signed request that fails verification is refused, including one typed with an `L1R1.` prefix, and cannot be presented.

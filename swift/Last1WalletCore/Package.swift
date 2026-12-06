@@ -1,11 +1,11 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
 let package = Package(
     name: "Last1WalletCore",
     platforms: [
-        .iOS(.v18),
-        .macOS(.v15),
+        .iOS(.v26),
+        .macOS(.v26),
     ],
     products: [
         .library(name: "Last1WalletCore", targets: ["Last1WalletCore"]),
@@ -28,6 +28,7 @@ let package = Package(
             dependencies: ["Last1WalletCore"],
             resources: [
                 .copy("Vectors"),
+                .copy("OAuthVectors"),
             ]
         ),
     ]

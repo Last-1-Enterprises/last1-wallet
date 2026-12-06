@@ -23,7 +23,7 @@ import {
   validateHolderProof,
   verifyPresentation,
 } from "../ts/packages/core/dist/src/index.js";
-import { exportPublicJwk, generateHolderKeyPair, generateTestIssuerKeyPair } from "../ts/packages/core/dist/src/es256.js";
+import { exportPublicJwk, generateHolderKeyPair, generateTestIssuerKeyPair } from "../ts/packages/core/dist/src/mldsa.js";
 import { deflateZlib, inflateZlib } from "../ts/packages/core/dist/src/zlib.js";
 
 const NOW = 1_700_000_000;
@@ -89,7 +89,7 @@ async function typescriptIssuesSwiftPresents(dir) {
   const keyPath = path.join(dir, "holder-a.json");
   const pub = await run(bin, ["keygen", "--out", keyPath]);
   const issuer = await TestIssuer.create({ iss: ISS, statusUri: STATUS_URI, env: { NODE_ENV: "test" } });
-  const holderJwk = { kty: "EC", crv: "P-256", x: pub.x, y: pub.y };
+  const holderJwk = { kty: "AKP", alg: "ML-DSA-65", pub: pub.pub };
   const issued = await issuer.issue({
     vct: VCT,
     iat: NOW,
@@ -113,7 +113,7 @@ async function typescriptIssuesSwiftPresents(dir) {
   if (presented.age_over_18 !== true) throw new Error("swift verify of the issued credential missed age_over_18");
   if (presented.presentation.includes("Casey Example")) throw new Error("hidden claim was disclosed");
   const stored = JSON.parse(await readFile(keyPath, "utf8"));
-  const holderKey = await importPrivateJwk({ kty: "EC", crv: "P-256", x: stored.x, y: stored.y, d: stored.d });
+  const holderKey = importPrivateJwk({ kty: "AKP", alg: "ML-DSA-65", pub: stored.pub, priv: stored.priv });
   const tsPresented = await presentSdJwt({
     sdJwt: issued.sdJwt,
     disclosures: issued.disclosures.map((entry) => ({
@@ -135,11 +135,11 @@ async function typescriptIssuesSwiftPresents(dir) {
   }
   const headerJson = Buffer.from(tsKb.split(".")[0], "base64url").toString("utf8");
   const payloadJson = Buffer.from(tsKb.split(".")[1], "base64url").toString("utf8");
-  if (headerJson !== JSON.stringify({ alg: "ES256", typ: "kb+jwt" })) {
-    throw new Error("KB-JWT header does not match last1.id PR 177");
+  if (headerJson !== JSON.stringify({ alg: "ML-DSA-65", typ: "kb+jwt" })) {
+    throw new Error("KB-JWT header does not match Last1 ID presentation checks");
   }
   if (payloadJson !== JSON.stringify({ aud: AUD, nonce: "nonce-cross", iat: NOW, sd_hash: tsPresented.sdHash })) {
-    throw new Error("KB-JWT payload order does not match last1.id PR 177");
+    throw new Error("KB-JWT payload order does not match Last1 ID presentation checks");
   }
   if (!tsPresented.sdJwtPart.endsWith("~") || (await sha256Base64Url(tsPresented.sdJwtPart)) !== tsPresented.sdHash) {
     throw new Error("sd_hash is not sha256 of the compact form ending in ~");
@@ -164,7 +164,7 @@ async function swiftIssuesTypescriptPresents(dir) {
   const keyPath = path.join(dir, "holder-b.json");
   const issued = await run(bin, ["issue", "--key-out", keyPath]);
   const stored = JSON.parse(await readFile(keyPath, "utf8"));
-  const holderKey = await importPrivateJwk({ kty: "EC", crv: "P-256", x: stored.x, y: stored.y, d: stored.d });
+  const holderKey = importPrivateJwk({ kty: "AKP", alg: "ML-DSA-65", pub: stored.pub, priv: stored.priv });
   const disclosures = [];
   for (const entry of issued.disclosures) {
     disclosures.push({
@@ -192,7 +192,7 @@ async function swiftIssuesTypescriptPresents(dir) {
     expectedVct: VCT,
     now: issued.now,
     jwksByIssuer: {
-      [ISS]: { keys: [{ kty: "EC", crv: "P-256", x: issued.issuer.x, y: issued.issuer.y, kid: issued.issuer.kid, alg: "ES256" }] },
+      [ISS]: { keys: [{ kty: "AKP", alg: "ML-DSA-65", pub: issued.issuer.pub, kid: issued.issuer.kid }] },
     },
     status: { uri: issued.statusURI, token: issued.statusToken, fetchedAt: issued.now, maxAge: 3600 },
   });
@@ -218,15 +218,14 @@ async function zlibBothWays() {
 
 async function backupBothWays() {
   const fixture = JSON.parse(await readFile(path.join(root, "vectors", "backup", "roundtrip.json"), "utf8"));
-  const x = bytesToBase64Url(new Uint8Array(32).fill(2));
-  const y = bytesToBase64Url(new Uint8Array(32).fill(3));
+  const pub = bytesToBase64Url(new Uint8Array(1952).fill(2));
   const record = {
     credentialId: "cred-cross",
     sdJwt: "example-sdjwt",
     disclosures: [{ name: "age_over_18", salt: "c2FsdC1leGFtcGxlLQ", disclosure: "ZXhhbXBsZS1kaXNjbG9zdXJl", digest: "ZXhhbXBsZS1kaWdlc3Q" }],
     holderKeyId: "holder-key-example",
-    devicePublicJwk: { kty: "EC", crv: "P-256", x, y },
-    boundPublicJwk: { kty: "EC", crv: "P-256", x, y },
+    devicePublicJwk: { kty: "AKP", alg: "ML-DSA-65", pub },
+    boundPublicJwk: { kty: "AKP", alg: "ML-DSA-65", pub },
     holderDid: "did:jwk:example",
     holderBinding: "software",
     status: { idx: 0, uri: STATUS_URI },
@@ -252,7 +251,7 @@ async function backupBothWays() {
   if (restored.credentialId !== record.credentialId || restored.sdJwt !== record.sdJwt || restored.needsReissue !== true) {
     throw new Error("swift restore of the typescript backup failed");
   }
-  if (restored.deviceX === x) throw new Error("restore reused the bound key");
+  if (restored.devicePub === pub) throw new Error("restore reused the bound key");
   console.log("backup: swift restored the typescript bundle");
   const exported = await run(bin, ["backup-export"], { phrase: fixture.phrase, exportedAt: NOW, credentials: [credential] });
   const plain = await decryptBackup(exported.bundle, { kind: "bip39", phrase: fixture.phrase });
@@ -306,18 +305,18 @@ async function batchBothWays(dir) {
   const keyPath = path.join(dir, "batch-holder.json");
   const generated = await run(bin, ["keygen", "--out", keyPath]);
   const raw = JSON.parse(await readFile(keyPath, "utf8"));
-  const holderKey = await importPrivateJwk({ kty: "EC", crv: "P-256", x: raw.x, y: raw.y, d: raw.d });
-  const publicJwk = { kty: "EC", crv: "P-256", x: raw.x, y: raw.y };
+  const holderKey = importPrivateJwk({ kty: "AKP", alg: "ML-DSA-65", pub: raw.pub, priv: raw.priv });
+  const publicJwk = { kty: "AKP", alg: "ML-DSA-65", pub: raw.pub };
   const tsProof = await openID4VCIProof("holder", publicJwk, holderKey, aud, nonce, NOW);
   const swiftProof = await run(bin, ["batch-proof", "--key", keyPath], { aud, nonce, iat: NOW });
   if (signingInput(tsProof.jwt) !== signingInput(swiftProof.proof)) {
     throw new Error("batch proof signing input differs");
   }
-  if (generated.x !== raw.x) throw new Error("keygen did not return the holder key");
+  if (generated.pub !== raw.pub) throw new Error("keygen did not return the holder key");
   const checked = await validateHolderProof(swiftProof.proof, aud, nonce, NOW);
-  if (checked.x !== raw.x || checked.y !== raw.y) throw new Error("typescript did not verify the swift proof");
+  if (checked.pub !== raw.pub) throw new Error("typescript did not verify the swift proof");
   const swiftChecked = await run(bin, ["batch-verify-proof"], { proof: tsProof.jwt, aud, nonce, now: NOW });
-  if (swiftChecked.x !== raw.x || swiftChecked.y !== raw.y) throw new Error("swift did not verify the typescript proof");
+  if (swiftChecked.pub !== raw.pub) throw new Error("swift did not verify the typescript proof");
   console.log("batch: proof signing input and signatures match");
 
   const swiftIssued = await run(bin, ["batch-issue"], {
@@ -330,8 +329,8 @@ async function batchBothWays(dir) {
   });
   const accepted = await acceptBatchCredential(
     swiftIssued.compact,
-    { keyId: "holder", jwk: { kty: "EC", crv: "P-256", x: swiftIssued.holderX, y: swiftIssued.holderY } },
-    { keysByIssuer: { [aud]: [{ kty: "EC", crv: "P-256", x: swiftIssued.issuerX, y: swiftIssued.issuerY, kid: swiftIssued.issuerKid }] }, placeholders: [] },
+    { keyId: "holder", jwk: { kty: "AKP", alg: "ML-DSA-65", pub: swiftIssued.holderPub } },
+    { keysByIssuer: { [aud]: [{ kty: "AKP", alg: "ML-DSA-65", pub: swiftIssued.issuerPub, kid: swiftIssued.issuerKid }] }, placeholders: [] },
     aud,
     `${aud}/vct/identity`,
     NOW,
@@ -342,10 +341,10 @@ async function batchBothWays(dir) {
   console.log("batch: typescript accepted the swift credential");
 
   const issuer = await generateTestIssuerKeyPair();
-  const issuerJwk = await exportPublicJwk(issuer.publicKey);
+  const issuerJwk = exportPublicJwk(issuer.publicKey);
   issuerJwk.kid = await jwkThumbprint(issuerJwk);
   const holder = await generateHolderKeyPair();
-  const holderJwk = await exportPublicJwk(holder.publicKey);
+  const holderJwk = exportPublicJwk(holder.publicKey);
   const credential = await issueSdJwtVc({
     issuerKey: issuer.privateKey,
     issuerKid: issuerJwk.kid,
@@ -364,13 +363,11 @@ async function batchBothWays(dir) {
   const swiftAccepted = await run(bin, ["batch-accept"], {
     compact: credential.compact,
     keyId: "holder",
-    x: holderJwk.x,
-    y: holderJwk.y,
+    pub: holderJwk.pub,
     iss: aud,
     vct: `${aud}/vct/identity`,
     now: NOW,
-    issuerX: issuerJwk.x,
-    issuerY: issuerJwk.y,
+    issuerPub: issuerJwk.pub,
     issuerKid: issuerJwk.kid,
     placeholder: false,
   });

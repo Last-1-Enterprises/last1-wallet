@@ -1,6 +1,7 @@
 import { sha256Base64Url } from "../encoding.js";
 import { WalletError } from "../errors.js";
 import { signJwt } from "../jwt.js";
+import type { Mldsa65Key } from "../mldsa.js";
 import type { DisclosureRecord } from "../types.js";
 import { sdHashInput } from "./disclosure.js";
 
@@ -15,7 +16,7 @@ export async function presentSdJwt(options: {
   sdJwt: string;
   disclosures: readonly DisclosureRecord[];
   disclose: readonly string[];
-  holderPrivateKey: CryptoKey;
+  holderPrivateKey: Mldsa65Key;
   aud: string;
   nonce: string;
   iat: number;
@@ -33,7 +34,7 @@ export async function presentSdJwt(options: {
   const sdHash = await sha256Base64Url(sdJwtPart);
   // Claim order is aud, nonce, iat, sd_hash so Last1 ID presentation checks accept the KB-JWT.
   const kbJwt = await signJwt(
-    { alg: "ES256", typ: "kb+jwt" },
+    { alg: "ML-DSA-65", typ: "kb+jwt" },
     { aud: options.aud, nonce: options.nonce, iat: options.iat, sd_hash: sdHash },
     options.holderPrivateKey,
   );

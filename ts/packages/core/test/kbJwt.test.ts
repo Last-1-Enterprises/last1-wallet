@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { createHash, createPublicKey, timingSafeEqual, verify, type KeyObject } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { describe, it } from "node:test";
 import { base64UrlToUtf8 } from "../src/encoding.js";
-import { exportPublicJwk, generateHolderKeyPair, generateTestIssuerKeyPair } from "../src/es256.js";
+import { exportPublicJwk, generateHolderKeyPair, generateTestIssuerKeyPair, importPublicJwk as importAkp, ML_DSA_65_PUBLIC_KEY_BYTES, ML_DSA_65_SIGNATURE_BYTES, verifyMlDsa65 } from "../src/mldsa.js";
 import { didJwk, jwkThumbprint } from "../src/jwk.js";
 import { verifyJwt } from "../src/jwt.js";
 import { issueSdJwtVc } from "../src/sdjwt/issue.js";
@@ -15,7 +15,7 @@ const NOW = 1_763_000_000;
 
 /**
  * KB-JWT shape Last1 ID's presentation check accepts.
- * Independent port pinned to last1.id 8c3affd3e59a7d9937df8d07edcb4ea651dec3b4.
+ * Independent lattice-only port. It is not Last1 ID source.
  * The port below must keep every failure code that check returns.
  */
 describe("KB-JWT presentation check", () => {
@@ -59,7 +59,7 @@ describe("KB-JWT presentation check", () => {
     const kb = presented.presentation.slice(presented.sdJwtPart.length);
     const [headerPart, payloadPart, signaturePart] = kb.split(".");
     assert.ok(headerPart && payloadPart && signaturePart);
-    assert.equal(base64UrlToUtf8(headerPart), JSON.stringify({ alg: "ES256", typ: "kb+jwt" }));
+    assert.equal(base64UrlToUtf8(headerPart), JSON.stringify({ alg: "ML-DSA-65", typ: "kb+jwt" }));
     assert.equal(
       base64UrlToUtf8(payloadPart),
       JSON.stringify({ aud: AUD, nonce: NONCE, iat: NOW, sd_hash: digest }),
@@ -128,8 +128,7 @@ describe("KB-JWT presentation check", () => {
       nonce: NONCE,
       iat: NOW,
     });
-    const issuerKey = importPublicJwk(issuerJwk)?.key;
-    assert.ok(issuerKey);
+    const issuerKey = importAkp(issuerJwk);
     const checked = verifySdjwtPresentation({
       presentation: presented.presentation,
       issuerKey,
@@ -140,8 +139,7 @@ describe("KB-JWT presentation check", () => {
     assert.equal(checked.ok, true);
     if (checked.ok) {
       assert.equal(checked.holderBinding, "software");
-      assert.equal(checked.cnf.x, holderJwk.x);
-      assert.equal(checked.cnf.y, holderJwk.y);
+      assert.equal(checked.cnf.pub, holderJwk.pub);
     }
     const unbound = await issueSdJwtVc({
       issuerKey: issuer.privateKey,
@@ -191,10 +189,9 @@ describe("KB-JWT presentation check", () => {
 });
 
 /**
- * Independent port of Last1 ID's SD-JWT presentation check.
- * Pinned to last1.id commit 8c3affd3e59a7d9937df8d07edcb4ea651dec3b4,
- * the revision that last set these presentation-check bytes.
+ * Independent lattice-only port of Last1 ID's SD-JWT presentation check.
  * Helpers are inlined here; they are not copies of Last1 ID source.
+ * Issuer and KB-JWT checks require alg ML-DSA-65 and a 3309-byte signature.
  */
 type PresentationCode =
   | "malformed"
@@ -207,17 +204,15 @@ type PresentationCode =
   | "bad_holder_binding";
 
 type PresentationResult =
-  | { ok: true; holderBinding: "hardware" | "software"; cnf: { kty: "EC"; crv: "P-256"; x: string; y: string } }
+  | { ok: true; holderBinding: "hardware" | "software"; cnf: { kty: "AKP"; alg: "ML-DSA-65"; pub: string } }
   | { ok: false; code: PresentationCode };
 
 const KB_FUTURE_SKEW_SECONDS = 60;
 const KB_MAX_AGE_SECONDS = 600;
-const P256_P = BigInt("0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
-const P256_B = BigInt("0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b");
 
 function verifySdjwtPresentation(input: {
   presentation: string;
-  issuerKey: KeyObject;
+  issuerKey: Uint8Array;
   expectedAud: string;
   expectedNonce: string;
   nowSec: number;
@@ -230,7 +225,7 @@ function verifySdjwtPresentation(input: {
   const disclosures = parts.slice(1, -1);
   if (disclosures.some((part) => part.length === 0 || part.includes("."))) return { ok: false, code: "malformed" };
   if (disclosures.some((disclosure) => decodeDisclosure(disclosure)?.[1] === "cnf")) return { ok: false, code: "selective_cnf" };
-  const issuerJwt = verifyEs256Jwt(parts[0], input.issuerKey, "dc+sd-jwt");
+  const issuerJwt = verifyMlDsa65Jwt(parts[0], input.issuerKey, "dc+sd-jwt");
   if (!issuerJwt) return { ok: false, code: "bad_issuer" };
   const cnf = cnfJwk(issuerJwt.payload.cnf);
   if (!cnf) return { ok: false, code: "missing_cnf" };
@@ -238,7 +233,7 @@ function verifySdjwtPresentation(input: {
   if (holderBinding !== "hardware" && holderBinding !== "software") return { ok: false, code: "bad_holder_binding" };
   const holder = importPublicJwk(cnf);
   if (!holder) return { ok: false, code: "missing_cnf" };
-  const kb = verifyEs256Jwt(kbJwt, holder.key, "kb+jwt");
+  const kb = verifyMlDsa65Jwt(kbJwt, holder.key, "kb+jwt");
   if (!kb) return { ok: false, code: "bad_kb" };
   if (typeof kb.payload.aud !== "string" || kb.payload.aud !== input.expectedAud) return { ok: false, code: "bad_kb" };
   if (typeof kb.payload.nonce !== "string" || kb.payload.nonce !== input.expectedNonce) return { ok: false, code: "bad_kb" };
@@ -266,44 +261,25 @@ function decodeDisclosure(disclosure: string): unknown[] | null {
   }
 }
 
-function cnfJwk(cnf: unknown): { kty: "EC"; crv: "P-256"; x: string; y: string } | null {
+function cnfJwk(cnf: unknown): { kty: "AKP"; alg: "ML-DSA-65"; pub: string } | null {
   if (!cnf || typeof cnf !== "object" || Array.isArray(cnf)) return null;
   return importPublicJwk((cnf as { jwk?: unknown }).jwk)?.jwk ?? null;
 }
 
-function importPublicJwk(value: unknown): { key: KeyObject; jwk: { kty: "EC"; crv: "P-256"; x: string; y: string } } | null {
+function importPublicJwk(value: unknown): { key: Uint8Array; jwk: { kty: "AKP"; alg: "ML-DSA-65"; pub: string } } | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const jwk = value as Record<string, unknown>;
   if (["d", "p", "q", "dp", "dq", "qi", "k", "priv"].some((member) => member in jwk)) return null;
-  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") return null;
-  const x = Buffer.from(jwk.x, "base64url");
-  const y = Buffer.from(jwk.y, "base64url");
-  if (!p256PointOnCurve(x, y)) return null;
-  try {
-    return {
-      key: createPublicKey({ key: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, format: "jwk" }),
-      jwk: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y },
-    };
-  } catch {
-    return null;
-  }
-}
-
-function p256PointOnCurve(x: Buffer, y: Buffer): boolean {
-  if (x.length !== 32 || y.length !== 32) return false;
-  const xN = BigInt(`0x${x.toString("hex")}`);
-  const yN = BigInt(`0x${y.toString("hex")}`);
-  if (xN >= P256_P || yN >= P256_P) return false;
-  const mod = (value: bigint) => {
-    const remainder = value % P256_P;
-    return remainder >= 0n ? remainder : remainder + P256_P;
+  if (jwk.kty !== "AKP" || jwk.alg !== "ML-DSA-65" || typeof jwk.pub !== "string") return null;
+  const pub = Buffer.from(jwk.pub, "base64url");
+  if (pub.length !== ML_DSA_65_PUBLIC_KEY_BYTES) return null;
+  return {
+    key: new Uint8Array(pub),
+    jwk: { kty: "AKP", alg: "ML-DSA-65", pub: jwk.pub },
   };
-  const y2 = mod(yN * yN);
-  const rhs = mod(mod(mod(xN * xN) * xN) + mod(-3n * xN) + P256_B);
-  return y2 === rhs;
 }
 
-function verifyEs256Jwt(token: string, publicKey: KeyObject, expectedTyp: string): { payload: Record<string, unknown> } | null {
+function verifyMlDsa65Jwt(token: string, publicKey: Uint8Array, expectedTyp: string): { payload: Record<string, unknown> } | null {
   const parts = token.split(".");
   if (parts.length !== 3 || parts.some((part) => part.length === 0)) return null;
   let header: Record<string, unknown>;
@@ -314,10 +290,10 @@ function verifyEs256Jwt(token: string, publicKey: KeyObject, expectedTyp: string
   } catch {
     return null;
   }
-  if (header.alg !== "ES256" || header.typ !== expectedTyp) return null;
+  if (header.alg !== "ML-DSA-65" || header.typ !== expectedTyp) return null;
   const signature = Buffer.from(parts[2], "base64url");
-  if (signature.length !== 64) return null;
-  const ok = verify("sha256", Buffer.from(`${parts[0]}.${parts[1]}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, signature);
+  if (signature.length !== ML_DSA_65_SIGNATURE_BYTES) return null;
+  const ok = verifyMlDsa65(publicKey, new TextEncoder().encode(`${parts[0]}.${parts[1]}`), new Uint8Array(signature));
   return ok ? { payload } : null;
 }
 
