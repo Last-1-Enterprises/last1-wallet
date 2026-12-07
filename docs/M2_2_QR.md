@@ -42,7 +42,7 @@ The holder animates the frames. The verifier accepts them in any order and waits
 
 ## Trust
 
-Verification does not trust keys stored on credentials in this wallet. The issuer allow-list is `Trust/issuers.json` in Last1WalletCore. Each real entry is an `iss`, a `kid`, and the pinned ML-DSA-65 AKP `pub`. A row with `placeholder: true` is loaded and then ignored. The bundled file has one placeholder for `https://auth.last1.id`. Replace that row with the published production key. The app does not invent one.
+Verification does not trust keys stored on credentials in this wallet. The issuer allow-list is `Trust/issuers.json` in Last1WalletCore. Each real entry is an `iss`, a `kid`, and the pinned ML-DSA-65 AKP `pub`. A row with `placeholder: true` is loaded and then ignored. The bundled file pins production last1.id as `https://auth.last1.id` with the published last1 / cred / mldsa65 / v1 name. The app does not invent a key.
 
 A debug build also trusts one fixed test issuer, `https://example.test`, used only by the simulator test credential. That key is a software ML-DSA-65 key from a fixed 32-byte seed. Release builds do not include it.
 
