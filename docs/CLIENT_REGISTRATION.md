@@ -62,14 +62,26 @@ Pinned production OAuth key:
 | thumbprint | `jvtvJTxjUefN5iVa5503I61MxuNAtKy7aU5Ahox7ZgU` |
 | unpublished | `false` |
 
-`GET https://auth.last1.id/.well-known/jwt-vc-issuer` returned `keys: []` on an earlier fetch. Fetched live on 2026-12-05, it still published a classical credential key. This wallet does not pin that key. The bundled `issuers.json` credential row for `https://auth.last1.id` is a placeholder until a production ML-DSA-65 AKP key is published (`kid`, `pub`, RFC 7638 thumbprint of `alg`/`kty`/`pub`).
+Production last1.id SD-JWT VC is pinned in `issuers.json` (`placeholder: false`). Fetched live on 2026-12-07 from `https://auth.last1.id/.well-known/jwt-vc-issuer`. Issuer `https://auth.last1.id`. The published name is assembled as last1 / cred / mldsa65 / v1. The row stores the 1952-byte ML-DSA-65 `pub` and the RFC 7638 digest of `alg`, `kty`, and `pub`. This wallet does not pin ES256 or P-256 credential keys.
+
+Pinned production credential key:
+
+| Field | Value |
+| --- | --- |
+| iss | `https://auth.last1.id` |
+| kid | last1 / cred / mldsa65 / v1 |
+| alg | `ML-DSA-65` |
+| kty | `AKP` |
+| pub | 1952-byte ML-DSA-65 public key in `issuers` |
+| digest | RFC 7638 of `alg`/`kty`/`pub` on that row |
+| placeholder | `false` |
 
 ## Rotation
 
 Ship the next kid in the app before the server signs with it.
 
 1. Publish the next public key in the JWKS beside the current key. Do not sign with it yet. Keep only public members (`kty`, `alg`, `use`, `kid`, `pub`). Do not print or commit a private key.
-2. Ship an app update that pins the new kid and thumbprint and still pins the current kid. Update the constants in `IssuerTrustTests`.
+2. Ship an app update that pins the new kid and digest and still pins the current kid. Update the `issuers.json` row. The tests recompute the digest from `pub`.
 3. After that app is available, switch the server to the new kid.
 4. Later, ship an app that drops the old kid, then remove the old key from the JWKS.
 

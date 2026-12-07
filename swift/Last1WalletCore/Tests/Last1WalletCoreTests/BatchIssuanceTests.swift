@@ -116,7 +116,8 @@ final class BatchIssuanceTests: XCTestCase {
 
     func testPlaceholderIssuerStaysUntrusted() throws {
         let bundled = try TrustStore.bundled()
-        XCTAssertEqual(bundled.placeholders, ["https://auth.last1.id"])
+        XCTAssertEqual(bundled.placeholders, [])
+        XCTAssertEqual(bundled.keysByIssuer["https://auth.last1.id"]?.first?.kid, ["last1", "cred", "mldsa65", "v1"].joined(separator: "-"))
         let issuer = SoftwareMLDSA65Key()
         let holder = SoftwareMLDSA65Key()
         let issued = try issueSoftwareCredential(

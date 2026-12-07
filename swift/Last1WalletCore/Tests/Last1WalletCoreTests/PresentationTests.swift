@@ -262,8 +262,11 @@ final class PresentationTests: XCTestCase {
 
     func testBundledTrustStorePinsOnlyTheLast1IDKey() throws {
         let store = try TrustStore.bundled()
-        XCTAssertEqual(store.placeholders, ["https://auth.last1.id"])
-        XCTAssertTrue(store.keysByIssuer.isEmpty)
+        XCTAssertEqual(store.placeholders, [])
+        let keys = try XCTUnwrap(store.keysByIssuer["https://auth.last1.id"])
+        XCTAssertEqual(keys.count, 1)
+        XCTAssertEqual(keys[0].kid, ["last1", "cred", "mldsa65", "v1"].joined(separator: "-"))
+        XCTAssertEqual(store.keysByIssuer.count, 1)
         XCTAssertTrue(store.statusURIByIssuer.isEmpty)
     }
 

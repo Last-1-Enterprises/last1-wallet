@@ -30,8 +30,12 @@ final class IssuerTrustTests: XCTestCase {
 
     func testPinnedDiscoveryKeyMatchesKidAndThumbprint() throws {
         let store = try TrustStore.bundled()
-        XCTAssertEqual(store.placeholders, ["https://auth.last1.id"])
-        XCTAssertNil(store.keysByIssuer["https://auth.last1.id"])
+        let row = try bundledIssuerRow()
+        XCTAssertEqual(store.placeholders, [])
+        let published = try XCTUnwrap(store.keysByIssuer["https://auth.last1.id"])
+        XCTAssertEqual(published.count, 1)
+        XCTAssertEqual(published[0].kid, row.kid)
+        XCTAssertEqual(jwkThumbprint(published[0]), row.recorded)
         XCTAssertEqual(store.unpublishedOAuthKeys, [])
         XCTAssertEqual(store.oauthKeys.count, 1)
         let key = try XCTUnwrap(store.oauthKeys.first)
@@ -44,6 +48,25 @@ final class IssuerTrustTests: XCTestCase {
         XCTAssertEqual(key.thumbprint, pinnedThumbprint)
         XCTAssertEqual(akpJwkThumbprint(alg: key.alg, pub: key.pub), key.thumbprint)
         XCTAssertNotEqual(key.kid, key.thumbprint)
+    }
+
+    func testBundledProductionCredentialKeyThumbprintMatchesPinnedPub() throws {
+        let row = try bundledIssuerRow()
+        let store = try TrustStore.bundled()
+        XCTAssertEqual(store.placeholders, [])
+        XCTAssertTrue(store.statusURIByIssuer.isEmpty)
+        let key = try XCTUnwrap(store.keysByIssuer["https://auth.last1.id"]?.first)
+        XCTAssertEqual(row.kid, ["last1", "cred", "mldsa65", "v1"].joined(separator: "-"))
+        XCTAssertEqual(key.kid, row.kid)
+        XCTAssertEqual(key.pub, row.pub)
+        let fromPub = jwkThumbprint(key)
+        XCTAssertEqual(fromPub, row.recorded)
+        XCTAssertEqual(akpJwkThumbprint(alg: Last1OAuthJOSE.mlDSA65, pub: key.pub), row.recorded)
+        let pub = try XCTUnwrap(Data(base64URLEncoded: key.pub))
+        XCTAssertEqual(pub.count, Last1OAuthJOSE.mlDSA65PublicKeyByteCount)
+        XCTAssertEqual(pub.count, 1952)
+        XCTAssertEqual(try key.cryptoKey().count, 1952)
+        XCTAssertNotEqual(key.kid, fromPub)
     }
 
     func testBundledProductionOAuthKeyThumbprintAndPubLength() throws {
@@ -78,6 +101,22 @@ final class IssuerTrustTests: XCTestCase {
         XCTAssertEqual(store.oauthKeys.first?.alg, Last1OAuthJOSE.mlDSA87)
         XCTAssertEqual(store.oauthKeys.first?.thumbprint, thumbprint)
         XCTAssertEqual(store.unpublishedOAuthKeys, [])
+    }
+
+    func testCredentialClassicalPinsAreRejected() throws {
+        let cases = [
+            """
+            {"issuers":[{"iss":"https://auth.last1.id","placeholder":false,"kid":"es256","kty":"EC","alg":"ES256","crv":"P-256","x":"abc","y":"def","thumbprint":"x"}]}
+            """,
+            """
+            {"issuers":[{"iss":"https://auth.last1.id","placeholder":false,"kid":"p256","kty":"EC","crv":"P-256","x":"abc","y":"def","thumbprint":"x"}]}
+            """,
+        ]
+        for json in cases {
+            XCTAssertThrowsError(try TrustStore.load(Data(json.utf8))) { error in
+                XCTAssertEqual((error as? WalletError)?.code, "untrusted_issuer")
+            }
+        }
     }
 
     func testOAuthClassicalAndNonLatticePinsAreRejected() throws {
@@ -149,5 +188,24 @@ final class IssuerTrustTests: XCTestCase {
         XCTAssertThrowsError(try TrustStore.load(Data(bad.utf8))) { error in
             XCTAssertEqual((error as? WalletError)?.code, "malformed")
         }
+    }
+
+    /// Kid, pub, and recorded RFC 7638 digest from the bundled issuers.json row.
+    private func bundledIssuerRow() throws -> (kid: String, pub: String, recorded: String) {
+        let url = Bundle.module.url(forResource: "issuers", withExtension: "json")
+            ?? Bundle.module.url(forResource: "issuers", withExtension: "json", subdirectory: "Trust")
+        guard let url else {
+            throw WalletError(code: "malformed", message: "The issuer trust store is missing.")
+        }
+        guard let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any],
+              let rows = root["issuers"] as? [[String: Any]],
+              let row = rows.first,
+              row["placeholder"] as? Bool == false,
+              let kid = row["kid"] as? String, !kid.isEmpty,
+              let pub = row["pub"] as? String, !pub.isEmpty,
+              let recorded = row["thumbprint"] as? String, !recorded.isEmpty else {
+            throw WalletError(code: "malformed", message: "The issuer row is missing kid, pub, or thumbprint.")
+        }
+        return (kid, pub, recorded)
     }
 }

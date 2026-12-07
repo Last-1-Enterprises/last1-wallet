@@ -2,9 +2,16 @@
   "issuers": [
     {
       "iss": "https://auth.last1.id",
-      "placeholder": true,
+      "placeholder": false,
       "source": "https://auth.last1.id/.well-known/jwt-vc-issuer",
-      "todo": "Pin the production ML-DSA-65 credential issuer key (kid, pub, RFC 7638 thumbprint of alg/kty/pub) and set placeholder to false. last1.id has no production ML-DSA credential key yet. The OAuth id_token key in oauth_jwks is already ML-DSA-65."
+      "fetched": "2026-12-07",
+      "kty": "AKP",
+      "alg": "ML-DSA-65",
+      "kid": "last1-cred-mldsa65-v1",
+      "pub": "Ta8pZM7ELeRm_dF2Gmc84Lj8E5OlqOPBT5e4MKCWmoK17DjpSNMcTwY4puLoJhUmcxWFRvfc0aYmEawahRB0onTs_uJ5Qhy8VbqTR2wbtTwuz49ja02dMJ_NFbR7YXCp1dp9_6AiuX0-NhFxjWpqE43nW1xT3FH8bMIgajnQGObYmNKwsdJBbJSpSEPnKLo0fn21p3wfOmaCqMHL2jKMLHX8Klp_mpZ4sb7u_GW_Yj_3Rj2h1ny8uKE6y_5dXhkFNtYYB6yE1bDr-qJrxhLif9IRJxwJB-au4HgXIR70vjB2hngh2MfCAWHCg655kgh1-2DykFuq2CYyBj3X8zWsAhVS8XH2p5So4fM9Y9VoOVE8_SeG6BL3ktHaQc8ZUEq1aNx3VGNCCLz0WwF1S8s3Ueuu_4eQwd1Daxyix_SV0IXsGakQCRKo9dDNKJcJ71NZvgaSOJgFmUTH4w6ElDXWqF0cxc7IVeLq0yyy97myXYRCMOjfRHnWBh1n0iiPkuqhxu0mCIvsb36DyHtoUkmG_E8fFNRuu1ibQRsplmhhm9_xWkKHQUhKMbR03SIsZ1StDmtC2AIFbxuyecEddg4E9XtP7qhFN9ylg39zBytjA4_vLoF6eOcw7K6ZrIYEKfzx0_dhU8ALeyJnvetR5MW6JJkxXmb-hdK9eC_mWPxmERgRgNe0u9ULXWWEfnGdw0blOXkyI7bzTnIg18UwDU9T93X1A4VeUqmbcrFFWeNOm1oCHdJrXvPFM6KYi6GHzOlrnVe0pGWhIrC4FPrjkQt76yUkpkX39-S9oq7Xd8XWMQrqdNqrxhqZISr6vQfws5lbFBgTxIOESEBhPD6F9SJ8Zp0YQvlSbsUTwUkVdaWwFyVLeKfFoYuQqbIESHAObj61gUibX_ZM5wA_4_L1o3RjUz0vyIK4eTb-3zMzPoVDJ--rK0iXRFfmpNYt9_36BZiQZX_AClH2Ymlaaf7Lq9VU10gpQLJPUWahd7dV0bYLMkLtzGlDS6h3UgsBj4X47wQTZC8ihJR6HpzrIcw-IkXsi1SYS_0BtFEP5HNzhYRK37r85wTGYA_1W2Zkex2qwUvMMtrY9IZNb0y35_th4xkqFMd-x8oUBli6o-I-n5-jdZxzR0SizbYtxz1Q5-Nl0qV-xkerUW9kHMcaW8xX8tN6OZ61TuroT08zFrdzKEsnNj3sl1F31PuRZsS2hUdvVTe-An04uF84smgyZoHX2kEWfV3akU6WPIofhq5D6UbnSVSwI2e1ni8nffjgyW_7HAcDNo2igLfaIq_udwU3k6-yqaQZKiz_OwzlVBVwsDK1ep3CfdEK6Cvx_b2fSbhE6A-mGlDErbvQHG5VFMjrvBfgyybAKtviyM_FbfVFDjonZl5mFOZHpDtq5kT_mL5UB3cSZBIWv2iDGrHuZUlS01_X_SNRbrNZ3DbGaqYQzzXG6DdXwcN3XNnv7A_qeNFK7skK_P2dnz9iBp_KCgx08jg_9VDJi0BemLEXwBZzG1jpN0ZJZ9KeLtgjlgyE9Tc1s4oWdGRZngtUu96RFmDio1muuZrS_He6arFQLzKeku_nz5nlrBo4_2CvDm1gW5bEyICPlQ5UQHFTUQ-0vFw7sjVq0ax6x-hqmC7ZZpUQLjk8SnwDKWVFx0WjVPJvzq9IImwbWy9NNe7w4D1WiWyS0FRY3uFBNW002fIhfG5nK15ybsa5XpIt5TxYZO__XmOHK08_QHkE0mZQ16URTteQ-Gpk53UjE_TLu5smMKj6yBKXbZR2MOXwJMZa5RIre6s-9X9jdM_NGAh_dHtJ7SLiOiNReS3oeVnLovgP0uz9X74ZB2K7RSzJyik80PUtvQ60vDCs_cYvjSMPwZD0u-_5nj7mEzHurgJIjlylDAIMRBWa-gWmN_vOHUpWVqiV6hLgKIq72ck0DQ0cG0sr3owV66Ajd8BuyBt2jJdu-wWiX_doDWHQJjVL-cxh-aeUPHOoZKcapXDbRe8cF42MBxeJ3ZzXE4_acrLi4LYtY0WTojgV58ivam4nqW8qlPWE44PHS7JDyKAe-IXXe1N7hTK-hb0R4brzFd0yP9nY9VimSJcnINtJxHLYYEz0x_C7xovZt4As8Pt-wvs84QdT1Er1E94rKTGTK39XaVdl58eRehugQFNBJBcVeKsUsDuOlfM1_pp3nukK46g-CjwZMTGwMelt2KCU-NNRb-VbeZ-7s6yktSMCbwPbZC3QLtGiD7VI6uz8NDn391t7dGQdcUwxGzeSpDhTRuFnWj4zj_ZOOHTPFrSP0h2sf2ZjUfpmKD-kn8molovQcQhXwC7pmS_mkA6fCZ7lycf0XkUXTt-98-q1R5DIiI-PaQfDwBGVuPVZVmKzmDt7iwPspRWezgpOK1Hy_6exJ4TfcqFiAhn8BFrfdLy7r1-n3wJ1S03YTyml8ZzAq1xZjSJHI_CHH54cSA5U88LTXiXKYX0lz-2Sh0utQ7efJSPkhfBIzy-jEGXBDCzcmsIFVmWSNIzaFxBvMfNbpNUhOold6S4zEq38cqZ5w0cCySCbtS4nS3Wk0HtTUi0ANBcMR7Ue1bm2I6YeIsGh70x-lQfKrK5Yq8eCPI4lEoQ",
+      "thumbprint": "Nljzcb93GZoq9KXPiEulXFN5WgDqB0EAvzs0V9fdSpw",
+      "statusURI": "",
+      "note": "PRODUCTION last1.id ML-DSA-65 SD-JWT VC issuer key, kid last1-cred-mldsa65-v1. Fetched from https://auth.last1.id/.well-known/jwt-vc-issuer. Pinned by pub (1952 bytes) and RFC 7638 thumbprint of {\"alg\":\"ML-DSA-65\",\"kty\":\"AKP\",\"pub\":\"<pub>\"}. Never commit a private seed."
     }
   ],
   "oauth_jwks": [
