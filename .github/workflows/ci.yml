@@ -6,12 +6,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Self-hosted l1e runners. Fork pull requests run the workflow file from the
-# fork, so the job `if:` below is defense in depth for same-repo branches. It
-# cannot stop a fork from deleting the guard. Before this repository is public,
-# restrict the l1e runner groups to this repository and selected workflows, and
-# require approval for all outside collaborators' workflows. Do not add
-# pull_request_target. Do not move these jobs to GitHub-hosted runners.
+# Public repository CI. GitHub-hosted runners only, so outside pull requests can
+# run without reaching any Last1 machine. No secrets are used. Do not add
+# pull_request_target and do not move these jobs to Last1-owned runners.
+# This file is published from public-overlay/ in the private source repository.
 permissions:
   contents: read
 
@@ -21,8 +19,7 @@ concurrency:
 
 jobs:
   typescript:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, l1e-linux]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,16 +34,13 @@ jobs:
       - run: npm test
         env:
           npm_config_cache: ${{ runner.temp }}/npm-cache
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
       - name: Browser tests
-        run: bash scripts/playwright-linux.sh
-        env:
-          npm_config_cache: ${{ runner.temp }}/npm-cache
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
-          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "120000"
+        run: npm run test:browsers
 
   swift:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, l1e-mac]
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,8 +85,7 @@ jobs:
         run: node scripts/cross-language.mjs
 
   ios-app:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, l1e-mac]
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

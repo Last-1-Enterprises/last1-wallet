@@ -377,7 +377,7 @@ final class BrandScreenshotUITests: XCTestCase {
 }
 
 /// SwiftUI toolbars expose an identifier on the bar-item wrapper and the inner
-/// button. On l1e-mac the wrapper is first, and tapping it does not run the action.
+/// button. On the CI Mac the wrapper is first, and tapping it does not run the action.
 private func tapToolbarButton(_ app: XCUIApplication, _ identifier: String) {
     let matches = app.buttons.matching(identifier: identifier)
     XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 5), identifier)
