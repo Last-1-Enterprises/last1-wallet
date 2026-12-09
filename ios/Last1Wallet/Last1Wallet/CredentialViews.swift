@@ -116,7 +116,7 @@ struct CredentialListView: View {
                         Image(systemName: "gearshape")
                             .frame(minWidth: BrandSpace.tap, minHeight: BrandSpace.tap)
                     }
-                    .accessibilityLabel("Security settings")
+                    .accessibilityLabel("Settings")
                     .accessibilityIdentifier("settings.open")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -364,11 +364,12 @@ struct SecuritySettingsView: View {
                 Text("This key signs what you share from this device. It is not in the backup.")
                     .font(BrandFont.footnote)
             }
+            AccountSections(model: model)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(BrandColor.background)
-        .navigationTitle("Security")
+        .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("settings.security")
         .onAppear {

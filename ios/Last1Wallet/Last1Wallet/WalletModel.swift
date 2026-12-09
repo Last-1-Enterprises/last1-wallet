@@ -1369,6 +1369,51 @@ final class WalletModel: ObservableObject {
         )
     }
 
+    /// Erases this wallet from this iPhone: credentials, holder keys, the store
+    /// key, Face ID unlock, saved passkeys, and the backup bundle inside the app.
+    /// A backup the person saved to Files stays where they put it. Used after
+    /// Last1 ID account deletion (App Store guideline 5.1.1(v)) and on its own.
+    func eraseWallet() {
+        records = nil
+        requests = nil
+        openRequest = nil
+        statusCache = [:]
+        statusCheckedAt = [:]
+        revokingBatches = []
+        authorization = OAuthAuthorization()
+        webAuth = nil
+        issuanceRequested = false
+        issuanceInFlight = false
+        authorizationReturned = false
+
+        for record in (try? passkeyStore.list()) ?? [] {
+            PasskeyIdentitySync.remove(record)
+        }
+        passkeyStore.reset()
+        WalletFiles.deleteRecordKey(environment)
+        WalletFiles.discardLegacyPasskeyState(environment)
+        WalletFiles.deleteDeviceUnlock(environment)
+        BackupKeyStore.delete(service: environment.backupService)
+        WalletFiles.reset(environment)
+
+        credentials = []
+        identityBatches = []
+        savedPasskeys = []
+        faceIDUnlockEnabled = false
+        unlockMessage = nil
+        backupNudge = nil
+        statusMessage = nil
+        passkeyListMessage = nil
+        authorizationMessage = nil
+        issuanceMessage = nil
+        verifierID = ""
+        verifierRequestQR = ""
+        verifierRequestCode = ""
+        verifierRequestExpiresAt = nil
+        notice = nil
+        stage = .onboarding
+    }
+
     private func enterRecovery(_ message: String) {
         notice = message
         faceIDUnlockEnabled = WalletFiles.deviceUnlockWrapExists(environment)
