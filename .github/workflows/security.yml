@@ -1,23 +1,45 @@
 name: Security
 
-# Pins last1-security single-job scan (squash 495fd7b).
-# Do not pass runs-on: the reusable workflow defaults to the self-hosted
-# l1e-linux / l1e-scan pool. Jobs are Linux-only.
-# Fork PRs are skipped. The reusable workflow is not given secrets.
-# Do not add pull_request_target. Do not pass secrets to the reusable workflow.
+# Public repository security checks on GitHub-hosted runners. No secrets.
+# Do not add pull_request_target. This file is published from public-overlay/
+# in the private source repository.
 
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "41 6 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  security:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    uses: Last-1-Enterprises/last1-security/.github/workflows/security.yml@1886dbb8994e8d3674211f9b2f2223a6bf5b633d
-    with:
-      package_manager: npm
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install gitleaks (version checked by the Go checksum database)
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Scan the history for secrets
+        run: gitleaks git . --config .gitleaks.toml --no-banner --redact --verbose
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high

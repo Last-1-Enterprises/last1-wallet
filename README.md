@@ -105,7 +105,7 @@ The BIP-39 English wordlist is vendored from [bitcoin/bips](https://github.com/b
 ## What is implemented
 
 - Repository layout, Apache-2.0 license, this README, and `SECURITY.md`.
-- CI for Node 22, Playwright (Chromium and WebKit), the Swift package, and the iOS app on self-hosted `[self-hosted, l1e-linux]` and `[self-hosted, l1e-mac]` runners. Fork pull requests are skipped so they never reach those machines.
+- CI for Node 22, Playwright (Chromium and WebKit), the Swift package, and the iOS app. See `.github/workflows/`.
 - Shared vectors: RFC 9901 disclosure and reconstruct examples, the Appendix A.3 SD-JWT+KB presentation, and generated SD-JWT VC presentations (valid, revoked, stale, and an unlinkable pair). Compact JWTs are stored as header, payload, and signature segments. The tests join them before verification. The files contain public keys only.
 - TypeScript issuer (test only), holder, verifier, status cache, IndexedDB and memory keystores, IndexedDB and memory vaults, and backup/restore. `omitKid` is not on the package export. A test file imports it from the issuer module.
 - Swift Secure Enclave key store with a simulator-only software fallback, GRDB plus AES-GCM credential store, SD-JWT verification and presentation, a 1-bit status reader, `EncryptedVault` for the version 2 blob, and backup export/restore.
@@ -142,3 +142,7 @@ Negative KB-JWT cases (wrong `aud`, wrong `nonce`, swapped disclosures so `sd_ha
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+
+## Contributing
+
+Last-1-Enterprises/last1-wallet is published from Last1's internal wallet repository by an automated one-way export. Every change reaches it as a sync pull request. Issues and pull requests are welcome there. An accepted pull request is applied upstream and comes back in the next sync. Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).

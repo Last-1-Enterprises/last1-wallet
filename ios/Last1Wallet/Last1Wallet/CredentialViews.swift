@@ -106,7 +106,7 @@ struct CredentialListView: View {
             .accessibilityIdentifier("credentials.list")
             .navigationTitle("Credentials")
             .navigationBarTitleDisplayMode(.inline)
-            // NavigationLink in the toolbar does not push on l1e-mac (iOS 26).
+            // NavigationLink in the toolbar does not push on the CI Mac (iOS 26).
             // A Button that appends to the stack path does.
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
