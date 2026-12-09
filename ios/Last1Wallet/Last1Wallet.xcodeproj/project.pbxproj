@@ -19,6 +19,8 @@
 		A10000000000000000000083 /* QRImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000073 /* QRImage.swift */; };
 		A10000000000000000000084 /* QRScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000074 /* QRScanner.swift */; };
 		A100000000000000000000F2 /* WalletQR.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F1 /* WalletQR.swift */; };
+		A100000000000000000000F6 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F5 /* AccountView.swift */; };
+		A100000000000000000000F8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F7 /* PrivacyInfo.xcprivacy */; };
 		A100000000000000000000A2 /* PasskeyAuthorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A1 /* PasskeyAuthorization.swift */; };
 		A100000000000000000000E2 /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000E1 /* Brand.swift */; };
 		A100000000000000000000A4 /* PasskeyUnlockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A3 /* PasskeyUnlockTests.swift */; };
@@ -112,6 +114,8 @@
 		A10000000000000000000073 /* QRImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRImage.swift; sourceTree = "<group>"; };
 		A10000000000000000000074 /* QRScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
 		A100000000000000000000F1 /* WalletQR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQR.swift; sourceTree = "<group>"; };
+		A100000000000000000000F5 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
+		A100000000000000000000F7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A100000000000000000000F3 /* WalletQRTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQRTests.swift; sourceTree = "<group>"; };
 		A100000000000000000000A1 /* PasskeyAuthorization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyAuthorization.swift; sourceTree = "<group>"; };
 		A100000000000000000000E1 /* Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brand.swift; sourceTree = "<group>"; };
@@ -217,10 +221,12 @@
 				A10000000000000000000073 /* QRImage.swift */,
 				A10000000000000000000074 /* QRScanner.swift */,
 				A100000000000000000000F1 /* WalletQR.swift */,
+				A100000000000000000000F5 /* AccountView.swift */,
 				A100000000000000000000A1 /* PasskeyAuthorization.swift */,
 				C1000000000000000000000B /* PasskeysView.swift */,
 				A10000000000000000000038 /* Info.plist */,
 				A10000000000000000000039 /* Last1Wallet.entitlements */,
+				A100000000000000000000F7 /* PrivacyInfo.xcprivacy */,
 				A100000000000000000000C1 /* Assets.xcassets */,
 			);
 			path = Last1Wallet;
@@ -409,6 +415,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A100000000000000000000C2 /* Assets.xcassets in Resources */,
+				A100000000000000000000F8 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -432,6 +439,7 @@
 				A10000000000000000000083 /* QRImage.swift in Sources */,
 				A10000000000000000000084 /* QRScanner.swift in Sources */,
 				A100000000000000000000F2 /* WalletQR.swift in Sources */,
+				A100000000000000000000F6 /* AccountView.swift in Sources */,
 				A100000000000000000000A2 /* PasskeyAuthorization.swift in Sources */,
 				C10000000000000000000011 /* CBOR.swift in Sources */,
 				C10000000000000000000012 /* PasskeyError.swift in Sources */,

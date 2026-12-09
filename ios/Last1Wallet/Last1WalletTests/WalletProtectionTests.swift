@@ -168,6 +168,35 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(loaded.map(\.credentialId), [credential.credentialId])
     }
 
+    func testEraseWalletRemovesEverythingAndAllowsANewSetup() throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        try model.saveCredentials([try sampleCredential(status: "not_checked")])
+        XCTAssertEqual(model.stage, .ready)
+        XCTAssertTrue(WalletFiles.protectsStoredWallet(environment))
+        XCTAssertTrue(WalletFiles.recordKeyExists(environment))
+        XCTAssertTrue(BackupKeyStore.exists(service: environment.backupService))
+        XCTAssertGreaterThan(holderKeyCount(service: environment.holderService), 0)
+
+        model.eraseWallet()
+
+        XCTAssertEqual(model.stage, .onboarding)
+        XCTAssertTrue(model.credentials.isEmpty)
+        XCTAssertTrue(model.identityBatches.isEmpty)
+        XCTAssertFalse(WalletFiles.protectsStoredWallet(environment))
+        XCTAssertFalse(WalletFiles.recordKeyExists(environment))
+        XCTAssertFalse(WalletFiles.deviceUnlockWrapExists(environment))
+        XCTAssertFalse(BackupKeyStore.exists(service: environment.backupService))
+        XCTAssertEqual(holderKeyCount(service: environment.holderService), 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: environment.root.path))
+
+        let fresh = WalletModel(environment: environment)
+        fresh.bootstrap()
+        XCTAssertEqual(fresh.stage, .onboarding)
+        try fresh.completeRecovery(phrase: try generateRecoveryPhrase())
+        XCTAssertEqual(fresh.stage, .ready)
+    }
+
     func testBackupRestoresCredentialsAddedAfterSetup() throws {
         let phrase = try generateRecoveryPhrase()
         let model = WalletModel(environment: environment)

@@ -293,7 +293,7 @@ final class BrandScreenshotUITests: XCTestCase {
         try saveShot("credentials-empty-\(style)")
 
         tapToolbarButton(app, "settings.open")
-        XCTAssertTrue(app.navigationBars["Security"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "settings.security").waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "settings.appearance").waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "passkeys.open").waitForExistence(timeout: 5))
@@ -302,7 +302,7 @@ final class BrandScreenshotUITests: XCTestCase {
         XCTAssertFalse(element(app, "backup.passkey").exists)
         settle()
         try saveShot("settings-security-\(style)")
-        let back = app.navigationBars["Security"].buttons["Credentials"]
+        let back = app.navigationBars["Settings"].buttons["Credentials"]
         if back.waitForExistence(timeout: 2) {
             back.tap()
         } else {
