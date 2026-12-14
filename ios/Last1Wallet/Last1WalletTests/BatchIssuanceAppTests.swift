@@ -79,7 +79,10 @@ final class BatchIssuanceAppTests: XCTestCase {
         XCTAssertNil(model.issuanceMessage)
         let batch = try XCTUnwrap(model.activeIdentityBatch)
         XCTAssertEqual(model.identityCopiesUnused, batch.copies.count)
-        XCTAssertEqual(model.identityClaims, decodeDisclosureClaims(batch.copies[0].disclosures))
+        XCTAssertEqual(
+            model.identityClaims,
+            freeIdentityClaims(decodeDisclosureClaims(batch.copies[0].disclosures))
+        )
 
         let now = Int(Date().timeIntervalSince1970)
         let request = VerifierRequest(nonce: "verifier-nonce-get", aud: "https://verifier-get.example.test", expiresAt: now + 300)
@@ -87,6 +90,41 @@ final class BatchIssuanceAppTests: XCTestCase {
         XCTAssertFalse(held.frames.isEmpty)
         XCTAssertEqual(held.audience, request.aud)
         XCTAssertEqual(model.identityCopiesUnused, batch.copies.count - 1)
+    }
+
+    func testIdentityClaimsOmitPaidDigitalContent() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareMLDSA65Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+        let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
+        let transport = IssuingTransport(issuer: issuer, origin: origin)
+        transport.extraClaims = [
+            ("email_verified", .bool(true)),
+            ("human_verified", .bool(true)),
+            ("identity_proofed", .bool(true)),
+            ("veteran_status", .bool(true)),
+        ]
+        await model.downloadIdentityCredential(bearer: "session-token", trust: trust, transport: transport)
+        let batch = try XCTUnwrap(model.activeIdentityBatch)
+        let stored = Set(decodeDisclosureClaims(batch.copies[0].disclosures).map(\.name))
+        XCTAssertTrue(stored.isSuperset(of: ["email_verified", "human_verified", "identity_proofed", "veteran_status"]))
+        XCTAssertEqual(Set(model.identityClaims.map(\.name)), ["email_verified", "veteran_status"])
+        let presented = try await model.presentFromBatch(
+            request: VerifierRequest(
+                nonce: "verifier-nonce-paid",
+                aud: "https://verifier-paid.example.test",
+                expiresAt: Int(Date().timeIntervalSince1970) + 300
+            ),
+            disclose: ["email_verified", "human_verified", "identity_proofed", "veteran_status"],
+            trust: trust
+        )
+        let parts = presented.presentation.split(separator: "~", omittingEmptySubsequences: false).map(String.init)
+        XCTAssertGreaterThanOrEqual(parts.count, 2)
+        let disclosed = Set(decodeDisclosureClaims(Array(parts.dropFirst().dropLast())).map(\.name))
+        XCTAssertEqual(disclosed, ["email_verified", "veteran_status"])
     }
 
     func testIdentityIssuanceMessagesExplainServerDenials() {
@@ -310,6 +348,7 @@ private final class IssuingTransport: OpenID4VCITransport, @unchecked Sendable {
     let origin: String
     var forcedJti: String?
     var nextStatusIndex = 0
+    var extraClaims: [(String, JSON)] = []
     init(issuer: SoftwareMLDSA65Key, origin: String) {
         self.issuer = issuer
         self.origin = origin
@@ -339,7 +378,7 @@ private final class IssuingTransport: OpenID4VCITransport, @unchecked Sendable {
                 iss: origin,
                 vct: origin + "/vct/identity",
                 statusURI: origin + "/statuslists/list-1",
-                claims: [],
+                claims: extraClaims,
                 now: now,
                 lifetimeSeconds: 86_400,
                 statusIndex: forcedJti == nil ? nextStatusIndex + index : 9,

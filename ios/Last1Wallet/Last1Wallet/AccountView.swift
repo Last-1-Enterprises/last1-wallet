@@ -1,4 +1,3 @@
-import SafariServices
 import SwiftUI
 
 /// Links the App Store listing and App Review rely on. Account deletion is
@@ -8,6 +7,12 @@ enum WalletLinks {
     static let privacy = URL(string: "https://last1.id/privacy#wallet")!
     static let terms = URL(string: "https://last1.id/terms")!
     static let support = URL(string: "https://last1.id/support")!
+
+    /// Every URL the wallet opens in Safari. Keep this list the source of truth
+    /// for App Review: none of these pages should sell plans.
+    static var safariPages: [URL] {
+        [deleteAccount, privacy, terms, support]
+    }
 
     static var versionLabel: String {
         let info = Bundle.main.infoDictionary
@@ -23,16 +28,13 @@ struct AccountSections: View {
     @State private var confirmDeleteAccount = false
     @State private var confirmErase = false
     @State private var offerEraseAfterDelete = false
-    @State private var web: WebPage?
-    /// Set when the delete page opens, so closing it offers to erase the wallet.
+    /// Set when the delete page opens, so coming back to the wallet offers to erase it.
     @State private var pendingEraseOffer = false
-
-    private struct WebPage: Identifiable {
-        let url: URL
-        var id: URL { url }
-    }
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        Last1AccountsSection(model: model)
         Section {
             Button(role: .destructive) {
                 confirmDeleteAccount = true
@@ -45,7 +47,7 @@ struct AccountSections: View {
         } header: {
             Text("Last1 ID account")
         } footer: {
-            Text("Deleting your Last1 ID revokes every credential issued to it and every app you shared with. You confirm on auth.last1.id. Then you can erase this wallet too.")
+            Text("Deleting your Last1 ID revokes every credential issued to it and every app you shared with. You confirm on auth.last1.id in Safari. When you come back, you can erase this wallet too.")
                 .font(BrandFont.footnote)
         }
         .confirmationDialog(
@@ -55,12 +57,12 @@ struct AccountSections: View {
         ) {
             Button("Continue to delete", role: .destructive) {
                 pendingEraseOffer = true
-                web = WebPage(url: WalletLinks.deleteAccount)
+                openURL(WalletLinks.deleteAccount)
             }
             .accessibilityIdentifier("account.delete.continue")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This opens auth.last1.id, where you sign in and type your email to confirm. Deletion cannot be undone.")
+            Text("This opens auth.last1.id in Safari, where you sign in and type your email to confirm. Deletion cannot be undone.")
         }
 
         Section {
@@ -106,14 +108,13 @@ struct AccountSections: View {
         } header: {
             Text("About")
         }
-        .sheet(item: $web, onDismiss: {
-            if pendingEraseOffer {
+        // Web pages open in Safari, not inside the wallet. The wallet sells
+        // nothing and links to no purchase (App Store guideline 3.1.1).
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, pendingEraseOffer {
                 pendingEraseOffer = false
                 offerEraseAfterDelete = true
             }
-        }) { page in
-            SafariView(url: page.url)
-                .ignoresSafeArea()
         }
         .alert("Erase this wallet too?", isPresented: $offerEraseAfterDelete) {
             Button("Erase wallet", role: .destructive) {
@@ -128,7 +129,7 @@ struct AccountSections: View {
     private func linkRow(_ title: String, systemImage: String, url: URL, id: String) -> some View {
         Button {
             pendingEraseOffer = false
-            web = WebPage(url: url)
+            openURL(url)
         } label: {
             Label(title, systemImage: systemImage)
                 .font(BrandFont.body)
@@ -137,17 +138,4 @@ struct AccountSections: View {
         }
         .accessibilityIdentifier(id)
     }
-}
-
-/// In-app Safari. Shares nothing with the wallet's own storage.
-struct SafariView: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let controller = SFSafariViewController(url: url)
-        controller.dismissButtonStyle = .done
-        return controller
-    }
-
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }

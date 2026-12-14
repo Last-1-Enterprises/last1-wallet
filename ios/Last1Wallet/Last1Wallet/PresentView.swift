@@ -11,6 +11,8 @@ enum PresentSource {
 struct PresentView: View {
     @ObservedObject var model: WalletModel
     let source: PresentSource
+    /// A request already scanned on the Scan screen.
+    var initialRequest: String?
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var requestModel = DisclosureRequest()
     @State private var selected: Set<String> = []
@@ -19,9 +21,10 @@ struct PresentView: View {
     @State private var shownAt = Date()
     @State private var frameClock = Date()
 
-    init(model: WalletModel, source: PresentSource) {
+    init(model: WalletModel, source: PresentSource, initialRequest: String? = nil) {
         self._model = ObservedObject(wrappedValue: model)
         self.source = source
+        self.initialRequest = initialRequest
     }
 
     init(model: WalletModel, credential: StoredCredential) {
@@ -70,6 +73,9 @@ struct PresentView: View {
             }
         }
         .onAppear {
+            if let initialRequest, requestModel.text.isEmpty {
+                acceptRequest(initialRequest)
+            }
             if let payload = QRDebugFeed.payloadFromProcess() {
                 acceptRequest(payload)
             }
@@ -210,6 +216,9 @@ struct PresentView: View {
         case .useRequest(let raw):
             requestModel.setText(raw)
             scanningRequest = false
+        case .approval(let scan):
+            scanningRequest = false
+            model.openApproval(scan)
         case .message(let text):
             requestModel.message = text
         }
@@ -263,6 +272,11 @@ private final class DisclosureRequest: ObservableObject {
         switch WalletQR.present(trimmed) {
         case .useRequest(let raw):
             resolve(raw, trust: trust)
+        case .approval:
+            request = nil
+            warning = nil
+            authenticated = false
+            message = "That is a Last1 ID sign-in code. Scan it with the camera to approve it."
         case .message(let text):
             switch ScannedQRPayload.parse(trimmed) {
             case .unrecognized:

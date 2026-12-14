@@ -138,6 +138,15 @@ public struct AKPJWK: Equatable, Sendable {
 
 public struct VerifiedIDToken: Equatable, Sendable {
     public var subject: String
+    /// Shown so the person can tell which Last1 ID the wallet is signed in as.
+    public var email: String?
+    public var name: String?
+
+    public init(subject: String, email: String? = nil, name: String? = nil) {
+        self.subject = subject
+        self.email = email
+        self.name = name
+    }
 }
 
 public let issuerKeyUnpinnedMessage = "Please update Last1 Wallet"
@@ -214,7 +223,9 @@ public func verifyIDToken(
     guard let subject = decoded.payload["sub"]?.string, !subject.isEmpty else {
         throw WalletError(code: "malformed", message: "Sign-in could not be completed.")
     }
-    return VerifiedIDToken(subject: subject)
+    let email = decoded.payload["email"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+    let name = decoded.payload["name"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+    return VerifiedIDToken(subject: subject, email: email, name: name)
 }
 
 public func issuerJWKSURL(issuer: String = Last1OAuthClient.issuer) throws -> URL {

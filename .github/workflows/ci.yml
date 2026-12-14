@@ -132,10 +132,7 @@ jobs:
           }
           entitlements="ios/Last1Wallet/Last1Wallet/Last1Wallet.entitlements"
           grep -q 'applinks:$(WALLET_PASSKEY_RP_ID)' "$entitlements"
-          if grep -q 'webcredentials:' "$entitlements"; then
-            echo "webcredentials must stay absent. The wallet does not register a platform passkey." >&2
-            exit 1
-          fi
+          grep -q 'webcredentials:$(WALLET_PASSKEY_RP_ID)' "$entitlements"
           grep -q 'com.apple.developer.authentication-services.autofill-credential-provider' "$entitlements"
           grep -q '$(WALLET_APP_GROUP)' "$entitlements"
           grep -q 'WALLET_PASSKEY_RP_ID = wallet.last1.id' ios/Last1Wallet/Config/Signing.xcconfig

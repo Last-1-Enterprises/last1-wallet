@@ -70,6 +70,38 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertFalse(element(again, "recovery.required").exists)
     }
 
+    func testSettingsHasRequiredLinksAndNoPaidCopy() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-reset-wallet", "-ui-test-accept-confirmation"]
+        app.launch()
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.acknowledge").waitForExistence(timeout: 5))
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+        app.buttons["recovery.confirm.submit"].tap()
+        XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "identity.get").waitForExistence(timeout: 5))
+        assertNoPaidCopy(app)
+
+        tapToolbarButton(app, "settings.open")
+        XCTAssertTrue(element(app, "settings.security").waitForExistence(timeout: 5))
+        var sawSignIn = false
+        var sawDelete = false
+        for _ in 0..<12 {
+            if element(app, "accounts.signIn").exists { sawSignIn = true }
+            if element(app, "account.delete").exists { sawDelete = true }
+            if element(app, "about.privacy").exists { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(sawSignIn)
+        XCTAssertTrue(sawDelete)
+        XCTAssertTrue(element(app, "about.privacy").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "about.terms").exists)
+        XCTAssertTrue(element(app, "about.support").exists)
+        assertNoPaidCopy(app)
+    }
+
     func testCredentialListShowsATestCredential() {
         let app = XCUIApplication()
         app.launchArguments = ["-reset-wallet", "-ui-test-accept-confirmation"]
@@ -147,7 +179,7 @@ final class OnboardingUITests: XCTestCase {
         app.launchArguments = ["-reset-wallet", "-ui-test-accept-confirmation", "-ui-test-scan"]
         app.launch()
         openCredentialList(app)
-        tapToolbarButton(app, "verifier.open")
+        openVerify(app)
         XCTAssertTrue(element(app, "verifier.request").waitForExistence(timeout: 10))
         let advanced = app.buttons["verifier.advanced"]
         // Advanced sits below the request QR, so it is not loaded until the list scrolls.
@@ -196,6 +228,13 @@ final class OnboardingUITests: XCTestCase {
         app.launchArguments = ["-reset-wallet"]
         app.launch()
         return app
+    }
+
+    private func assertNoPaidCopy(_ app: XCUIApplication) {
+        for phrase in ["Pricing", "Subscribe", "Upgrade", "Human verified", "Government ID", "Billing"] {
+            XCTAssertFalse(app.staticTexts[phrase].exists, phrase)
+            XCTAssertFalse(app.buttons[phrase].exists, phrase)
+        }
     }
 
     private func assertConfirmationPositions(_ app: XCUIApplication) {
@@ -310,7 +349,7 @@ final class BrandScreenshotUITests: XCTestCase {
         }
         XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 5))
 
-        tapToolbarButton(app, "verifier.open")
+        openVerify(app)
         XCTAssertTrue(element(app, "verifier.request").waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "verifier.countdown").waitForExistence(timeout: 5))
         settle()
@@ -327,7 +366,7 @@ final class BrandScreenshotUITests: XCTestCase {
         XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
         app.buttons["recovery.confirm.submit"].tap()
         XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
-        tapToolbarButton(app, "verifier.open")
+        openVerify(app)
         let countdown = element(app, "verifier.countdown")
         XCTAssertTrue(countdown.waitForExistence(timeout: 10))
         XCTAssertEqual(countdown.label, "This request has expired.")
@@ -378,6 +417,14 @@ final class BrandScreenshotUITests: XCTestCase {
 
 /// SwiftUI toolbars expose an identifier on the bar-item wrapper and the inner
 /// button. On the CI Mac the wrapper is first, and tapping it does not run the action.
+/// Verify now sits behind the one Scan button.
+private func openVerify(_ app: XCUIApplication) {
+    tapToolbarButton(app, "scan.open")
+    let verify = app.buttons["scan.verify"]
+    XCTAssertTrue(verify.waitForExistence(timeout: 5))
+    verify.tap()
+}
+
 private func tapToolbarButton(_ app: XCUIApplication, _ identifier: String) {
     let matches = app.buttons.matching(identifier: identifier)
     XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 5), identifier)
