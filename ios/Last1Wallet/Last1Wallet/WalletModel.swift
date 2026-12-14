@@ -28,6 +28,19 @@ final class WalletModel: ObservableObject {
     @Published private(set) var statusMessage: String?
     @Published private(set) var savedPasskeys: [PasskeyRecord] = []
     @Published private(set) var passkeyListMessage: String?
+    /// A Last1 ID sign-in or action waiting for the person to approve with Face ID.
+    @Published var pendingApproval: WalletApprovalRequest?
+    @Published var approvalMessage: String?
+    @Published var approvalInFlight = false
+    @Published var approvalDone = false
+    /// Outcome of linking this wallet's passkey to the person's Last1 ID.
+    @Published var last1PasskeyMessage: String?
+    /// Last1 ID accounts this wallet is signed in to, each with its own passkey.
+    @Published var last1Accounts: [Last1Account] = []
+    /// The account chosen in the approval sheet when more than one is signed in.
+    @Published var approvalAccountID: String?
+    /// True while a sign-in started from Settings (no credential download) is open.
+    @Published var accountSignInInFlight = false
 
     let environment: WalletEnvironment
     let passkeyStore: PasskeyStore
@@ -109,8 +122,23 @@ final class WalletModel: ObservableObject {
         startIssuerAuthorization()
     }
 
+    /// Signs in to Last1 ID from Settings, without downloading a credential.
+    /// `addAnother` opens a fresh browser session so a different account can sign in.
+    func signInToLast1ID(addAnother: Bool) {
+        guard !accountSignInInFlight, !issuanceInFlight else { return }
+        guard stage == .ready else {
+            last1PasskeyMessage = "Open your wallet, then try again."
+            return
+        }
+        last1PasskeyMessage = nil
+        authorizationMessage = nil
+        issuanceRequested = false
+        accountSignInInFlight = true
+        startIssuerAuthorization(ephemeral: addAnother)
+    }
+
     /// Starts the Last1 ID authorization in `ASWebAuthenticationSession` with the https callback.
-    func startIssuerAuthorization() {
+    func startIssuerAuthorization(ephemeral: Bool = false) {
         let pending = authorization.begin(clientID: oauthClientID)
         let box = IssuerAuthBox()
         box.model = self
@@ -120,12 +148,13 @@ final class WalletModel: ObservableObject {
             }
         }
         self.webAuth = webAuth
-        guard webAuth.start(pending.authorizeURL) else {
+        guard webAuth.start(pending.authorizeURL, ephemeral: ephemeral) else {
             authorization.clear()
             authorizationReturned = false
             authorizationMessage = "Sign-in could not be completed."
             issuanceInFlight = false
             issuanceRequested = false
+            accountSignInInFlight = false
             return
         }
     }
@@ -136,6 +165,11 @@ final class WalletModel: ObservableObject {
     }
 
     func receiveAuthorizationCallback(_ url: URL) {
+        // https://wallet.last1.id/approve?... opens a Last1 ID approval, not OAuth.
+        if isWalletApprovalAppLink(url) {
+            openApproval(WalletApprovalScan(url: url))
+            return
+        }
         let result = authorization.consume(url)
         switch result {
         case .code, .providerError:
@@ -153,6 +187,7 @@ final class WalletModel: ObservableObject {
         case .ignored:
             return
         case .providerError(let code):
+            accountSignInInFlight = false
             authorizationReturned = false
             authorizationMessage = code == "access_denied" ? "Sign-in was cancelled." : "Sign-in could not be completed."
             issuanceInFlight = false
@@ -189,10 +224,10 @@ final class WalletModel: ObservableObject {
         }
         // Nothing pending means the callback already came in another way.
         guard authorization.pending != nil else { return }
-        let cancelled = (error as NSError?)?.domain == ASWebAuthenticationSessionError.errorDomain
-            && (error as NSError?)?.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
+        let cancelled = Self.isUserCancel(error)
         authorizationReturned = false
         issuanceInFlight = false
+        accountSignInInFlight = false
         if cancelled {
             // Keep the pending sign-in. If they finish from the emailed link on
             // this phone, the universal link completes it.
@@ -202,6 +237,19 @@ final class WalletModel: ObservableObject {
             issuanceRequested = false
             authorizationMessage = "Sign-in could not be completed."
         }
+    }
+
+    /// True only when the person closed the sign-in sheet. iOS also reports
+    /// `canceledLogin` when it refuses to open the sheet at all, for example
+    /// "Using HTTPS callbacks requires Associated Domains using the
+    /// webcredentials service type". That refusal carries a failure reason and
+    /// is a failure, not a cancel, so it must not show the "window closed" note.
+    static func isUserCancel(_ error: Error?) -> Bool {
+        guard let error = error as NSError?,
+              error.domain == ASWebAuthenticationSessionError.errorDomain,
+              error.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
+        else { return false }
+        return error.localizedFailureReason == nil
     }
 
     static let sheetClosedMessage = "Sign-in window closed. If you signed in from the email link, it finishes here on its own. Otherwise tap the button to try again."
@@ -222,7 +270,7 @@ final class WalletModel: ObservableObject {
                 redirectURI: pending.redirectURI,
                 verifier: pending.verifier
             )
-            _ = try verifyIDToken(
+            let verified = try verifyIDToken(
                 tokens.idToken,
                 pins: pins,
                 issuer: Last1OAuthClient.issuer,
@@ -238,12 +286,18 @@ final class WalletModel: ObservableObject {
                 issuanceInFlight = true
                 await downloadIdentityCredential(bearer: tokens.accessToken)
             }
+            // While the bearer is fresh, link this wallet as the person's
+            // post-quantum passkey for last1.id. The bearer is not stored.
+            await linkLast1Passkey(bearer: tokens.accessToken, email: verified.email, name: verified.name)
+            accountSignInInFlight = false
         } catch let error as WalletError {
+            accountSignInInFlight = false
             authorizationReturned = false
             authorizationMessage = error.message
             issuanceInFlight = false
             issuanceRequested = false
         } catch {
+            accountSignInInFlight = false
             authorizationReturned = false
             authorizationMessage = "Sign-in could not be completed."
             issuanceInFlight = false
@@ -1119,6 +1173,7 @@ final class WalletModel: ObservableObject {
     }
 
     func reloadSavedPasskeys() {
+        reloadLast1Accounts()
         do {
             savedPasskeys = try passkeyStore.list().sorted { lhs, rhs in
                 if lhs.relyingPartyID == rhs.relyingPartyID {
@@ -1390,6 +1445,8 @@ final class WalletModel: ObservableObject {
             PasskeyIdentitySync.remove(record)
         }
         passkeyStore.reset()
+        last1Accounts = []
+        approvalAccountID = nil
         WalletFiles.deleteRecordKey(environment)
         WalletFiles.discardLegacyPasskeyState(environment)
         WalletFiles.deleteDeviceUnlock(environment)
@@ -1599,7 +1656,8 @@ final class IssuerWebAuth: NSObject, ASWebAuthenticationPresentationContextProvi
         self.onFinish = onFinish
     }
 
-    func start(_ url: URL) -> Bool {
+    /// `ephemeral` starts with no saved Last1 ID session, so a second account can sign in.
+    func start(_ url: URL, ephemeral: Bool = false) -> Bool {
         let onFinish = self.onFinish
         let session = ASWebAuthenticationSession(
             url: url,
@@ -1609,6 +1667,7 @@ final class IssuerWebAuth: NSObject, ASWebAuthenticationPresentationContextProvi
             }
         )
         session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = ephemeral
         self.session = session
         return session.start()
     }

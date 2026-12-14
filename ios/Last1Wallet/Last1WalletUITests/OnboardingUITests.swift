@@ -147,7 +147,7 @@ final class OnboardingUITests: XCTestCase {
         app.launchArguments = ["-reset-wallet", "-ui-test-accept-confirmation", "-ui-test-scan"]
         app.launch()
         openCredentialList(app)
-        tapToolbarButton(app, "verifier.open")
+        openVerify(app)
         XCTAssertTrue(element(app, "verifier.request").waitForExistence(timeout: 10))
         let advanced = app.buttons["verifier.advanced"]
         // Advanced sits below the request QR, so it is not loaded until the list scrolls.
@@ -310,7 +310,7 @@ final class BrandScreenshotUITests: XCTestCase {
         }
         XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 5))
 
-        tapToolbarButton(app, "verifier.open")
+        openVerify(app)
         XCTAssertTrue(element(app, "verifier.request").waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "verifier.countdown").waitForExistence(timeout: 5))
         settle()
@@ -327,7 +327,7 @@ final class BrandScreenshotUITests: XCTestCase {
         XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
         app.buttons["recovery.confirm.submit"].tap()
         XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 30))
-        tapToolbarButton(app, "verifier.open")
+        openVerify(app)
         let countdown = element(app, "verifier.countdown")
         XCTAssertTrue(countdown.waitForExistence(timeout: 10))
         XCTAssertEqual(countdown.label, "This request has expired.")
@@ -378,6 +378,14 @@ final class BrandScreenshotUITests: XCTestCase {
 
 /// SwiftUI toolbars expose an identifier on the bar-item wrapper and the inner
 /// button. On the CI Mac the wrapper is first, and tapping it does not run the action.
+/// Verify now sits behind the one Scan button.
+private func openVerify(_ app: XCUIApplication) {
+    tapToolbarButton(app, "scan.open")
+    let verify = app.buttons["scan.verify"]
+    XCTAssertTrue(verify.waitForExistence(timeout: 5))
+    verify.tap()
+}
+
 private func tapToolbarButton(_ app: XCUIApplication, _ identifier: String) {
     let matches = app.buttons.matching(identifier: identifier)
     XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 5), identifier)

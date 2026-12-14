@@ -77,6 +77,25 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(model.callbackAcceptCount, 1)
     }
 
+    func testSheetRefusedByIOSIsAFailureNotACancel() throws {
+        let model = WalletModel(environment: environment)
+        model.redeemAuthorization = { _, _ in }
+        let pending = model.prepareIssuerAuthorization()
+        let refused = NSError(
+            domain: ASWebAuthenticationSessionError.errorDomain,
+            code: ASWebAuthenticationSessionError.canceledLogin.rawValue,
+            userInfo: [NSLocalizedFailureReasonErrorKey: "Using HTTPS callbacks requires Associated Domains using the webcredentials service type for wallet.last1.id."]
+        )
+        XCTAssertFalse(WalletModel.isUserCancel(refused))
+        model.completeIssuerSession(callbackURL: nil, error: refused)
+        XCTAssertEqual(model.authorizationMessage, "Sign-in could not be completed.")
+        XCTAssertFalse(model.issuanceInFlight)
+        // The refused attempt is cleared, so its state is not accepted later.
+        let late = try XCTUnwrap(URL(string: Last1OAuthClient.redirectURI + "?code=late&state=\(pending.state)"))
+        model.receiveAuthorizationCallback(late)
+        XCTAssertEqual(model.callbackAcceptCount, 0)
+    }
+
     func testDisplayStatusLabelsAnUncheckedCredential() {
         XCTAssertEqual(displayStatus("not_checked"), "not checked")
         XCTAssertEqual(displayStatus("unchecked"), "not checked")

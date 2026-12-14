@@ -172,6 +172,10 @@ struct VerifyView: View {
         switch WalletQR.verify(frame) {
         case .presentationFrame(let text):
             addPresentationFrame(text)
+        case .approval(let scan):
+            scanning = false
+            message = nil
+            model.openApproval(scan)
         case .message(let text):
             message = text
         }
@@ -377,5 +381,97 @@ private func countdownSpoken(_ remaining: Int) -> String {
         let minuteText = minutes == 1 ? "1 minute" : "\(minutes) minutes"
         let secondText = seconds == 1 ? "1 second" : "\(seconds) seconds"
         return "Expires in \(minuteText) \(secondText)"
+    }
+}
+
+enum ScanDestination: Hashable {
+    case present(String)
+    case verify
+}
+
+/// The app's one scanner. It works out what a code is and opens the right
+/// place: the sign-in approval sheet, Choose claims for a request, or a
+/// pointer to Verify for someone else's proof.
+struct ScanView: View {
+    @ObservedObject var model: WalletModel
+    var open: (ScanDestination) -> Void
+    @State private var scanning = true
+    @State private var message: String?
+
+    var body: some View {
+        List {
+            Section {
+                if scanning {
+                    QRScanner(onFrame: accept, onUnavailable: cameraUnavailable)
+                        .frame(height: 320)
+                        .accessibilityIdentifier("scan.camera")
+                } else {
+                    Button("Scan again") {
+                        message = nil
+                        scanning = true
+                    }
+                    .frame(minHeight: BrandSpace.tap)
+                    .accessibilityIdentifier("scan.again")
+                }
+                if QRDebugFeed.showsPasteField {
+                    QRDebugPasteField(identifier: "scan.pasteQR", onSubmit: accept)
+                }
+            } footer: {
+                Text("Point the camera at a Sign in with Last1 Wallet code on a computer, or at a request to prove something.")
+                    .font(BrandFont.footnote)
+            }
+            if let message {
+                Section {
+                    Text(message)
+                        .font(BrandFont.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("scan.message")
+                }
+            }
+            Section {
+                Button {
+                    open(.verify)
+                } label: {
+                    Label("Check someone else's proof", systemImage: "checkmark.shield")
+                }
+                .frame(minHeight: BrandSpace.tap)
+                .accessibilityIdentifier("scan.verify")
+            } footer: {
+                Text("To check someone's Last1 ID, show them your request code first, then scan the code their wallet makes.")
+                    .font(BrandFont.footnote)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(BrandColor.background)
+        .navigationTitle("Scan")
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("scan.root")
+    }
+
+    private func accept(_ text: String) {
+        switch WalletQR.scan(text) {
+        case .approval(let scan):
+            scanning = false
+            message = nil
+            model.openApproval(scan)
+        case .request(let raw):
+            guard model.activeIdentityBatch != nil else {
+                message = "Add your Last1 ID first, then scan this request again."
+                return
+            }
+            scanning = false
+            message = nil
+            open(.present(raw))
+        case .proof:
+            message = "That is someone's proof. To check it, tap Check someone else's proof and show them your request code first."
+        case .message(let text):
+            message = text
+        }
+    }
+
+    private func cameraUnavailable() {
+        scanning = false
+        message = "The camera is not available."
     }
 }

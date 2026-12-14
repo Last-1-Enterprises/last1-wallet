@@ -22,7 +22,7 @@ The redirect is an https universal link on `wallet.last1.id`, which is a Last1 I
 
 The deployment target is iOS 26. Authorization uses `ASWebAuthenticationSession` with `Callback.https(host: "wallet.last1.id", path: "/oauth/callback")`, which requires iOS 17.4. The app has no `CFBundleURLTypes`. `id.last1.wallet:/oauth/callback` is reserved for a future private-use fallback and is not registered. Do not use `app.last1.wallet` as a scheme.
 
-The entitlements include `applinks:wallet.last1.id` through `WALLET_PASSKEY_RP_ID`. Associated domains are already enabled for this App ID. Keep the applinks entry. Do not add `webcredentials`. The wallet does not register a platform passkey.
+The entitlements include `applinks:wallet.last1.id` through `WALLET_PASSKEY_RP_ID`. Associated domains are already enabled for this App ID. Keep the applinks entry. The entitlements also include `webcredentials:wallet.last1.id`: iOS refuses an `ASWebAuthenticationSession` with an https callback unless the app has webcredentials for the callback host, and reports it as `canceledLogin` before any sheet opens (App Review hit this on iOS 27.2.1). The apple-app-site-association file already lists the app under `webcredentials`. The wallet still does not register a platform passkey.
 
 The live `https://wallet.last1.id/.well-known/apple-app-site-association` already lists `A5TF9D2CT7.app.last1.wallet` under applinks with path `/*`. That covers `/oauth/callback`. No change to the file served for `wallet.last1.id` is required.
 

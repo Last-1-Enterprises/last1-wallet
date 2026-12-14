@@ -5,12 +5,46 @@ import Last1WalletCore
 enum WalletQR {
     enum PresentResult: Equatable {
         case useRequest(String)
+        case approval(WalletApprovalScan)
         case message(String)
     }
 
     enum VerifyResult: Equatable {
         case presentationFrame(String)
+        /// A last1.id "Sign in with Last1 Wallet" code: the scan button is
+        /// where people look, so it opens the same approval sheet as Present.
+        case approval(WalletApprovalScan)
         case message(String)
+    }
+
+    /// The one Scan button: what a scanned code should open.
+    enum ScanResult: Equatable {
+        /// last1.id "Sign in with Last1 Wallet": the approval sheet.
+        case approval(WalletApprovalScan)
+        /// A verifier asking for proof: Choose claims with this request.
+        case request(String)
+        /// Someone else's presentation. Checking it needs Verify's own request first.
+        case proof
+        case message(String)
+    }
+
+    static func scan(_ text: String) -> ScanResult {
+        switch ScannedQRPayload.parse(text) {
+        case .presentationFrame:
+            return .proof
+        case .unrecognized:
+            return .message("This isn't a Last1 code.")
+        default:
+            break
+        }
+        switch present(text) {
+        case .useRequest(let raw):
+            return .request(raw)
+        case .approval(let scan):
+            return .approval(scan)
+        case .message(let text):
+            return .message(text)
+        }
     }
 
     static func present(_ text: String) -> PresentResult {
@@ -35,8 +69,8 @@ enum WalletQR {
                 return .useRequest(raw)
             }
             return .message("That last1.id sign-in code was read. It is not a verifier request this screen can present.")
-        case .walletApproval:
-            return .message("That Last1 wallet-approval code was read. This version cannot complete it yet.")
+        case .walletApproval(let scan):
+            return .approval(scan)
         case .presentationFrame:
             return .message("That is a presentation. Scan it on Verify.")
         case .credentialOffer:
@@ -50,7 +84,9 @@ enum WalletQR {
         switch ScannedQRPayload.parse(text) {
         case .presentationFrame(let frame):
             return .presentationFrame(frame)
-        case .verifierRequest, .openID4VP, .last1SignInApproval, .walletApproval:
+        case .walletApproval(let scan):
+            return .approval(scan)
+        case .verifierRequest, .openID4VP, .last1SignInApproval:
             return .message("That is a request code. The person sharing scans it in their own Last1 Wallet.")
         case .credentialOffer:
             return .message("That is a credential offer, not a proof.")

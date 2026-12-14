@@ -5,7 +5,9 @@ import UniformTypeIdentifiers
 struct CredentialListView: View {
     private enum ToolbarRoute: Hashable {
         case security
+        case scan
         case verify
+        case present(String)
     }
 
     @ObservedObject var model: WalletModel
@@ -90,6 +92,25 @@ struct CredentialListView: View {
                             .listRowBackground(BrandColor.card)
                     }
                 }
+                Section {
+                    Button {
+                        path.append(ToolbarRoute.scan)
+                    } label: {
+                        HStack(spacing: BrandSpace.sm) {
+                            Image(systemName: "qrcode.viewfinder")
+                                .accessibilityHidden(true)
+                            Text("Scan a code")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(BrandPrimaryButtonStyle())
+                    .listRowInsets(EdgeInsets(top: BrandSpace.sm, leading: BrandSpace.md, bottom: BrandSpace.sm, trailing: BrandSpace.md))
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("home.scan")
+                } footer: {
+                    Text("Sign in on a computer, or prove something to someone.")
+                        .font(BrandFont.footnote)
+                }
                 if let notice = model.notice {
                     Section {
                         Text(notice)
@@ -121,21 +142,33 @@ struct CredentialListView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        path.append(ToolbarRoute.verify)
+                        path.append(ToolbarRoute.scan)
                     } label: {
-                        Image(systemName: "qrcode.viewfinder")
-                            .frame(minWidth: BrandSpace.tap, minHeight: BrandSpace.tap)
+                        Label("Scan", systemImage: "qrcode.viewfinder")
+                            .labelStyle(.titleAndIcon)
+                            .frame(minHeight: BrandSpace.tap)
                     }
-                    .accessibilityLabel("Verify a presentation")
-                    .accessibilityIdentifier("verifier.open")
+                    .accessibilityLabel("Scan a code")
+                    .accessibilityIdentifier("scan.open")
                 }
             }
             .navigationDestination(for: ToolbarRoute.self) { route in
                 switch route {
                 case .security:
                     SecuritySettingsView(model: model)
+                case .scan:
+                    ScanView(model: model) { destination in
+                        switch destination {
+                        case .verify:
+                            path.append(ToolbarRoute.verify)
+                        case .present(let raw):
+                            path.append(ToolbarRoute.present(raw))
+                        }
+                    }
                 case .verify:
                     VerifyView(model: model)
+                case .present(let raw):
+                    PresentView(model: model, source: .identity, initialRequest: raw)
                 }
             }
             .fileExporter(
@@ -821,7 +854,7 @@ struct IdentityCredentialView: View {
                 HStack(spacing: BrandSpace.sm) {
                     Image(systemName: "qrcode")
                         .accessibilityHidden(true)
-                    Text("Share with someone")
+                    Text("Prove something to someone")
                 }
                 .frame(maxWidth: .infinity)
             }

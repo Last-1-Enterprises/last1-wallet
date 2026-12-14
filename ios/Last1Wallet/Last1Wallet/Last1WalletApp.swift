@@ -1,4 +1,5 @@
 import BackgroundTasks
+import Last1WalletCore
 import SwiftUI
 
 @main
@@ -19,6 +20,16 @@ struct Last1WalletApp: App {
             RootView(model: model)
                 .onOpenURL { url in
                     model.receiveAuthorizationCallback(url)
+                }
+                // Universal links (wallet.last1.id/approve from the iPhone
+                // Camera, Safari or Messages) can arrive as a browsing-web user
+                // activity instead of an open-URL, above all on a cold launch.
+                // Only approval links are taken here (opening the same approval
+                // twice is harmless); the OAuth callback keeps its one path.
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL, isWalletApprovalAppLink(url) {
+                        model.receiveAuthorizationCallback(url)
+                    }
                 }
                 .task {
                     model.bootstrap()
@@ -75,6 +86,20 @@ private struct RootView: View {
         screens
             .tint(BrandColor.primaryText)
             .preferredColorScheme(BrandAppearance.screenshotOverride ?? appearance.colorScheme)
+            .sheet(isPresented: approvalShown) {
+                Last1ApprovalSheet(model: model)
+                    .presentationDetents([.medium, .large])
+            }
+    }
+
+    /// A Last1 ID approval (scanned, or opened from wallet.last1.id/approve) or its error.
+    private var approvalShown: Binding<Bool> {
+        Binding(
+            get: { model.stage == .ready && (model.pendingApproval != nil || model.approvalMessage != nil) },
+            set: { shown in
+                if !shown { model.dismissApproval() }
+            }
+        )
     }
 
     @ViewBuilder

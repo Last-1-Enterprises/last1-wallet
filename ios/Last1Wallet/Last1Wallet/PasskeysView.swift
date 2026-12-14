@@ -49,6 +49,16 @@ struct PasskeysView: View {
                         .accessibilityIdentifier("passkeys.message")
                 }
             }
+            if let message = model.last1PasskeyMessage {
+                Section {
+                    Text(message)
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.foreground)
+                        .accessibilityIdentifier("passkeys.last1Link")
+                } header: {
+                    Text("Last1 ID")
+                }
+            }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

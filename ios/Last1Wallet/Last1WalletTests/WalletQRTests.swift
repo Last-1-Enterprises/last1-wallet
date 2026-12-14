@@ -43,7 +43,11 @@ final class WalletQRTests: XCTestCase {
         )
         XCTAssertEqual(
             WalletQR.present("last1id://wallet-approval?session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65"),
-            .message("That Last1 wallet-approval code was read. This version cannot complete it yet.")
+            .approval(WalletApprovalScan(url: URL(string: "last1id://wallet-approval?session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65")!))
+        )
+        XCTAssertEqual(
+            WalletQR.present("https://wallet.last1.id/approve?session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65"),
+            .approval(WalletApprovalScan(url: URL(string: "https://wallet.last1.id/approve?session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65")!))
         )
         XCTAssertEqual(
             WalletQR.present("L1Q1.0.1.aaaa"),
@@ -63,6 +67,10 @@ final class WalletQRTests: XCTestCase {
             .message("That is a request code. The person sharing scans it in their own Last1 Wallet.")
         )
         XCTAssertEqual(
+            WalletQR.verify("https://wallet.last1.id/approve?session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65"),
+            .approval(WalletApprovalScan(url: URL(string: "https://wallet.last1.id/approve?session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65")!))
+        )
+        XCTAssertEqual(
             WalletQR.verify("openid-credential-offer://?credential_offer_uri=https://auth.last1.id/offers/1"),
             .message("That is a credential offer, not a proof.")
         )
@@ -70,5 +78,25 @@ final class WalletQRTests: XCTestCase {
             WalletQR.verify("not-a-qr"),
             .message("That QR code is not a Last1 proof. Scan the code the other person's Last1 Wallet shows.")
         )
+    }
+
+    func testScanRoutesEachKindOfCode() throws {
+        let approval = "https://wallet.last1.id/approve?session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65"
+        XCTAssertEqual(WalletQR.scan(approval), .approval(WalletApprovalScan(url: URL(string: approval)!)))
+        let frames = try PresentationQR.encode("presentation-body", chunkBytes: 40)
+        XCTAssertEqual(WalletQR.scan(frames[0]), .proof)
+        var book = VerifierRequestBook(aud: "aud-install")
+        let request = try VerifierRequestCode.qr(book.issue(now: 1_700_000_000))
+        XCTAssertEqual(WalletQR.scan(request), .request(request))
+        XCTAssertEqual(WalletQR.scan("https://example.test/other"), .message("This isn't a Last1 code."))
+        XCTAssertEqual(
+            WalletQR.scan("openid-credential-offer://?credential_offer_uri=https://auth.last1.id/offers/1"),
+            .message("That is a credential offer. Add Last1 ID with Get my Last1 ID credential.")
+        )
+    }
+
+    func testVerifyScannerOpensSignInApproval() {
+        let link = "https://wallet.last1.id/approve?session=sess-1&challenge=chal&purpose=sign_in&alg=ML-DSA-65"
+        XCTAssertEqual(WalletQR.verify(link), .approval(WalletApprovalScan(url: URL(string: link)!)))
     }
 }
