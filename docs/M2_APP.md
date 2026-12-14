@@ -70,7 +70,7 @@ The UI-test and unit-test ids stay different from the app id. Both are valid bun
 
 The app target's `ASSETCATALOG_COMPILER_APPICON_NAME` is `AppIcon`. `Last1Wallet/Assets.xcassets` holds that set as one 1024x1024 opaque iOS image, and `CFBundleIconName` is `AppIcon`. The artwork is the Last1 ID mark on that mark's dark background, with padding so the iOS corner mask does not clip it. `CFBundleDisplayName` and `CFBundleName` are `Last1 Wallet`. The home screen name is Last1 Wallet. Last1 ID stays the name of the identity service at last1.id.
 
-The apple-app-site-association appID is `A5TF9D2CT7.app.last1.wallet`. That file is served from `wallet.last1.id`. The team ID stays out of xcconfig. The entitlements include `applinks:wallet.last1.id`. They do not include `webcredentials`. See `docs/M2_3_FACE_ID.md`.
+The apple-app-site-association appID is `A5TF9D2CT7.app.last1.wallet`. That file is served from `wallet.last1.id`. The team ID stays out of xcconfig. The entitlements include `applinks:wallet.last1.id`. They also include `webcredentials:wallet.last1.id`, which the https OAuth callback needs. See `docs/M2_3_FACE_ID.md`.
 
 The distribution certificate and the App Store provisioning profile are not in this tree.
 

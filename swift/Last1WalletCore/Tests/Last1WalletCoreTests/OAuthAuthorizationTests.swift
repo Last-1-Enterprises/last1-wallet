@@ -237,6 +237,59 @@ final class OAuthAuthorizationTests: XCTestCase {
         XCTAssertEqual(object["device_name"] as? String, "Last1 app")
         let url = try walletApprovalCompleteURL(session: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
         XCTAssertEqual(url.absoluteString, "https://auth.last1.id/api/wallet-approval/sessions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/complete")
+        XCTAssertNil(object["identity_id"], "the account never comes from the body")
+        let withIdentity = try walletApprovalCompleteJSON(
+            WalletApprovalCompleteBody(publicKey: "pub", signature: "sig", identityId: "someone-else")
+        )
+        let withIdentityObject = try XCTUnwrap(JSONSerialization.jsonObject(with: withIdentity) as? [String: Any])
+        XCTAssertNil(withIdentityObject["identity_id"])
+    }
+
+    func testWalletApprovalRequestChecksTheCode() throws {
+        let future = "2099-01-01T00:00:00.000Z"
+        func scan(_ query: String) -> WalletApprovalScan {
+            WalletApprovalScan(url: URL(string: "last1id://wallet-approval?" + query)!)
+        }
+        let ok = try scan("issuer=https%3A%2F%2Fauth.last1.id&session=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa&challenge=chal&purpose=sign_in&alg=ML-DSA-65&cose_alg=-49&expires_at=\(future)").request()
+        XCTAssertEqual(ok.purpose, "sign_in")
+        XCTAssertEqual(ok.title, "Sign in to Last1 ID?")
+        XCTAssertEqual(ok.binding, "last1id-wallet-approval-v1\nissuer=https://auth.last1.id\nsession=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\nchallenge=chal\npurpose=sign_in")
+
+        XCTAssertThrowsError(try scan("issuer=https%3A%2F%2Fevil.example&session=aaaa&challenge=c&purpose=sign_in").request()) { error in
+            XCTAssertEqual((error as? WalletError)?.code, "issuer")
+        }
+        XCTAssertThrowsError(try scan("issuer=https%3A%2F%2Fauth.last1.id&session=aaaa&challenge=c&purpose=delete_everything").request()) { error in
+            XCTAssertEqual((error as? WalletError)?.code, "malformed")
+        }
+        XCTAssertThrowsError(try scan("issuer=https%3A%2F%2Fauth.last1.id&session=aaaa&challenge=c&purpose=sign_in&alg=ES256").request()) { error in
+            XCTAssertEqual((error as? WalletError)?.code, "alg")
+        }
+        XCTAssertThrowsError(try scan("issuer=https%3A%2F%2Fauth.last1.id&session=aaaa&challenge=c&purpose=sign_in&expires_at=2001-01-01T00:00:00.000Z").request()) { error in
+            XCTAssertEqual((error as? WalletError)?.code, "expired")
+        }
+    }
+
+    func testWalletApprovalAppLinkParses() {
+        let link = URL(string: "https://wallet.last1.id/approve?issuer=https%3A%2F%2Fauth.last1.id&session=s&challenge=c&purpose=sign_in")!
+        XCTAssertTrue(isWalletApprovalAppLink(link))
+        XCTAssertFalse(isWalletApprovalAppLink(URL(string: "https://wallet.last1.id/oauth/callback?code=x")!))
+        XCTAssertFalse(isWalletApprovalAppLink(URL(string: "https://evil.example/approve?session=s")!))
+        guard case .walletApproval(let scan) = ScannedQRPayload.parse(link.absoluteString) else {
+            return XCTFail("the app link must parse as a wallet approval")
+        }
+        XCTAssertEqual(scan.session, "s")
+    }
+
+    func testWalletPasskeyLinkBindingAndConfig() throws {
+        XCTAssertEqual(
+            walletPasskeyLinkBinding(issuer: "https://auth.last1.id", identityId: "id-1", credentialId: "cred"),
+            "last1id-wallet-passkey-link-v1\nissuer=https://auth.last1.id\nidentity=id-1\ncredential_id=cred"
+        )
+        let config = try WalletPasskeyConfig(json: Data(#"{"rp_id":"auth.last1.id","rp_name":"Last1 ID","cose_alg":-49,"identity_id":"id-1"}"#.utf8))
+        XCTAssertEqual(config.rpID, "auth.last1.id")
+        XCTAssertEqual(config.identityId, "id-1")
+        XCTAssertThrowsError(try WalletPasskeyConfig(json: Data(#"{"rp_id":"auth.last1.id","cose_alg":-7}"#.utf8)))
+        XCTAssertEqual(try walletPasskeyLinkURL().absoluteString, "https://auth.last1.id/api/wallet-approval/passkeys")
     }
 
     private func pin(kid: String, alg: String, pub: String) -> PinnedOAuthJWK {

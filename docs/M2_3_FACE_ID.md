@@ -12,7 +12,7 @@ The iOS simulator has no Secure Enclave, so unit tests use software `MLKEM768` a
 
 If the record key is missing and a Face ID wrap for this wallet exists, the recovery screen offers Face ID unlock and then opens the wallet. Remove deletes the wrap and the enclave key from this wallet. It does not delete credentials or the backup file.
 
-This wallet does not register a platform passkey. Associated domains keep `applinks:wallet.last1.id` for OAuth. They do not include `webcredentials`. The ML-DSA-65 AutoFill provider is for other sites. If iOS still asks that provider for `wallet.last1.id`, the sheet says to use Face ID on this iPhone instead of "This site is not lattice-only".
+This wallet does not register a platform passkey. Associated domains keep `applinks:wallet.last1.id` for OAuth. They also include `webcredentials:wallet.last1.id`, only because the https OAuth callback needs it. The ML-DSA-65 AutoFill provider is for other sites. If iOS still asks that provider for `wallet.last1.id`, the sheet says to use Face ID on this iPhone instead of "This site is not lattice-only".
 
 ## Device build
 
@@ -21,7 +21,7 @@ This wallet does not register a platform passkey. Associated domains keep `appli
 3. `wallet.last1.id` serves the apple-app-site-association file at `https://wallet.last1.id/.well-known/apple-app-site-association` for OAuth applinks. The appID is `A5TF9D2CT7.app.last1.wallet`. That value is already public in the AASA. Do not put the team ID in xcconfig.
 4. On an iOS 26 device with a passcode and Face ID, install a signed build. Create the wallet with the 24-word phrase. Tap Unlock with Face ID on this iPhone, confirm Face ID, and confirm the notice says unlock is on. Remove it and add it again. Remove does not delete credentials or the backup. Delete the store key on that device, relaunch, and use Unlock with Face ID on this iPhone. Confirm the wallet opens, the holder key label stays Secure Enclave, and a wrap from a different wallet does not restore.
 
-The entitlements are `applinks:$(WALLET_PASSKEY_RP_ID)`. That resolves to `wallet.last1.id`. There is no `webcredentials` entry.
+The entitlements are `applinks:$(WALLET_PASSKEY_RP_ID)` and `webcredentials:$(WALLET_PASSKEY_RP_ID)`. Both resolve to `wallet.last1.id`. webcredentials is there for the https OAuth callback, not for a platform passkey.
 
 ## Migration
 

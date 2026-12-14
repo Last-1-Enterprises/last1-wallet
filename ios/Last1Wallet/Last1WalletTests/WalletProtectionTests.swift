@@ -26,6 +26,84 @@ final class WalletProtectionTests: XCTestCase {
         environment = nil
     }
 
+    func testSafariLinksAreNotStorefronts() {
+        let urls = WalletLinks.safariPages
+        XCTAssertEqual(urls.map(\.absoluteString), [
+            "https://auth.last1.id/settings/delete-account",
+            "https://last1.id/privacy#wallet",
+            "https://last1.id/terms",
+            "https://last1.id/support",
+        ])
+        for url in urls {
+            let text = url.absoluteString.lowercased()
+            XCTAssertFalse(text.contains("pricing"), url.absoluteString)
+            XCTAssertFalse(text.contains("/plans"), url.absoluteString)
+            XCTAssertFalse(text.contains("billing"), url.absoluteString)
+            XCTAssertFalse(text.contains("subscribe"), url.absoluteString)
+            XCTAssertFalse(text.contains("checkout"), url.absoluteString)
+        }
+    }
+
+    func testAppSourcesHaveNoPaidContentSurfaces() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let repoRoot = iosRoot.deletingLastPathComponent().deletingLastPathComponent()
+        var files: [URL] = []
+        files += try swiftFiles(under: iosRoot.appendingPathComponent("Last1Wallet"))
+        files += try swiftFiles(under: iosRoot.appendingPathComponent("Last1PasskeyProvider"))
+        files += try swiftFiles(under: iosRoot.appendingPathComponent("Passkeys"))
+        files += try swiftFiles(under: repoRoot.appendingPathComponent("swift/Last1WalletCore/Sources"))
+            .filter { $0.lastPathComponent != "BIP39Wordlist.swift" }
+        XCTAssertFalse(files.isEmpty)
+
+        let uiPhrases = [
+            "Government ID checked",
+            "Human verified",
+            "last1.id/pricing",
+            "last1.id/plans",
+        ]
+        let forbidden = try NSRegularExpression(
+            pattern: #"(\bsubscribe\b|\bsubscription\b|\bupgrade\b|/billing|in-app purchase)"#,
+            options: [.caseInsensitive]
+        )
+        let paidClaim = try NSRegularExpression(pattern: #"\b(identity_proofed|human_verified)\b"#)
+        var failures: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            let path = file.path
+            for phrase in uiPhrases where text.contains(phrase) {
+                failures.append("\(path): \(phrase)")
+            }
+            forbidden.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, _ in
+                guard let match, let range = Range(match.range, in: text) else { return }
+                failures.append("\(path): \(text[range])")
+            }
+            if file.lastPathComponent == "CredentialCodec.swift" { continue }
+            paidClaim.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, _ in
+                guard let match, let range = Range(match.range, in: text) else { return }
+                failures.append("\(path): \(text[range])")
+            }
+        }
+        XCTAssertEqual(failures, [], failures.joined(separator: "\n"))
+    }
+
+    private func swiftFiles(under root: URL) throws -> [URL] {
+        guard FileManager.default.fileExists(atPath: root.path) else { return [] }
+        let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        )
+        var files: [URL] = []
+        while let url = enumerator?.nextObject() as? URL {
+            if url.pathExtension == "swift" {
+                files.append(url)
+            }
+        }
+        return files
+    }
+
     func testOAuthClientIDIsTheSlugFromTheBuiltApp() throws {
         let bundle = Bundle(for: WalletModel.self)
         let raw = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "Last1OAuthClientID") as? String)
@@ -77,6 +155,25 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(model.callbackAcceptCount, 1)
     }
 
+    func testSheetRefusedByIOSIsAFailureNotACancel() throws {
+        let model = WalletModel(environment: environment)
+        model.redeemAuthorization = { _, _ in }
+        let pending = model.prepareIssuerAuthorization()
+        let refused = NSError(
+            domain: ASWebAuthenticationSessionError.errorDomain,
+            code: ASWebAuthenticationSessionError.canceledLogin.rawValue,
+            userInfo: [NSLocalizedFailureReasonErrorKey: "Using HTTPS callbacks requires Associated Domains using the webcredentials service type for wallet.last1.id."]
+        )
+        XCTAssertFalse(WalletModel.isUserCancel(refused))
+        model.completeIssuerSession(callbackURL: nil, error: refused)
+        XCTAssertEqual(model.authorizationMessage, "Sign-in could not be completed.")
+        XCTAssertFalse(model.issuanceInFlight)
+        // The refused attempt is cleared, so its state is not accepted later.
+        let late = try XCTUnwrap(URL(string: Last1OAuthClient.redirectURI + "?code=late&state=\(pending.state)"))
+        model.receiveAuthorizationCallback(late)
+        XCTAssertEqual(model.callbackAcceptCount, 0)
+    }
+
     func testDisplayStatusLabelsAnUncheckedCredential() {
         XCTAssertEqual(displayStatus("not_checked"), "not checked")
         XCTAssertEqual(displayStatus("unchecked"), "not checked")
@@ -91,18 +188,30 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(IdentityClaimState("veteran"), .value("veteran"))
         XCTAssertEqual(identityClaimLabel("email_verified"), "Email verified")
         XCTAssertEqual(identityClaimLabel("phone_verified"), "Phone verified")
-        XCTAssertEqual(identityClaimLabel("human_verified"), "Human verified")
         XCTAssertEqual(identityClaimLabel("profile_completed"), "Profile completed")
         XCTAssertEqual(identityClaimLabel("veteran_status"), "Veteran status")
-        XCTAssertEqual(identityClaimLabel("identity_proofed"), "Government ID checked")
+        XCTAssertEqual(identityClaimLabel("human_verified"), "human_verified")
+        XCTAssertEqual(identityClaimLabel("identity_proofed"), "identity_proofed")
         XCTAssertEqual(identityClaimLabel("custom_claim"), "custom_claim")
         XCTAssertEqual(identityClaimSymbol("email_verified"), "envelope.fill")
         XCTAssertEqual(identityClaimSymbol("phone_verified"), "phone.fill")
-        XCTAssertEqual(identityClaimSymbol("human_verified"), "person.badge.shield.checkmark.fill")
         XCTAssertEqual(identityClaimSymbol("profile_completed"), "list.bullet.clipboard.fill")
         XCTAssertEqual(identityClaimSymbol("veteran_status"), "medal.fill")
-        XCTAssertEqual(identityClaimSymbol("identity_proofed"), "person.text.rectangle.fill")
+        XCTAssertEqual(identityClaimSymbol("human_verified"), "checkmark.seal.fill")
+        XCTAssertEqual(identityClaimSymbol("identity_proofed"), "checkmark.seal.fill")
         XCTAssertEqual(identityClaimSymbol("custom_claim"), "checkmark.seal.fill")
+        XCTAssertTrue(walletWithholdsPaidClaim("human_verified"))
+        XCTAssertTrue(walletWithholdsPaidClaim("identity_proofed"))
+        XCTAssertFalse(walletWithholdsPaidClaim("email_verified"))
+        XCTAssertFalse(walletWithholdsPaidClaim("veteran_status"))
+        let mixed = [
+            StoredClaim(name: "email_verified", value: "true"),
+            StoredClaim(name: "human_verified", value: "true"),
+            StoredClaim(name: "identity_proofed", value: "true"),
+            StoredClaim(name: "veteran_status", value: "true"),
+        ]
+        XCTAssertEqual(freeIdentityClaims(mixed).map(\.name), ["email_verified", "veteran_status"])
+        XCTAssertEqual(freeIdentityDisclose(["email_verified", "human_verified", "identity_proofed"]), ["email_verified"])
         let claim = StoredClaim(name: "email_verified", value: "true")
         XCTAssertEqual("identity.claim.\(claim.name)", "identity.claim.email_verified")
     }

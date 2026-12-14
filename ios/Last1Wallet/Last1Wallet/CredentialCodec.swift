@@ -183,7 +183,28 @@ func backupCredential(from credential: StoredCredential) throws -> BackupCredent
 
 func visibleClaims(_ credential: StoredCredential) -> [StoredClaim] {
     let decoded = decodeDisclosureClaims(credential.disclosures)
-    return decoded.isEmpty ? credential.claims : decoded
+    let claims = decoded.isEmpty ? credential.claims : decoded
+    return freeIdentityClaims(claims)
+}
+
+/// Last1 ID claims a person or an app pays for on the web. The wallet never
+/// shows them or includes them in a presentation, so every account works the
+/// same (App Store guideline 3.1.3(f)).
+func walletWithholdsPaidClaim(_ name: String) -> Bool {
+    switch name {
+    case "identity_proofed", "human_verified":
+        return true
+    default:
+        return false
+    }
+}
+
+func freeIdentityClaims(_ claims: [StoredClaim]) -> [StoredClaim] {
+    claims.filter { !walletWithholdsPaidClaim($0.name) }
+}
+
+func freeIdentityDisclose(_ names: [String]) -> [String] {
+    names.filter { !walletWithholdsPaidClaim($0) }
 }
 
 func visibleHolderBinding(_ credential: StoredCredential) -> String {

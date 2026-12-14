@@ -52,9 +52,21 @@ If the site only sends ES256 (`-7`) or RS256 (`-257`), the extension shows that 
 
 Unsigned CI builds do not need a profile. A device Debug build does.
 
+## Last1 Wallet as the Last1 ID passkey
+
+After the wallet signs in to Last1 ID (Get my Last1 ID credential), it links one ML-DSA-65 passkey to that account while the access token is fresh:
+
+1. `GET /api/wallet-approval/passkey-config` with the bearer returns `rp_id` and `identity_id`.
+2. Face ID, then a Secure Enclave ML-DSA-65 key is made and saved as a normal passkey record for `rp_id` (user handle = the identity UUID's 16 bytes, the same user id last1.id uses for WebAuthn).
+3. The key signs `last1id-wallet-passkey-link-v1\nissuer=…\nidentity=…\ncredential_id=…` and `POST /api/wallet-approval/passkeys` stores it. The bearer is not kept.
+
+That one key then signs in two ways:
+
+- **WebAuthn** through this provider, where iOS passes ML-DSA (-49) through.
+- **Approval**: last1.id's "Sign in with Last1 Wallet" shows a QR (`last1id://wallet-approval?...`) or, on a phone, a link (`https://wallet.last1.id/approve?...`, same query). The wallet checks the issuer, purpose, algorithm and expiry, shows a confirm sheet, asks for Face ID, signs the binding and posts it to `/api/wallet-approval/sessions/:id/complete`. No token is needed: last1.id finds the account from the linked key. This works whatever iOS allows for third-party passkey providers.
+
 ## Out of scope here
 
-- Completing a wallet-approval QR (`last1id://wallet-approval?...`) with a Secure Enclave signature and `POST /api/wallet-approval/sessions/:id/complete`. The wallet parses the QR and builds the binding. The confirm-and-sign UI is still open.
 - Hosted `POST /oauth/token/verify`. The wallet verifies ML-DSA-65 on device.
 - Providing passwords or one-time codes.
 - Syncing passkeys to a new iPhone.
