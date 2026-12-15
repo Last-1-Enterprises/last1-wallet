@@ -3,15 +3,20 @@ import SwiftUI
 /// Links the App Store listing and App Review rely on. Account deletion is
 /// guideline 5.1.1(v); privacy policy and support are guideline 1.5 and 5.1.1(i).
 enum WalletLinks {
-    static let deleteAccount = URL(string: "https://auth.last1.id/settings/delete-account")!
-    static let privacy = URL(string: "https://last1.id/privacy#wallet")!
-    static let terms = URL(string: "https://last1.id/terms")!
-    static let support = URL(string: "https://last1.id/support")!
+    /// The only web page the wallet opens. `client=last1-wallet` lets last1.id
+    /// hide storefront chrome on this path. Privacy, terms, and support are
+    /// shown inside the app so Safari never loads last1.id marketing pages.
+    static let deleteAccount = URL(string: "https://auth.last1.id/settings/delete-account?client=last1-wallet")!
+    /// App Store Connect metadata only. The wallet does not open these URLs.
+    static let privacyMetadata = URL(string: "https://last1.id/privacy#wallet")!
+    static let termsMetadata = URL(string: "https://last1.id/terms")!
+    static let supportMetadata = URL(string: "https://last1.id/support")!
+    static let supportMail = URL(string: "mailto:support@last1.id")!
 
-    /// Every URL the wallet opens in Safari. Keep this list the source of truth
-    /// for App Review: none of these pages should sell plans.
+    /// Every http(s) URL the wallet opens. Keep this the source of truth for
+    /// App Review: it must not include a storefront.
     static var safariPages: [URL] {
-        [deleteAccount, privacy, terms, support]
+        [deleteAccount]
     }
 
     static var versionLabel: String {
@@ -75,9 +80,9 @@ struct AccountSections: View {
             }
             .accessibilityIdentifier("wallet.erase")
         } header: {
-            Text("This iPhone")
+            Text("This wallet")
         } footer: {
-            Text("Removes credentials, keys, and saved passkeys from this iPhone. A backup you saved to Files stays there. Your Last1 ID account is not deleted.")
+            Text("Removes credentials, keys, and saved passkeys from this device. A backup you saved to Files stays there. Your Last1 ID account is not deleted.")
                 .font(BrandFont.footnote)
         }
         .confirmationDialog(
@@ -91,13 +96,37 @@ struct AccountSections: View {
             .accessibilityIdentifier("wallet.erase.confirm")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Credentials and keys on this iPhone are deleted. Without a saved backup and its 24-word phrase they cannot come back.")
+            Text("Credentials and keys on this device are deleted. Without a saved backup and its 24-word phrase they cannot come back.")
         }
 
         Section {
-            linkRow("Privacy Policy", systemImage: "hand.raised", url: WalletLinks.privacy, id: "about.privacy")
-            linkRow("Terms of Service", systemImage: "doc.text", url: WalletLinks.terms, id: "about.terms")
-            linkRow("Help and support", systemImage: "questionmark.circle", url: WalletLinks.support, id: "about.support")
+            NavigationLink {
+                WalletLegalView(page: .privacy)
+            } label: {
+                Label("Privacy Policy", systemImage: "hand.raised")
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.foreground)
+                    .frame(minHeight: BrandSpace.tap)
+            }
+            .accessibilityIdentifier("about.privacy")
+            NavigationLink {
+                WalletLegalView(page: .terms)
+            } label: {
+                Label("Terms of Service", systemImage: "doc.text")
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.foreground)
+                    .frame(minHeight: BrandSpace.tap)
+            }
+            .accessibilityIdentifier("about.terms")
+            NavigationLink {
+                WalletLegalView(page: .support)
+            } label: {
+                Label("Help and support", systemImage: "questionmark.circle")
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.foreground)
+                    .frame(minHeight: BrandSpace.tap)
+            }
+            .accessibilityIdentifier("about.support")
             LabeledContent("Version") {
                 Text(WalletLinks.versionLabel)
                     .font(BrandFont.body)
@@ -108,8 +137,8 @@ struct AccountSections: View {
         } header: {
             Text("About")
         }
-        // Web pages open in Safari, not inside the wallet. The wallet sells
-        // nothing and links to no purchase (App Store guideline 3.1.1).
+        // Privacy, terms, and support stay in the app. Safari is used only
+        // for Last1 ID account deletion (guideline 5.1.1(v)).
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, pendingEraseOffer {
                 pendingEraseOffer = false
@@ -122,20 +151,82 @@ struct AccountSections: View {
             }
             Button("Keep wallet", role: .cancel) {}
         } message: {
-            Text("If you deleted your Last1 ID, its credentials are revoked. Erase removes them and their keys from this iPhone.")
+            Text("If you deleted your Last1 ID, its credentials are revoked. Erase removes them and their keys from this device.")
         }
     }
+}
 
-    private func linkRow(_ title: String, systemImage: String, url: URL, id: String) -> some View {
-        Button {
-            pendingEraseOffer = false
-            openURL(url)
-        } label: {
-            Label(title, systemImage: systemImage)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.foreground)
-                .frame(minHeight: BrandSpace.tap)
+enum WalletLegalPage: String {
+    case privacy
+    case terms
+    case support
+
+    var title: String {
+        switch self {
+        case .privacy: return "Privacy Policy"
+        case .terms: return "Terms of Service"
+        case .support: return "Help and support"
         }
-        .accessibilityIdentifier(id)
+    }
+}
+
+/// Wallet-only legal copy. It does not load last1.id, so a reviewer never
+/// sees marketing chrome from Settings.
+struct WalletLegalView: View {
+    let page: WalletLegalPage
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: BrandSpace.md) {
+                ForEach(walletLegalParagraphs(page), id: \.self) { paragraph in
+                    Text(paragraph)
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if page == .support {
+                    Button {
+                        openURL(WalletLinks.supportMail)
+                    } label: {
+                        Label("Email support@last1.id", systemImage: "envelope")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(BrandPrimaryButtonStyle())
+                    .accessibilityIdentifier("about.support.mail")
+                }
+            }
+            .padding(BrandSpace.md)
+        }
+        .brandScreen()
+        .navigationTitle(page.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("about.\(page.rawValue).page")
+    }
+}
+
+func walletLegalParagraphs(_ page: WalletLegalPage) -> [String] {
+    switch page {
+    case .privacy:
+        return [
+            "Last1 Wallet is operated by Last 1 Enterprises, LLC, 1401 Lavaca St. Unit #140, Austin, TX 78701.",
+            "Kept on this device: your credentials, the keys that sign what you share (in the Secure Enclave, which they never leave), passkeys the app creates, and your settings. Face ID is handled by iOS; the app only learns whether it succeeded. QR codes you scan are read on the device and not sent to us. The 24-word recovery phrase is shown to you once and is not sent to us.",
+            "Sent to Last1 ID: when you sign in to get a credential, the app receives your Last1 ID email, name, and account identifier, and sends us the public half of a device key so the credential is bound to this device. To check whether a credential was revoked, the app downloads a public status list that carries nothing about you. We use this only to issue and check your credentials.",
+            "Shared with a verifier: only the claims you approve for that presentation, and only when you show a QR code or approve a request. Each verifier sees a different identifier.",
+            "Not in the app: no tracking, no advertising, no analytics, and no third-party SDKs that collect data. We do not sell data. Backups are encrypted files you save where you choose; we do not get a copy.",
+            "Deleting your data: tap Delete Last1 ID account in Settings to delete the account on Last1 ID. Erase this wallet removes everything the app keeps on this device. Questions: support@last1.id.",
+        ]
+    case .terms:
+        return [
+            "Last1 Wallet is free. It does not sell digital goods or services, and every Last1 ID can use the same features.",
+            "You must be 18 or older to use this app. Credentials and keys stay on this device until you choose to share them. Last1 Wallet does not guarantee that any verifier will accept a credential.",
+            "Last 1 Enterprises, LLC, 1401 Lavaca St. Unit #140, Austin, TX 78701 operates this app. Questions: support@last1.id.",
+        ]
+    case .support:
+        return [
+            "Email support@last1.id. Tell us what you were doing, what you expected, and what happened. Include the version from Settings, About. Never send us your 24-word recovery phrase. We will never ask for it.",
+            "To delete your Last1 ID, tap Delete Last1 ID account in Settings. To remove the wallet from this device without deleting the account, tap Erase this wallet.",
+            "A lost device comes back from the backup file you saved and its 24-word phrase. Last1 does not keep a copy, so we cannot recover them for you.",
+        ]
     }
 }

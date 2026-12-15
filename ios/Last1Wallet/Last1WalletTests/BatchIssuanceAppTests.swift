@@ -81,7 +81,7 @@ final class BatchIssuanceAppTests: XCTestCase {
         XCTAssertEqual(model.identityCopiesUnused, batch.copies.count)
         XCTAssertEqual(
             model.identityClaims,
-            freeIdentityClaims(decodeDisclosureClaims(batch.copies[0].disclosures))
+            walletIdentityClaims(decodeDisclosureClaims(batch.copies[0].disclosures))
         )
 
         let now = Int(Date().timeIntervalSince1970)
@@ -105,6 +105,9 @@ final class BatchIssuanceAppTests: XCTestCase {
             ("email_verified", .bool(true)),
             ("human_verified", .bool(true)),
             ("identity_proofed", .bool(true)),
+            ("last1_verified", .bool(true)),
+            ("plan", .string("verified")),
+            ("tier", .string("growth")),
             ("veteran_status", .bool(true)),
         ]
         await model.downloadIdentityCredential(bearer: "session-token", trust: trust, transport: transport)
@@ -118,7 +121,7 @@ final class BatchIssuanceAppTests: XCTestCase {
                 aud: "https://verifier-paid.example.test",
                 expiresAt: Int(Date().timeIntervalSince1970) + 300
             ),
-            disclose: ["email_verified", "human_verified", "identity_proofed", "veteran_status"],
+            disclose: ["email_verified", "human_verified", "identity_proofed", "last1_verified", "plan", "veteran_status"],
             trust: trust
         )
         let parts = presented.presentation.split(separator: "~", omittingEmptySubsequences: false).map(String.init)
@@ -128,7 +131,11 @@ final class BatchIssuanceAppTests: XCTestCase {
     }
 
     func testIdentityIssuanceMessagesExplainServerDenials() {
-        XCTAssertTrue(identityIssuanceMessage(WalletError(code: "credential_request_denied", message: "x")).contains("nothing to put"))
+        let denied = identityIssuanceMessage(WalletError(code: "credential_request_denied", message: "x"))
+        XCTAssertTrue(denied.contains("nothing to put"))
+        XCTAssertTrue(denied.contains("Confirm your email or phone"))
+        XCTAssertFalse(denied.lowercased().contains("last1.id"))
+        XCTAssertFalse(denied.contains("or ID"))
         XCTAssertTrue(identityIssuanceMessage(WalletError(code: "untrusted_issuer", message: "x")).contains("Update the app"))
         XCTAssertEqual(identityIssuanceMessage(URLError(.notConnectedToInternet)), "Your Last1 ID credential could not be downloaded.")
     }

@@ -395,7 +395,7 @@ struct Last1ApprovalSheet: View {
                         .font(BrandFont.title)
                         .foregroundStyle(BrandColor.foreground)
                         .accessibilityAddTraits(.isHeader)
-                    Text("This signs you in to Last1 ID (auth.last1.id). Approve only if you are signing in right now, on a device in front of you. If someone sent you this code or asked you to scan it, do not approve — it would sign them in as you. Last1 Wallet signs with your post-quantum passkey (ML-DSA-65) after Face ID.")
+                    Text("This signs you in to Last1 ID (auth.last1.id). Approve only if you are signing in right now, on a device in front of you. If someone sent you this code or asked you to scan it, do not approve. It would sign them in as you. Last1 Wallet signs with your post-quantum passkey (ML-DSA-65) after Face ID.")
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.mutedForeground)
                         .fixedSize(horizontal: false, vertical: true)

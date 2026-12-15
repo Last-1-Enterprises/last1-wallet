@@ -29,11 +29,11 @@ final class WalletProtectionTests: XCTestCase {
     func testSafariLinksAreNotStorefronts() {
         let urls = WalletLinks.safariPages
         XCTAssertEqual(urls.map(\.absoluteString), [
-            "https://auth.last1.id/settings/delete-account",
-            "https://last1.id/privacy#wallet",
-            "https://last1.id/terms",
-            "https://last1.id/support",
+            "https://auth.last1.id/settings/delete-account?client=last1-wallet",
         ])
+        XCTAssertEqual(WalletLinks.privacyMetadata.absoluteString, "https://last1.id/privacy#wallet")
+        XCTAssertEqual(WalletLinks.termsMetadata.absoluteString, "https://last1.id/terms")
+        XCTAssertEqual(WalletLinks.supportMetadata.absoluteString, "https://last1.id/support")
         for url in urls {
             let text = url.absoluteString.lowercased()
             XCTAssertFalse(text.contains("pricing"), url.absoluteString)
@@ -42,6 +42,22 @@ final class WalletProtectionTests: XCTestCase {
             XCTAssertFalse(text.contains("subscribe"), url.absoluteString)
             XCTAssertFalse(text.contains("checkout"), url.absoluteString)
         }
+    }
+
+    func testWalletLegalCopyHasNoStorefront() {
+        for page in [WalletLegalPage.privacy, .terms, .support] {
+            let text = walletLegalParagraphs(page).joined(separator: " ").lowercased()
+            XCTAssertFalse(text.contains("pricing"), page.rawValue)
+            XCTAssertFalse(text.contains("subscribe"), page.rawValue)
+            XCTAssertFalse(text.contains("upgrade"), page.rawValue)
+            XCTAssertFalse(text.contains("billing"), page.rawValue)
+            XCTAssertFalse(text.contains("premium"), page.rawValue)
+            XCTAssertFalse(text.contains("checkout"), page.rawValue)
+            XCTAssertFalse(text.contains("$"), page.rawValue)
+            XCTAssertFalse(text.contains("human_verified"), page.rawValue)
+            XCTAssertFalse(text.contains("identity_proofed"), page.rawValue)
+        }
+        XCTAssertTrue(walletLegalParagraphs(.terms).joined(separator: " ").contains("Last1 Wallet is free"))
     }
 
     func testAppSourcesHaveNoPaidContentSurfaces() throws {
@@ -62,9 +78,11 @@ final class WalletProtectionTests: XCTestCase {
             "Human verified",
             "last1.id/pricing",
             "last1.id/plans",
+            "or ID at last1.id",
+            "verified email",
         ]
         let forbidden = try NSRegularExpression(
-            pattern: #"(\bsubscribe\b|\bsubscription\b|\bupgrade\b|/billing|in-app purchase)"#,
+            pattern: #"(\bsubscribe\b|\bsubscription\b|\bupgrade\b|/billing|in-app purchase|\bpricing\b|\bpremium\b|\bplans?\b)"#,
             options: [.caseInsensitive]
         )
         let paidClaim = try NSRegularExpression(pattern: #"\b(identity_proofed|human_verified)\b"#)
@@ -75,9 +93,11 @@ final class WalletProtectionTests: XCTestCase {
             for phrase in uiPhrases where text.contains(phrase) {
                 failures.append("\(path): \(phrase)")
             }
-            forbidden.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, _ in
-                guard let match, let range = Range(match.range, in: text) else { return }
-                failures.append("\(path): \(text[range])")
+            if file.lastPathComponent != "CredentialCodec.swift" {
+                forbidden.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, _ in
+                    guard let match, let range = Range(match.range, in: text) else { return }
+                    failures.append("\(path): \(text[range])")
+                }
             }
             if file.lastPathComponent == "CredentialCodec.swift" { continue }
             paidClaim.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, _ in
@@ -202,16 +222,37 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(identityClaimSymbol("custom_claim"), "checkmark.seal.fill")
         XCTAssertTrue(walletWithholdsPaidClaim("human_verified"))
         XCTAssertTrue(walletWithholdsPaidClaim("identity_proofed"))
+        XCTAssertTrue(walletWithholdsPaidClaim("last1_verified"))
+        XCTAssertTrue(walletWithholdsPaidClaim("plan"))
+        XCTAssertTrue(walletWithholdsPaidClaim("tier"))
+        XCTAssertTrue(walletWithholdsPaidClaim("subscription"))
+        XCTAssertTrue(walletWithholdsPaidClaim("premium"))
+        XCTAssertTrue(walletWithholdsPaidClaim("app_plan"))
         XCTAssertFalse(walletWithholdsPaidClaim("email_verified"))
+        XCTAssertFalse(walletWithholdsPaidClaim("explanation"))
         XCTAssertFalse(walletWithholdsPaidClaim("veteran_status"))
+        XCTAssertTrue(walletShowsIdentityClaim("email_verified"))
+        XCTAssertTrue(walletShowsIdentityClaim("phone_verified"))
+        XCTAssertTrue(walletShowsIdentityClaim("profile_completed"))
+        XCTAssertTrue(walletShowsIdentityClaim("veteran_status"))
+        XCTAssertFalse(walletShowsIdentityClaim("human_verified"))
+        XCTAssertFalse(walletShowsIdentityClaim("identity_proofed"))
+        XCTAssertFalse(walletShowsIdentityClaim("last1_verified"))
+        XCTAssertFalse(walletShowsIdentityClaim("plan"))
+        XCTAssertFalse(walletShowsIdentityClaim("custom_claim"))
         let mixed = [
             StoredClaim(name: "email_verified", value: "true"),
             StoredClaim(name: "human_verified", value: "true"),
             StoredClaim(name: "identity_proofed", value: "true"),
+            StoredClaim(name: "last1_verified", value: "true"),
+            StoredClaim(name: "plan", value: "verified"),
             StoredClaim(name: "veteran_status", value: "true"),
+            StoredClaim(name: "custom_claim", value: "x"),
         ]
-        XCTAssertEqual(freeIdentityClaims(mixed).map(\.name), ["email_verified", "veteran_status"])
-        XCTAssertEqual(freeIdentityDisclose(["email_verified", "human_verified", "identity_proofed"]), ["email_verified"])
+        XCTAssertEqual(freeIdentityClaims(mixed).map(\.name), ["email_verified", "veteran_status", "custom_claim"])
+        XCTAssertEqual(walletIdentityClaims(mixed).map(\.name), ["email_verified", "veteran_status"])
+        XCTAssertEqual(freeIdentityDisclose(["email_verified", "human_verified", "identity_proofed", "plan"]), ["email_verified"])
+        XCTAssertEqual(walletIdentityDisclose(["email_verified", "human_verified", "custom_claim"]), ["email_verified"])
         let claim = StoredClaim(name: "email_verified", value: "true")
         XCTAssertEqual("identity.claim.\(claim.name)", "identity.claim.email_verified")
     }
