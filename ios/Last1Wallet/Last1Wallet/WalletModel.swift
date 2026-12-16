@@ -137,8 +137,7 @@ final class WalletModel: ObservableObject {
     }
 
     /// Starts the Last1 ID authorization in `ASWebAuthenticationSession` with the https callback.
-    /// The sheet is always ephemeral so it does not reuse Safari cookies (and cannot
-    /// open a last1.id session that was already on a plan or checkout page).
+    /// The sheet is always ephemeral so it does not reuse Safari cookies.
     func startIssuerAuthorization() {
         let pending = authorization.begin(clientID: oauthClientID)
         let box = IssuerAuthBox()
@@ -327,10 +326,10 @@ final class WalletModel: ObservableObject {
     }
 
     /// Claims the identity credential can disclose, read from one stored copy.
-    /// Paid Last1 ID claims are omitted so the wallet does not unlock them.
+    /// Only the free Last1 ID claims are shown, so every account looks the same.
     var identityClaims: [StoredClaim] {
         guard let copy = activeIdentityBatch?.copies.first else { return [] }
-        return freeIdentityClaims(decodeDisclosureClaims(copy.disclosures))
+        return walletIdentityClaims(decodeDisclosureClaims(copy.disclosures))
     }
 
     /// Copies that have not been given to any verifier yet.
@@ -342,7 +341,7 @@ final class WalletModel: ObservableObject {
 
     /// Presents the Last1 ID credential as QR frames. Each verifier gets its own copy.
     func presentIdentity(disclose: [String], request: VerifierRequest, trust: TrustStore? = nil) async throws -> HeldPresentation {
-        let result = try await presentFromBatch(request: request, disclose: freeIdentityDisclose(disclose), trust: trust)
+        let result = try await presentFromBatch(request: request, disclose: disclose, trust: trust)
         let frames = try PresentationQR.encode(result.presentation)
         return HeldPresentation(
             frames: frames,
@@ -776,7 +775,7 @@ final class WalletModel: ObservableObject {
         let sdJwt = chosen.copy.sdJwt
         let audience = request.aud
         let nonce = request.nonce
-        let allowed = freeIdentityDisclose(disclose)
+        let allowed = walletIdentityDisclose(disclose)
         let presentation = try await Task.detached {
             try Self.signPresentation(
                 service: service,
@@ -1614,7 +1613,7 @@ func identityIssuanceMessage(_ error: Error) -> String {
         case "invalid_token", "insufficient_scope", "access_denied", "unauthorized_client":
             return "Last1 ID did not allow this wallet to download your credential. Try again later."
         case "credential_request_denied":
-            return "Your Last1 ID has nothing to put in a credential yet. Verify your email, phone, or ID at last1.id, then try again."
+            return "Your Last1 ID has nothing to put in a credential yet. Confirm your email or phone, then try again."
         case "issuer_not_configured":
             return "Last1 ID cannot issue credentials right now. Try again later."
         default:
@@ -1660,8 +1659,7 @@ final class IssuerWebAuth: NSObject, ASWebAuthenticationPresentationContextProvi
         self.onFinish = onFinish
     }
 
-    /// Always ephemeral: sign-in does not share Safari cookies, so a last1.id
-    /// session from the system browser cannot open plan or checkout pages here.
+    /// Always ephemeral: sign-in does not share Safari cookies.
     func start(_ url: URL) -> Bool {
         let onFinish = self.onFinish
         let session = ASWebAuthenticationSession(

@@ -201,7 +201,7 @@ struct CredentialListView: View {
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.foreground)
                 .accessibilityAddTraits(.isHeader)
-            Text("Sign in once to bring your Last1 ID proofs, such as a verified email, to this phone. Then share only what you choose, even offline.")
+            Text("Sign in once to bring your Last1 ID proofs, such as a confirmed email, to this device. Then share only what you choose, even offline.")
                 .font(BrandFont.body)
                 .foregroundStyle(BrandColor.mutedForeground)
                 .fixedSize(horizontal: false, vertical: true)
@@ -362,7 +362,7 @@ struct SecuritySettingsView: View {
             } header: {
                 Text("Display")
             } footer: {
-                Text("System follows your iPhone's Light or Dark setting.")
+                Text("System follows this device's Light or Dark setting.")
                     .font(BrandFont.footnote)
             }
             Section {
@@ -873,7 +873,7 @@ struct IdentityCredentialView: View {
                     Image(systemName: "square.stack.3d.up.fill")
                         .foregroundStyle(low ? BrandColor.warning : BrandColor.primaryText)
                         .accessibilityHidden(true)
-                    Text("\(unused) unused \(unused == 1 ? "copy" : "copies") on this phone")
+                    Text("\(unused) unused \(unused == 1 ? "copy" : "copies") on this device")
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.foreground)
                         .accessibilityIdentifier("identity.copies")

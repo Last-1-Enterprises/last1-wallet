@@ -187,16 +187,38 @@ func visibleClaims(_ credential: StoredCredential) -> [StoredClaim] {
     return freeIdentityClaims(claims)
 }
 
-/// Last1 ID claims a person or an app pays for on the web. The wallet never
-/// shows them or includes them in a presentation, so every account works the
-/// same (App Store guideline 3.1.3(f)).
-func walletWithholdsPaidClaim(_ name: String) -> Bool {
+/// Claims the Last1 ID credential may show or present. Anything else, including
+/// paid web-only fields, stays off screen and out of presentations so every
+/// account works the same (App Store guideline 3.1.3(f)).
+func walletShowsIdentityClaim(_ name: String) -> Bool {
     switch name {
-    case "identity_proofed", "human_verified":
+    case "email_verified", "phone_verified", "profile_completed", "veteran_status":
         return true
     default:
         return false
     }
+}
+
+/// Names a reviewer could read as paid status. Applied to every stored
+/// credential, not only Last1 ID.
+func walletWithholdsPaidClaim(_ name: String) -> Bool {
+    let key = name.lowercased()
+    switch key {
+    case "identity_proofed", "human_verified", "last1_verified", "last1_verified_at",
+         "plan", "tier", "subscription", "subscription_status", "premium", "billing":
+        return true
+    default:
+        let parts = Set(key.split(separator: "_").map(String.init))
+        return !parts.isDisjoint(with: ["plan", "plans", "tier", "billing", "subscription", "premium", "paid"])
+    }
+}
+
+func walletIdentityClaims(_ claims: [StoredClaim]) -> [StoredClaim] {
+    claims.filter { walletShowsIdentityClaim($0.name) }
+}
+
+func walletIdentityDisclose(_ names: [String]) -> [String] {
+    names.filter { walletShowsIdentityClaim($0) }
 }
 
 func freeIdentityClaims(_ claims: [StoredClaim]) -> [StoredClaim] {

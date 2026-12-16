@@ -100,6 +100,19 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(element(app, "about.terms").exists)
         XCTAssertTrue(element(app, "about.support").exists)
         assertNoPaidCopy(app)
+        element(app, "about.privacy").tap()
+        XCTAssertTrue(element(app, "about.privacy.page").waitForExistence(timeout: 5))
+        assertNoPaidCopy(app)
+        app.navigationBars["Privacy Policy"].buttons["Settings"].tap()
+        XCTAssertTrue(element(app, "about.terms").waitForExistence(timeout: 5))
+        element(app, "about.terms").tap()
+        XCTAssertTrue(element(app, "about.terms.page").waitForExistence(timeout: 5))
+        assertNoPaidCopy(app)
+        app.navigationBars["Terms of Service"].buttons["Settings"].tap()
+        XCTAssertTrue(element(app, "about.support").waitForExistence(timeout: 5))
+        element(app, "about.support").tap()
+        XCTAssertTrue(element(app, "about.support.page").waitForExistence(timeout: 5))
+        assertNoPaidCopy(app)
     }
 
     func testCredentialListShowsATestCredential() {
@@ -231,7 +244,7 @@ final class OnboardingUITests: XCTestCase {
     }
 
     private func assertNoPaidCopy(_ app: XCUIApplication) {
-        for phrase in ["Pricing", "Subscribe", "Upgrade", "Human verified", "Government ID", "Billing"] {
+        for phrase in ["Pricing", "Subscribe", "Upgrade", "Human verified", "Government ID", "Billing", "Premium", "Pro"] {
             XCTAssertFalse(app.staticTexts[phrase].exists, phrase)
             XCTAssertFalse(app.buttons[phrase].exists, phrase)
         }
