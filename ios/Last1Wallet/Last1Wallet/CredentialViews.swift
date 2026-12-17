@@ -649,6 +649,17 @@ struct IdentityGetButton: View {
                 .font(BrandFont.footnote)
                 .foregroundStyle(isNote ? BrandColor.mutedForeground : BrandColor.danger)
                 .accessibilityIdentifier("identity.message")
+            } else if let success = model.issuanceSuccessMessage, !model.issuanceInFlight {
+                Label {
+                    Text(success)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+                .font(BrandFont.footnote)
+                .foregroundStyle(BrandColor.mutedForeground)
+                .accessibilityIdentifier("identity.success")
             }
         }
     }

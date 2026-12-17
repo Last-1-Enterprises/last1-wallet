@@ -54,6 +54,8 @@ final class WalletModel: ObservableObject {
     /// True from "Get my Last1 ID credential" until the batch is stored or the attempt fails.
     @Published private(set) var issuanceInFlight = false
     @Published private(set) var issuanceMessage: String?
+    /// Shown under "Get a fresh credential" after a batch is saved.
+    @Published private(set) var issuanceSuccessMessage: String?
     private var authorization = OAuthAuthorization()
     private var webAuth: IssuerWebAuth?
     /// Set by "Get my Last1 ID credential". It outlives the sign-in sheet, so a
@@ -116,6 +118,7 @@ final class WalletModel: ObservableObject {
             return
         }
         issuanceMessage = nil
+        issuanceSuccessMessage = nil
         authorizationMessage = nil
         issuanceInFlight = true
         issuanceRequested = true
@@ -252,6 +255,10 @@ final class WalletModel: ObservableObject {
         return error.localizedFailureReason == nil
     }
 
+    nonisolated static func issuanceSuccessText(copies: Int) -> String {
+        "Fresh credential saved: \(copies) new \(copies == 1 ? "copy" : "copies") on this device."
+    }
+
     static let sheetClosedMessage = "Sign-in window closed. If you signed in from the email link, it finishes here on its own. Otherwise tap the button to try again."
 
     private func closeIssuerSheet() {
@@ -313,8 +320,10 @@ final class WalletModel: ObservableObject {
             return
         }
         do {
-            _ = try await issueIdentityBatch(origin: Last1OAuthClient.issuer, bearer: bearer, trust: trust, transport: transport)
+            let batch = try await issueIdentityBatch(origin: Last1OAuthClient.issuer, bearer: bearer, trust: trust, transport: transport)
             issuanceMessage = nil
+            authorizationMessage = nil
+            issuanceSuccessMessage = Self.issuanceSuccessText(copies: batch.copies.count)
         } catch {
             issuanceMessage = identityIssuanceMessage(error)
         }
@@ -1476,6 +1485,7 @@ final class WalletModel: ObservableObject {
         passkeyListMessage = nil
         authorizationMessage = nil
         issuanceMessage = nil
+        issuanceSuccessMessage = nil
         verifierID = ""
         verifierRequestQR = ""
         verifierRequestCode = ""

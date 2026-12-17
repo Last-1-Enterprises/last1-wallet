@@ -73,11 +73,13 @@ final class BatchIssuanceAppTests: XCTestCase {
         XCTAssertNil(model.activeIdentityBatch)
         XCTAssertTrue(model.issuanceMessage?.contains("cannot check") == true)
         XCTAssertFalse(model.issuanceInFlight)
+        XCTAssertNil(model.issuanceSuccessMessage)
 
         let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
         await model.downloadIdentityCredential(bearer: "session-token", trust: trust, transport: IssuingTransport(issuer: issuer, origin: origin))
         XCTAssertNil(model.issuanceMessage)
         let batch = try XCTUnwrap(model.activeIdentityBatch)
+        XCTAssertEqual(model.issuanceSuccessMessage, WalletModel.issuanceSuccessText(copies: batch.copies.count))
         XCTAssertEqual(model.identityCopiesUnused, batch.copies.count)
         XCTAssertEqual(
             model.identityClaims,
