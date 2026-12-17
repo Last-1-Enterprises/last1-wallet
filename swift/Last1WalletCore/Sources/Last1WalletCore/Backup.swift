@@ -191,6 +191,32 @@ public struct PortableBackup: Equatable, Sendable {
     }
 }
 
+/// A password the person saved for another site or app. Only the version 2
+/// file the person saves carries these; the on-device version 1 bundle does not.
+/// Older apps that open a file with logins ignore them.
+public struct BackupLogin: Equatable, Sendable {
+    public var site: String
+    public var username: String
+    public var password: String
+    public var createdAt: Int
+    public var updatedAt: Int
+
+    public init(site: String, username: String, password: String, createdAt: Int, updatedAt: Int) {
+        self.site = site
+        self.username = username
+        self.password = password
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+/// Everything a version 2 file holds once it is opened.
+public struct PortableBackupContents: Equatable, Sendable {
+    public var exportedAt: Int
+    public var credentials: [BackupCredential]
+    public var logins: [BackupLogin]
+}
+
 public let portableBackupVersion = 2
 public let portableBackupFormat = "last1-wallet-backup"
 /// HKDF info for the version 2 file. Version 1 keeps `last1-wallet-backup-v1`.
@@ -208,6 +234,7 @@ public func portableBackupAAD(version: Int, walletID: String) -> Data {
 
 public func exportPortableBackup(
     credentials: [BackupCredential],
+    logins: [BackupLogin] = [],
     exportedAt: Int,
     walletID: String,
     key: BackupKey,
@@ -225,7 +252,7 @@ public func exportPortableBackup(
     if let passkeyWrap, passkeyWrap.walletID != walletID {
         throw WalletError(code: "malformed", message: "The passkey wrap is for a different wallet.")
     }
-    let plaintext = try portablePlaintext(credentials: credentials, exportedAt: exportedAt, walletID: walletID)
+    let plaintext = try portablePlaintext(credentials: credentials, logins: logins, exportedAt: exportedAt, walletID: walletID)
     if containsPrivateKey(plaintext) {
         throw WalletError(code: "export_forbidden", message: "backup plaintext contained a private key")
     }
@@ -248,6 +275,12 @@ public func exportPortableBackup(
 }
 
 public func decryptPortableBackup(bundle: PortableBackup, key: BackupKey, walletID: String) throws -> (exportedAt: Int, credentials: [BackupCredential]) {
+    let contents = try openPortableBackup(bundle: bundle, key: key, walletID: walletID)
+    return (contents.exportedAt, contents.credentials)
+}
+
+/// Opens a version 2 file, including any saved logins.
+public func openPortableBackup(bundle: PortableBackup, key: BackupKey, walletID: String) throws -> PortableBackupContents {
     guard bundle.v == portableBackupVersion, bundle.format == portableBackupFormat, bundle.kdf == "hkdf-sha256", bundle.ikm == "bip39" else {
         throw WalletError(code: "malformed", message: "unknown backup format")
     }
@@ -273,7 +306,18 @@ public func decryptPortableBackup(bundle: PortableBackup, key: BackupKey, wallet
     guard let exportedAt = intValue(parsed["exportedAt"]) else {
         throw WalletError(code: "malformed", message: "backup payload is invalid")
     }
-    return (exportedAt, try rows.map(parseBackupCredential))
+    var logins: [BackupLogin] = []
+    if let raw = parsed["logins"] {
+        guard let rows = raw as? [Any] else {
+            throw WalletError(code: "malformed", message: "backup payload is invalid")
+        }
+        logins = try rows.map(parseBackupLogin)
+    }
+    return PortableBackupContents(
+        exportedAt: exportedAt,
+        credentials: try rows.map(parseBackupCredential),
+        logins: logins
+    )
 }
 
 public func portableBackupObject(_ bundle: PortableBackup) -> [String: Any] {
@@ -388,13 +432,40 @@ private func backupPlaintext(credentials: [BackupCredential], exportedAt: Int) t
     ]
 }
 
-private func portablePlaintext(credentials: [BackupCredential], exportedAt: Int, walletID: String) throws -> [String: Any] {
-    [
+private func portablePlaintext(credentials: [BackupCredential], logins: [BackupLogin], exportedAt: Int, walletID: String) throws -> [String: Any] {
+    var object: [String: Any] = [
         "v": portableBackupVersion,
         "exportedAt": exportedAt,
         "walletId": walletID,
         "credentials": try credentials.map(credentialObject),
     ]
+    // Left out when empty, so a file with no logins has exactly the old fields.
+    if !logins.isEmpty {
+        object["logins"] = logins.map(loginObject)
+    }
+    return object
+}
+
+private func loginObject(_ login: BackupLogin) -> [String: Any] {
+    [
+        "site": login.site,
+        "username": login.username,
+        "password": login.password,
+        "createdAt": login.createdAt,
+        "updatedAt": login.updatedAt,
+    ]
+}
+
+private func parseBackupLogin(_ value: Any) throws -> BackupLogin {
+    guard let object = value as? [String: Any],
+          let site = object["site"] as? String, !site.isEmpty,
+          let username = object["username"] as? String,
+          let password = object["password"] as? String, !password.isEmpty,
+          let createdAt = intValue(object["createdAt"]),
+          let updatedAt = intValue(object["updatedAt"]) else {
+        throw WalletError(code: "malformed", message: "backup payload is invalid")
+    }
+    return BackupLogin(site: site, username: username, password: password, createdAt: createdAt, updatedAt: updatedAt)
 }
 
 private func parsePasskeyWrappedBackupKey(_ object: [String: Any]) throws -> PasskeyWrappedBackupKey {

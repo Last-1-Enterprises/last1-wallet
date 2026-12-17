@@ -1066,8 +1066,20 @@ final class WalletModel: ObservableObject {
         }
         let seed = try BackupKeyStore.load(service: environment.backupService)
         let rows = try credentials.map(backupCredential(from:))
+        // Saved passwords go inside the same sealed file, so the 24-word
+        // phrase brings them back on a new iPhone.
+        let logins = PasswordVault(environment: passkeyStore.environment).allWithPasswords().map { item in
+            BackupLogin(
+                site: item.record.site,
+                username: item.record.username,
+                password: item.password,
+                createdAt: Int(item.record.createdAt.timeIntervalSince1970),
+                updatedAt: Int(item.record.updatedAt.timeIntervalSince1970)
+            )
+        }
         let bundle = try exportPortableBackup(
             credentials: rows,
+            logins: logins,
             exportedAt: Int(Date().timeIntervalSince1970),
             walletID: walletID,
             key: .bip39Seed(seed)
@@ -1321,7 +1333,7 @@ final class WalletModel: ObservableObject {
             throw WalletError(code: "malformed", message: "This backup file is not a version 2 wallet backup.")
         }
         let expected = bundle.walletID
-        let opened = try decryptPortableBackup(bundle: bundle, key: .bip39Seed(seed), walletID: expected)
+        let opened = try openPortableBackup(bundle: bundle, key: .bip39Seed(seed), walletID: expected)
         let restored = opened.credentials.map { credential -> StoredCredential in
             StoredCredential(
                 credentialId: credential.credentialId,
@@ -1339,10 +1351,31 @@ final class WalletModel: ObservableObject {
             )
         }
         try installRestoredWallet(seed: seed, walletID: expected, credentials: restored)
+        let restoredLogins = restoreLogins(opened.logins)
         let health = BackupHealthRecord(savedAt: opened.exportedAt, credentialIDs: restored.map(\.credentialId))
         try? WalletFiles.saveBackupHealth(health, environment: environment)
         refreshBackupNudge()
         notice = "Backup restored. These credentials need a new signing key before they can be presented. The Secure Enclave key was not in the backup."
+            + (restoredLogins > 0 ? " \(restoredLogins) saved \(restoredLogins == 1 ? "password was" : "passwords were") restored." : "")
+    }
+
+    /// Puts saved passwords from a backup file back in the vault and the
+    /// QuickType bar. Returns how many were restored.
+    private func restoreLogins(_ logins: [BackupLogin]) -> Int {
+        let vault = PasswordVault(environment: passkeyStore.environment)
+        var count = 0
+        for login in logins {
+            guard let record = try? vault.save(
+                site: login.site,
+                username: login.username,
+                password: login.password,
+                now: Date(timeIntervalSince1970: TimeInterval(login.updatedAt)),
+                createdAt: Date(timeIntervalSince1970: TimeInterval(login.createdAt))
+            ) else { continue }
+            LoginIdentitySync.save(record)
+            count += 1
+        }
+        return count
     }
 
     /// Restore installs a wallet only when this device does not already have one.
@@ -1442,6 +1475,8 @@ final class WalletModel: ObservableObject {
             savedAt: health?.savedAt,
             savedCredentialIDs: Set(health?.credentialIDs ?? []),
             currentCredentialIDs: Set(credentials.map(\.credentialId)),
+            passwordsChangedAt: PasswordVault(environment: passkeyStore.environment).list()
+                .map { Int($0.updatedAt.timeIntervalSince1970) }.max(),
             now: Int(Date().timeIntervalSince1970)
         )
     }
@@ -1465,6 +1500,11 @@ final class WalletModel: ObservableObject {
 
         for record in (try? passkeyStore.list()) ?? [] {
             PasskeyIdentitySync.remove(record)
+        }
+        // Saved passwords live in the same keychain service and folder, so
+        // reset() deletes them; take them out of the QuickType bar first.
+        for login in PasswordVault(environment: passkeyStore.environment).list() {
+            LoginIdentitySync.remove(login)
         }
         passkeyStore.reset()
         last1Accounts = []
@@ -1625,12 +1665,21 @@ enum BackupHealth {
     /// A saved file older than this gets a nudge. 30 days.
     static let staleAfterSeconds = 30 * 24 * 60 * 60
 
-    static func nudge(savedAt: Int?, savedCredentialIDs: Set<String>, currentCredentialIDs: Set<String>, now: Int) -> String? {
+    static func nudge(
+        savedAt: Int?,
+        savedCredentialIDs: Set<String>,
+        currentCredentialIDs: Set<String>,
+        passwordsChangedAt: Int? = nil,
+        now: Int
+    ) -> String? {
         guard let savedAt else {
             return "No backup is saved in Files yet. Save one when you can. The 24-word phrase stays the way to restore it."
         }
         if !currentCredentialIDs.isSubset(of: savedCredentialIDs) {
             return "New credentials are not in the saved backup."
+        }
+        if let passwordsChangedAt, passwordsChangedAt > savedAt {
+            return "Passwords saved or changed since your last backup are not in it."
         }
         if now - savedAt >= staleAfterSeconds {
             return "The saved backup is more than 30 days old."

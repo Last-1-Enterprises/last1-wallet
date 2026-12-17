@@ -6,7 +6,7 @@ The 24-word phrase is still the primary recovery method. Face ID unlock on this 
 
 Save backup to Files writes a version 2 bundle through the system file exporter. The user picks the folder, including a folder in iCloud Drive. The app does not write to CloudKit on its own.
 
-The file holds the credential records and the export time. It does not hold a Secure Enclave private key. Those keys cannot be exported. A restored credential is marked `needs re-issue` and `present` fails until a new credential is issued to a new holder key.
+The file holds the credential records, the export time, and any passwords the person saved for other sites (`logins`: site, username, password, created and updated times). Logins are inside the sealed plaintext, never in the outer JSON, and the field is left out when there are none. An older app that opens a file with `logins` ignores them. Restore puts them back in the password vault and the QuickType bar. It does not hold a Secure Enclave private key. Those keys cannot be exported. A restored credential is marked `needs re-issue` and `present` fails until a new credential is issued to a new holder key.
 
 The file is sealed with the backup key from the recovery phrase (the 64-byte BIP-39 seed). HKDF-SHA256 info for this file is `last1-wallet-backup-v2`. The version 1 on-device bundle still uses `last1-wallet-backup-v1`. AES-GCM additional data is the format name `last1-wallet-backup`, the version `2` as a big-endian integer, and the wallet id. Opening the file for a different wallet id fails authentication. A changed ciphertext fails the same way.
 

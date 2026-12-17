@@ -1,0 +1,101 @@
+import AuthenticationServices
+import XCTest
+@testable import Last1Wallet
+
+final class PasswordVaultTests: XCTestCase {
+    private func makeVault() -> PasswordVault {
+        PasswordVault(environment: PasskeyEnvironment(
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true),
+            secItemService: "last1.wallet.test.passwords.\(UUID().uuidString)",
+            keychainAccessGroup: nil
+        ))
+    }
+
+    func testHostNormalizesURLsAndBareHosts() {
+        XCTAssertEqual(PasswordVault.host(from: "https://www.Amazon.com/ap/signin?x=1"), "amazon.com")
+        XCTAssertEqual(PasswordVault.host(from: " amazon.com "), "amazon.com")
+        XCTAssertEqual(PasswordVault.host(from: "accounts.google.com"), "accounts.google.com")
+        XCTAssertNil(PasswordVault.host(from: ""))
+        XCTAssertNil(PasswordVault.host(from: "not a site"))
+    }
+
+    func testMatchingIsExactOrSubdomainOnly() {
+        XCTAssertTrue(PasswordVault.matches(site: "amazon.com", host: "amazon.com"))
+        XCTAssertTrue(PasswordVault.matches(site: "amazon.com", host: "smile.amazon.com"))
+        XCTAssertFalse(PasswordVault.matches(site: "amazon.com", host: "notamazon.com"))
+        XCTAssertFalse(PasswordVault.matches(site: "smile.amazon.com", host: "amazon.com"))
+    }
+
+    func testSaveFillsUpdatesAndDeletes() throws {
+        let vault = makeVault()
+        defer { PasskeyStore(environment: vault.environment).reset() }
+        let first = try vault.save(site: "https://www.example.com/login", username: " pat ", password: "one")
+        XCTAssertEqual(first.site, "example.com")
+        XCTAssertEqual(first.username, "pat")
+        XCTAssertEqual(try vault.password(id: first.id), "one")
+
+        // Same site and username replaces the password, not a second login.
+        let again = try vault.save(site: "example.com", username: "pat", password: "two")
+        XCTAssertEqual(again.id, first.id)
+        XCTAssertEqual(vault.list().count, 1)
+        XCTAssertEqual(try vault.password(id: first.id), "two")
+
+        let ids = [ASCredentialServiceIdentifier(identifier: "https://login.example.com/", type: .URL)]
+        XCTAssertEqual(vault.logins(matching: ids).map(\.id), [first.id])
+        XCTAssertTrue(vault.logins(matching: [ASCredentialServiceIdentifier(identifier: "other.com", type: .domain)]).isEmpty)
+
+        let edited = try vault.update(id: first.id, site: "example.org", username: "pat2", password: nil)
+        XCTAssertEqual(edited.site, "example.org")
+        XCTAssertEqual(try vault.password(id: first.id), "two")
+
+        try vault.delete(id: first.id)
+        XCTAssertTrue(vault.list().isEmpty)
+        XCTAssertThrowsError(try vault.password(id: first.id))
+    }
+
+    func testResetRemovesSavedPasswords() throws {
+        let vault = makeVault()
+        let record = try vault.save(site: "example.com", username: "pat", password: "secret")
+        PasskeyStore(environment: vault.environment).reset()
+        XCTAssertTrue(vault.list().isEmpty)
+        XCTAssertThrowsError(try vault.password(id: record.id))
+    }
+
+    func testSaveRefusesMissingSiteOrPassword() {
+        let vault = makeVault()
+        XCTAssertThrowsError(try vault.save(site: "", username: "pat", password: "x"))
+        XCTAssertThrowsError(try vault.save(site: "example.com", username: "pat", password: ""))
+    }
+
+    func testAllWithPasswordsReturnsEverySavedLogin() throws {
+        let vault = makeVault()
+        defer { PasskeyStore(environment: vault.environment).reset() }
+        try vault.save(site: "a.com", username: "pat", password: "one")
+        try vault.save(site: "b.com", username: "sam", password: "two", createdAt: Date(timeIntervalSince1970: 5))
+        let items = vault.allWithPasswords()
+        XCTAssertEqual(items.map(\.record.site), ["a.com", "b.com"])
+        XCTAssertEqual(items.map(\.password), ["one", "two"])
+        XCTAssertEqual(items[1].record.createdAt, Date(timeIntervalSince1970: 5))
+    }
+
+    func testBackupNudgeWhenPasswordsChangedAfterTheLastSave() {
+        XCTAssertEqual(
+            BackupHealth.nudge(savedAt: 100, savedCredentialIDs: [], currentCredentialIDs: [], passwordsChangedAt: 200, now: 300),
+            "Passwords saved or changed since your last backup are not in it."
+        )
+        XCTAssertNil(BackupHealth.nudge(savedAt: 100, savedCredentialIDs: [], currentCredentialIDs: [], passwordsChangedAt: 50, now: 300))
+        XCTAssertNil(BackupHealth.nudge(savedAt: 100, savedCredentialIDs: [], currentCredentialIDs: [], now: 300))
+    }
+
+    func testGeneratedPasswordsAreLongAndMixed() {
+        for _ in 0..<50 {
+            let password = PasswordGenerator.make()
+            XCTAssertEqual(password.count, 20)
+            XCTAssertTrue(password.contains { PasswordGenerator.lower.contains($0) })
+            XCTAssertTrue(password.contains { PasswordGenerator.upper.contains($0) })
+            XCTAssertTrue(password.contains { PasswordGenerator.digits.contains($0) })
+            XCTAssertTrue(password.contains { PasswordGenerator.symbols.contains($0) })
+        }
+        XCTAssertNotEqual(PasswordGenerator.make(), PasswordGenerator.make())
+    }
+}

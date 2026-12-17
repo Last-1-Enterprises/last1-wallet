@@ -1,0 +1,295 @@
+import SwiftUI
+import UIKit
+
+/// Settings > Passwords: every login saved for other sites and apps.
+struct PasswordsView: View {
+    var vault = PasswordVault(environment: .live)
+    @State private var logins: [LoginRecord] = []
+    @State private var search = ""
+    @State private var adding = false
+
+    private var shown: [LoginRecord] {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return logins }
+        return logins.filter { $0.site.contains(query) || $0.username.lowercased().contains(query) }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text("Last1 Wallet saves and fills passwords for any site or app. Turn it on under Settings, General, AutoFill & Passwords. When you sign in or sign up, iOS offers to save the password here. Passwords stay on this iPhone, behind your passcode and Face ID.")
+                    .font(BrandFont.footnote)
+                    .foregroundStyle(BrandColor.mutedForeground)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .listRowBackground(Color.clear)
+            }
+            if logins.isEmpty {
+                Section {
+                    Text("No passwords saved yet")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .accessibilityIdentifier("passwords.empty")
+                }
+            } else {
+                Section {
+                    ForEach(shown) { record in
+                        NavigationLink {
+                            LoginDetailView(vault: vault, recordID: record.id, onChange: reload)
+                        } label: {
+                            VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                                Text(record.site)
+                                    .font(BrandFont.headline)
+                                    .foregroundStyle(BrandColor.foreground)
+                                Text(record.username.isEmpty ? "No username" : record.username)
+                                    .font(BrandFont.caption)
+                                    .foregroundStyle(BrandColor.mutedForeground)
+                            }
+                            .padding(.vertical, BrandSpace.xs)
+                        }
+                        .accessibilityIdentifier("passwords.row")
+                    }
+                } header: {
+                    Text("\(logins.count) \(logins.count == 1 ? "account" : "accounts")")
+                }
+            }
+        }
+        .searchable(text: $search, prompt: "Search sites and usernames")
+        .brandScreen()
+        .navigationTitle("Passwords")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    adding = true
+                } label: {
+                    Label("Add password", systemImage: "plus")
+                }
+                .accessibilityIdentifier("passwords.add")
+            }
+        }
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                LoginEditView(vault: vault, record: nil) {
+                    adding = false
+                    reload()
+                }
+            }
+        }
+        .onAppear(perform: reload)
+    }
+
+    private func reload() {
+        logins = vault.list()
+    }
+}
+
+/// One login: shows the site and username, reveals or copies the password
+/// after Face ID, and edits or deletes it.
+struct LoginDetailView: View {
+    let vault: PasswordVault
+    let recordID: String
+    let onChange: () -> Void
+    @State private var revealed: String?
+    @State private var message: String?
+    @State private var editing = false
+    @State private var confirmDelete = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var record: LoginRecord? { vault.record(id: recordID) }
+
+    var body: some View {
+        List {
+            if let record {
+                Section {
+                    LabeledContent("Site", value: record.site)
+                    LabeledContent("Username", value: record.username.isEmpty ? "None" : record.username)
+                    LabeledContent("Password") {
+                        Text(revealed ?? "••••••••••••")
+                            .font(.body.monospaced())
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("passwords.detail.password")
+                    }
+                }
+                Section {
+                    Button(revealed == nil ? "Show password" : "Hide password") {
+                        if revealed == nil { Task { await reveal(record) } } else { revealed = nil }
+                    }
+                    .accessibilityIdentifier("passwords.detail.reveal")
+                    Button("Copy password") { Task { await copy(record) } }
+                        .accessibilityIdentifier("passwords.detail.copy")
+                    Button("Edit") { editing = true }
+                        .accessibilityIdentifier("passwords.detail.edit")
+                } footer: {
+                    if let message {
+                        Text(message).font(BrandFont.footnote)
+                    }
+                }
+                Section {
+                    LabeledContent("Saved", value: record.createdAt.formatted(date: .abbreviated, time: .omitted))
+                    if let used = record.lastUsedAt {
+                        LabeledContent("Last filled", value: used.formatted(date: .abbreviated, time: .shortened))
+                    }
+                }
+                Section {
+                    Button("Delete password", role: .destructive) { confirmDelete = true }
+                        .accessibilityIdentifier("passwords.detail.delete")
+                } footer: {
+                    Text("This removes the password from Last1 Wallet only. Your account on \(record.site) stays open.")
+                        .font(BrandFont.footnote)
+                }
+            } else {
+                Text("This login was deleted.")
+            }
+        }
+        .brandScreen()
+        .navigationTitle(record?.site ?? "Password")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                LoginEditView(vault: vault, record: record) {
+                    editing = false
+                    revealed = nil
+                    onChange()
+                }
+            }
+        }
+        .confirmationDialog("Delete this password?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { delete() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It can't be brought back. Make sure you can still sign in to \(record?.site ?? "this site") another way.")
+        }
+    }
+
+    private func reveal(_ record: LoginRecord) async {
+        do {
+            try await LoginUserVerification.evaluate(site: record.site)
+            revealed = try vault.password(id: record.id)
+            message = nil
+        } catch let error as PasskeyError {
+            message = error.message
+        } catch {
+            message = "The password could not be shown."
+        }
+    }
+
+    private func copy(_ record: LoginRecord) async {
+        do {
+            try await LoginUserVerification.evaluate(site: record.site)
+            let password = try vault.password(id: record.id)
+            // Local only and cleared after 90 seconds, so it doesn't reach other devices
+            // through Universal Clipboard or sit on the pasteboard.
+            UIPasteboard.general.setItems(
+                [[UIPasteboard.typeAutomatic: password]],
+                options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(90)]
+            )
+            message = "Copied. It clears from the clipboard in 90 seconds."
+        } catch let error as PasskeyError {
+            message = error.message
+        } catch {
+            message = "The password could not be copied."
+        }
+    }
+
+    private func delete() {
+        guard let record else { return }
+        do {
+            try vault.delete(id: record.id)
+            LoginIdentitySync.remove(record)
+            onChange()
+            dismiss()
+        } catch let error as PasskeyError {
+            message = error.message
+        } catch {
+            message = "The password could not be deleted."
+        }
+    }
+}
+
+/// Add a login, or edit one. Leaving the password empty while editing keeps it.
+struct LoginEditView: View {
+    let vault: PasswordVault
+    let record: LoginRecord?
+    let onDone: () -> Void
+    @State private var site = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var message: String?
+    @State private var loaded = false
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Site, such as amazon.com", text: $site)
+                    .textContentType(.URL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("passwords.edit.site")
+                TextField("Username or email", text: $username)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("passwords.edit.username")
+                HStack {
+                    SecureField(record == nil ? "Password" : "New password (leave empty to keep)", text: $password)
+                        .textContentType(.password)
+                        .accessibilityIdentifier("passwords.edit.password")
+                    Button {
+                        password = PasswordGenerator.make()
+                    } label: {
+                        Image(systemName: "dice")
+                    }
+                    .accessibilityLabel("Make a strong password")
+                    .accessibilityIdentifier("passwords.edit.generate")
+                }
+            } footer: {
+                if let message {
+                    Text(message).font(BrandFont.footnote)
+                }
+            }
+        }
+        .navigationTitle(record == nil ? "Add password" : "Edit password")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { onDone() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { save() }
+                    .accessibilityIdentifier("passwords.edit.save")
+            }
+        }
+        .onAppear {
+            guard !loaded, let record else { return }
+            site = record.site
+            username = record.username
+            loaded = true
+        }
+    }
+
+    private func save() {
+        do {
+            if let record {
+                let updated = try vault.update(
+                    id: record.id,
+                    site: site,
+                    username: username,
+                    password: password.isEmpty ? nil : password
+                )
+                LoginIdentitySync.replace(record, with: updated)
+            } else {
+                let old = vault.list().first {
+                    $0.site == PasswordVault.host(from: site) && $0.username == username.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                let saved = try vault.save(site: site, username: username, password: password)
+                if let old { LoginIdentitySync.replace(old, with: saved) } else { LoginIdentitySync.save(saved) }
+            }
+            onDone()
+        } catch let error as PasskeyError {
+            message = error.message
+        } catch {
+            message = "The password could not be saved."
+        }
+    }
+}

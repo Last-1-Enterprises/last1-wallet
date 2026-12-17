@@ -313,7 +313,7 @@ struct SecuritySettingsView: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("Keep the file and the 24-word phrase. The phrase opens the file. Last1 does not keep a copy.")
+                Text("The file holds your credentials and the passwords you saved, encrypted. Keep it and the 24-word phrase; the phrase opens the file. Last1 does not keep a copy.")
                     .font(BrandFont.footnote)
             }
             Section {
@@ -377,10 +377,19 @@ struct SecuritySettingsView: View {
                     .frame(minHeight: BrandSpace.tap)
                 }
                 .accessibilityIdentifier("passkeys.open")
+                NavigationLink {
+                    PasswordsView()
+                } label: {
+                    Label("Passwords", systemImage: "key")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("passwords.open")
             } header: {
-                Text("Passkeys")
+                Text("Passwords and passkeys")
             } footer: {
-                Text("Last1 Wallet can replace a third-party password manager for post-quantum passkeys. It creates ML-DSA-65 (COSE -49) only.")
+                Text("Last1 Wallet saves and fills passwords for any site, and makes post-quantum passkeys (ML-DSA-65, COSE -49) only.")
                     .font(BrandFont.footnote)
             }
             Section {
