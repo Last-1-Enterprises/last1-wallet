@@ -150,6 +150,50 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(offline.disclosed.map(\.name), ["age_over_18"])
     }
 
+    func testOfflineGraceReadsAStaleListUntilItsExp() async throws {
+        let uri = "https://issuer.example.test/statuslists/1"
+        let fixture = try issued(disclose: ["age_over_18"], revoked: false)
+        var options = fixture.options
+        options.statusLists[uri] = StatusCacheEntry(token: fixture.issued.statusToken, fetchedAt: 1_700_000_000 - 3601, maxAge: 86_400)
+        options.acceptListUntilExp = true
+        let offline = try await verifyPresentationOffline(fixture.presentation, options: options)
+        XCTAssertEqual(offline.status, "valid_as_of")
+        XCTAssertEqual(offline.statusCacheAge, 3601)
+        XCTAssertEqual(offline.disclosed.map(\.name), ["age_over_18"])
+        await assertCode("status_stale") {
+            try await verifyPresentation(fixture.presentation, options: options)
+        }
+
+        let revoked = try issued(disclose: ["age_over_18"], revoked: true)
+        var revokedOptions = revoked.options
+        revokedOptions.statusLists[uri] = StatusCacheEntry(token: revoked.issued.statusToken, fetchedAt: 1_700_000_000 - 3601, maxAge: 86_400)
+        revokedOptions.acceptListUntilExp = true
+        let revokedOffline = try await verifyPresentationOffline(revoked.presentation, options: revokedOptions)
+        XCTAssertEqual(revokedOffline.status, "revoked")
+    }
+
+    func testStatusListIndexKeepsOnlyTheIssuersLists() throws {
+        let body = Data("""
+        {"issuer":"https://issuer.example.test","status_lists":[
+          "https://issuer.example.test/statuslists/a",
+          "https://issuer.example.test/statuslists/a",
+          "http://issuer.example.test/statuslists/b",
+          "https://evil.example.test/statuslists/c",
+          "https://issuer.example.test/other/d",
+          "https://issuer.example.test/statuslists/e?x=1",
+          7,
+          "https://issuer.example.test/statuslists/f"
+        ]}
+        """.utf8)
+        XCTAssertEqual(
+            try statusListIndexURIs(body, issuer: "https://issuer.example.test"),
+            ["https://issuer.example.test/statuslists/a", "https://issuer.example.test/statuslists/f"]
+        )
+        let other = Data(#"{"issuer":"https://evil.example.test","status_lists":[]}"#.utf8)
+        XCTAssertThrowsError(try statusListIndexURIs(other, issuer: "https://issuer.example.test"))
+        XCTAssertThrowsError(try statusListIndexURIs(Data("nope".utf8), issuer: "https://issuer.example.test"))
+    }
+
     func testMultipartQRReassemblyAcceptsAnyOrderAndWaitsForMissingParts() throws {
         let presentation = (0..<200).map { String(format: "%04d-", $0) }.joined()
         let frames = try PresentationQR.encode(presentation, chunkBytes: 40)

@@ -41,6 +41,13 @@ export type VerifyOptions = {
   nonceReplay?: (nonce: string) => boolean | Promise<boolean>;
   kbMaxAgeSeconds?: number;
   kbFutureSkewSeconds?: number;
+  /**
+   * Offline only. A cached list past its `ttl` but before its signed `exp` is
+   * still read: a set bit is `status_revoked`, a clear bit gives status
+   * `valid_as_of`, and `statusAge` says how old the list is. Without it, such a
+   * list fails as `status_stale`.
+   */
+  acceptListUntilExp?: boolean;
 };
 
 export function splitPresentation(presentation: string): { issuerJwt: string; disclosures: string[]; kbJwt: string | null } {
@@ -89,7 +96,8 @@ export async function verifyPresentation(presentation: string, options: VerifyOp
     throw new WalletError("profile_mismatch", "sd-jwt profile cannot verify a Last1 credential");
   }
 
-  const status = profile === "last1" ? await checkStatus(claims, options, issuerKey.crypto) : ("not_checked" as const);
+  const checkedStatus = profile === "last1" ? await checkStatus(claims, options, issuerKey.crypto) : null;
+  const status = checkedStatus ? checkedStatus.status : ("not_checked" as const);
   const holderBinding = holderBindingFor(claims, profile);
   const credentialId = typeof claims.jti === "string" ? claims.jti : "";
   const subject = typeof claims.sub === "string" ? claims.sub : "";
@@ -104,6 +112,7 @@ export async function verifyPresentation(presentation: string, options: VerifyOp
     disclosureCount: split.disclosures.length,
     holderBinding,
     status,
+    ...(checkedStatus ? { statusAge: checkedStatus.age } : {}),
     credentialId,
     subject,
     holderJwk,
@@ -188,7 +197,7 @@ async function checkStatus(
   claims: Record<string, unknown>,
   options: VerifyOptions,
   issuerKey: Uint8Array,
-): Promise<"valid"> {
+): Promise<{ status: "valid" | "valid_as_of"; age: number }> {
   if (!isRecord(claims.status) || !isRecord(claims.status.status_list)) {
     throw new WalletError("malformed", "status.status_list is required");
   }
@@ -235,11 +244,14 @@ async function checkStatus(
       loadedFromNetwork = true;
       continue;
     }
-    if (stale) throw new WalletError("status_stale", "status list is older than its max-age");
+    const age = Math.max(0, options.now - fetchedAt);
     if (expired) throw new WalletError("status_stale", "status list exp has passed");
+    if (stale && !(options.offline && options.acceptListUntilExp)) {
+      throw new WalletError("status_stale", "status list is older than its max-age");
+    }
     const bit = await statusAt(statusJwt.payload.status_list.lst, idx);
     if (bit === 1) throw new WalletError("status_revoked", "credential status index is invalid");
-    return "valid";
+    return { status: stale ? "valid_as_of" : "valid", age };
   }
   throw new WalletError("status_stale", "status list is older than its max-age");
 }

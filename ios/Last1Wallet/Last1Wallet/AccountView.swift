@@ -41,6 +41,22 @@ struct AccountSections: View {
     var body: some View {
         Last1AccountsSection(model: model)
         Section {
+            NavigationLink {
+                AutofillProfileView(model: model)
+            } label: {
+                Label("AutoFill profile", systemImage: "person.text.rectangle")
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.foreground)
+                    .frame(minHeight: BrandSpace.tap)
+            }
+            .accessibilityIdentifier("autofill.open")
+        } header: {
+            Text("Fill signups anywhere")
+        } footer: {
+            Text("Keep your name, username, email, phone and address here once, then fill them into any signup form with AutoFill.")
+                .font(BrandFont.footnote)
+        }
+        Section {
             Button(role: .destructive) {
                 confirmDeleteAccount = true
             } label: {
@@ -210,7 +226,7 @@ func walletLegalParagraphs(_ page: WalletLegalPage) -> [String] {
     case .privacy:
         return [
             "Last1 Wallet is operated by Last 1 Enterprises, LLC, 1401 Lavaca St. Unit #140, Austin, TX 78701.",
-            "Kept on this device: your credentials, the keys that sign what you share (in the Secure Enclave, which they never leave), passkeys the app creates, and your settings. Face ID is handled by iOS; the app only learns whether it succeeded. QR codes you scan are read on the device and not sent to us. The 24-word recovery phrase is shown to you once and is not sent to us.",
+            "Kept on this device: your credentials, the keys that sign what you share (in the Secure Enclave, which they never leave), passkeys the app creates, the AutoFill profile you type in (name, contact and address details you choose to fill into forms), and your settings. Face ID is handled by iOS; the app only learns whether it succeeded. QR codes you scan are read on the device and not sent to us. The 24-word recovery phrase is shown to you once and is not sent to us.",
             "Sent to Last1 ID: when you sign in to get a credential, the app receives your Last1 ID email, name, and account identifier, and sends us the public half of a device key so the credential is bound to this device. To check whether a credential was revoked, the app downloads a public status list that carries nothing about you. We use this only to issue and check your credentials.",
             "Shared with a verifier: only the claims you approve for that presentation, and only when you show a QR code or approve a request. Each verifier sees a different identifier.",
             "Not in the app: no tracking, no advertising, no analytics, and no third-party SDKs that collect data. We do not sell data. Backups are encrypted files you save where you choose; we do not get a copy.",

@@ -62,7 +62,7 @@ struct PasskeyProviderScreen: View {
             Text("Last1 Wallet is a post-quantum passkey provider.")
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.foreground)
-            Text("It creates ML-DSA-65 passkeys (COSE -49) only. It will not create ES256, EdDSA, or RSA credentials. Enable it under Settings, Passwords, AutoFill, then create a passkey on a site that asks for -49, such as last1.id.")
+            Text("It creates ML-DSA-65 passkeys (COSE -49) only. It will not create ES256, EdDSA, or RSA credentials. Enable it under Settings, Passwords, AutoFill, then create a passkey on a site that asks for -49, such as last1.id. It can also fill your AutoFill profile into any text field: long-press the field, tap AutoFill, then Passwords.")
                 .font(BrandFont.body)
                 .foregroundStyle(BrandColor.mutedForeground)
                 .fixedSize(horizontal: false, vertical: true)

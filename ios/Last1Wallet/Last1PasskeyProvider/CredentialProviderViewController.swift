@@ -171,6 +171,32 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         ))
     }
 
+    /// AutoFill > Passwords on any text field, in any app or site. Offers the
+    /// person's AutoFill profile; nothing is sent anywhere but the field.
+    override func prepareInterfaceForUserChoosingTextToInsert() {
+        let entries = AutofillProfileStore.live.load().entries
+        show(AutofillTextPickerScreen(
+            entries: entries,
+            onCancel: { [weak self] in self?.cancel() },
+            onSelect: { [weak self] entry in self?.insertText(entry) }
+        ))
+    }
+
+    private func insertText(_ entry: AutofillEntry) {
+        Task { @MainActor in
+            do {
+                if entry.needsUserVerification {
+                    try await AutofillUserVerification.evaluate(label: entry.label)
+                }
+                _ = await extensionContext.completeRequest(withTextToInsert: entry.text)
+            } catch let error as PasskeyError {
+                fail(error.message)
+            } catch {
+                fail("Last1 Wallet could not fill that field.")
+            }
+        }
+    }
+
     override func provideCredentialWithoutUserInteraction(for credentialRequest: any ASCredentialRequest) {
         let error = NSError(
             domain: ASExtensionErrorDomain,

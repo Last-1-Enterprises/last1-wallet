@@ -554,7 +554,16 @@ final class WalletModel: ObservableObject {
         do {
             let pinned = try trust ?? TrustStore.bundled()
             let credentialURIs = credentials.map { (uri: visibleStatusURI($0), issuer: $0.iss) }
-            let lists = statusListsForBatches(identityBatches, trust: pinned, credentialURIs: credentialURIs)
+            // Every list each pinned issuer has published, so verifier mode can
+            // check any credential from that issuer offline later. A failed
+            // index fetch is skipped; the lists this wallet already knows still refresh.
+            var indexedURIs: [(uri: String, issuer: String)] = []
+            for (issuer, indexURI) in pinned.statusIndexURIByIssuer.sorted(by: { $0.key < $1.key }) {
+                if let uris = try? await refreshing.index(uri: indexURI, issuer: issuer) {
+                    indexedURIs += uris.map { (uri: $0, issuer: issuer) }
+                }
+            }
+            let lists = statusListsForBatches(identityBatches, trust: pinned, credentialURIs: credentialURIs, indexedURIs: indexedURIs)
             if lists.isEmpty {
                 statusMessage = nil
                 return "No issuer status list is configured."
@@ -951,7 +960,8 @@ final class WalletModel: ObservableObject {
             jwksByIssuer: trust.keysByIssuer,
             statusLists: statusCache,
             offline: true,
-            kbMaxAgeSeconds: PresentationQR.lifetimeSeconds
+            kbMaxAgeSeconds: PresentationQR.lifetimeSeconds,
+            acceptListUntilExp: true
         )
     }
 
@@ -1523,6 +1533,9 @@ func scanStatusLabel(_ scan: VerifiedScan) -> String {
         return "valid"
     case "revoked":
         return "revoked"
+    case "valid_as_of":
+        let age = readableCacheAge(scan.statusCacheAge ?? 0)
+        return "not revoked as of \(age) ago (offline list)"
     case "not_checked":
         let age = readableCacheAge(scan.statusCacheAge ?? 0)
         return "not checked (stale cache, \(age) old)"
@@ -1538,12 +1551,30 @@ func coversSensitiveScreen(sceneIsActive: Bool) -> Bool {
 protocol StatusListRefreshing: Sendable {
     /// Fetches one status-list URL. Callers must not pass credential contents.
     func refresh(uri: String, keys: [PublicJWK], now: Int) async throws -> StatusCacheEntry
+    /// Fetches an issuer's status list index and returns the list URLs it names.
+    func index(uri: String, issuer: String) async throws -> [String]
+}
+
+extension StatusListRefreshing {
+    func index(uri: String, issuer: String) async throws -> [String] { [] }
 }
 
 struct URLSessionStatusRefresh: StatusListRefreshing {
     func refresh(uri: String, keys: [PublicJWK], now: Int) async throws -> StatusCacheEntry {
         let session = URLSession(configuration: .ephemeral)
         return try await refreshStatusList(uri: uri, keys: keys, now: now, session: session)
+    }
+
+    func index(uri: String, issuer: String) async throws -> [String] {
+        guard let origin = try? issuerOrigin(issuer), statusListOrigin(uri) == origin, let url = URL(string: uri) else {
+            throw WalletError(code: "malformed", message: "status list index is not on the issuer's origin")
+        }
+        let session = URLSession(configuration: .ephemeral)
+        let (data, response) = try await session.data(from: url)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw WalletError(code: "status_invalid", message: "status list index fetch failed")
+        }
+        return try statusListIndexURIs(data, issuer: issuer)
     }
 }
 

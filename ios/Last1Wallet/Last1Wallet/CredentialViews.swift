@@ -673,7 +673,21 @@ func identityClaimLabel(_ name: String) -> String {
     case "phone_verified": return "Phone verified"
     case "profile_completed": return "Profile completed"
     case "veteran_status": return "Veteran status"
+    case "self_reported_name": return "Name (self-reported)"
+    case "veteran_verified_by": return "Veteran status checked by"
+    case "veteran_verified_on": return "Veteran status checked on"
     default: return name
+    }
+}
+
+/// Plain-language value for a Last1 ID claim. Codes become words; other values are shown as sent.
+func identityClaimValueLabel(name: String, value: String) -> String {
+    guard name == "veteran_verified_by" else { return value }
+    switch value {
+    case "va_confirmation": return "VA Veteran Confirmation"
+    case "dd214_reviewed": return "DD-214 reviewed by a person"
+    case "dd214_auto": return "DD-214 read automatically"
+    default: return value
     }
 }
 
@@ -684,6 +698,9 @@ func identityClaimSymbol(_ name: String) -> String {
     case "phone_verified": return "phone.fill"
     case "profile_completed": return "list.bullet.clipboard.fill"
     case "veteran_status": return "medal.fill"
+    case "self_reported_name": return "person.text.rectangle"
+    case "veteran_verified_by": return "doc.text.magnifyingglass"
+    case "veteran_verified_on": return "calendar"
     default: return "checkmark.seal.fill"
     }
 }
@@ -732,7 +749,7 @@ struct IdentityClaimRow: View {
                     .font(BrandFont.subheadline)
                     .foregroundStyle(BrandColor.mutedForeground)
             case .value(let text):
-                Text(text)
+                Text(identityClaimValueLabel(name: claim.name, value: text))
                     .font(BrandFont.subheadline)
                     .foregroundStyle(BrandColor.mutedForeground)
                     .multilineTextAlignment(.trailing)
