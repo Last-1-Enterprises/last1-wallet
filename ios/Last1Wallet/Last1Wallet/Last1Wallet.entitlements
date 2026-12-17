@@ -8,10 +8,15 @@
 	<array>
 		<string>$(WALLET_APP_GROUP)</string>
 	</array>
+	<!-- The app's own keychain group. The AutoFill extension shares it by
+	     listing WALLET_PASSKEY_KEYCHAIN_ACCESS_GROUP, which Signing.xcconfig
+	     defines as this same group ($(AppIdentifierPrefix)app.last1.wallet),
+	     so passkeys written by one are readable by the other. The app does not
+	     list that variable too: it would resolve to this identical group and
+	     produce a duplicate entry. -->
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-		<string>$(WALLET_PASSKEY_KEYCHAIN_ACCESS_GROUP)</string>
 	</array>
 	<key>com.apple.developer.associated-domains</key>
 	<array>

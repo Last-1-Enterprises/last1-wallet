@@ -521,7 +521,8 @@ public struct StatusListFetch: Equatable, Sendable {
 public func statusListsForBatches(
     _ batches: [CredentialBatch],
     trust: TrustStore,
-    credentialURIs: [(uri: String, issuer: String)] = []
+    credentialURIs: [(uri: String, issuer: String)] = [],
+    indexedURIs: [(uri: String, issuer: String)] = []
 ) -> [StatusListFetch] {
     let placeholders = placeholderIssuers(trust)
     var seen = Set<String>()
@@ -543,7 +544,40 @@ public func statusListsForBatches(
     for item in credentialURIs {
         add(uri: item.uri, issuer: item.issuer)
     }
+    for item in indexedURIs {
+        add(uri: item.uri, issuer: item.issuer)
+    }
     return fetches
+}
+
+/// Most status lists read from one index. The issuer opens a new list only when
+/// the last one is 80% full, so a real index is far shorter.
+public let statusListIndexMaxEntries = 256
+
+/// Parses `GET /statuslists` (`{"issuer", "status_lists": [uri]}`). The index
+/// is not signed; every list it names is verified when fetched. Entries that
+/// are not https on the issuer's origin, under `/statuslists/`, are dropped.
+public func statusListIndexURIs(_ data: Data, issuer: String) throws -> [String] {
+    guard let origin = try? issuerOrigin(issuer),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let lists = root["status_lists"] as? [Any] else {
+        throw WalletError(code: "malformed", message: "status list index could not be read")
+    }
+    if let named = root["issuer"] as? String, (try? issuerOrigin(named)) != origin {
+        throw WalletError(code: "malformed", message: "status list index names another issuer")
+    }
+    var seen = Set<String>()
+    var uris: [String] = []
+    for item in lists {
+        guard uris.count < statusListIndexMaxEntries else { break }
+        guard let uri = item as? String,
+              statusListOrigin(uri) == origin,
+              let url = URL(string: uri), url.path.hasPrefix("/statuslists/"),
+              url.query == nil, url.fragment == nil,
+              seen.insert(uri).inserted else { continue }
+        uris.append(uri)
+    }
+    return uris
 }
 
 public func rejectStoredCopies(_ batches: [CredentialBatch]) throws {
@@ -784,7 +818,7 @@ private func placeholderIssuers(_ trust: TrustStore) -> Set<String> {
     Set(trust.placeholders.compactMap { try? issuerOrigin($0) })
 }
 
-func statusListOrigin(_ uri: String) -> String? {
+public func statusListOrigin(_ uri: String) -> String? {
     guard let url = URL(string: uri), url.scheme == "https", let host = url.host, !host.isEmpty else { return nil }
     if url.user != nil || url.password != nil { return nil }
     if let port = url.port { return "https://\(host):\(port)" }

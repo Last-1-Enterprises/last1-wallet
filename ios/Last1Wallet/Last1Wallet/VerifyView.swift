@@ -33,7 +33,7 @@ struct VerifyView: View {
                                 .accessibilityIdentifier("verifier.claims.empty")
                         } else {
                             ForEach(result.disclosed, id: \.name) { claim in
-                                Text("\(claim.name): \(claim.value)")
+                                Text("\(identityClaimLabel(claim.name)): \(identityClaimValueLabel(name: claim.name, value: claim.value))")
                                     .font(BrandFont.body)
                                     .accessibilityIdentifier("verifier.claim.\(claim.name)")
                             }

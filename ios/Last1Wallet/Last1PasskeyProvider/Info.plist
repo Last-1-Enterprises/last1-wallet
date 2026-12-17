@@ -36,6 +36,8 @@
 			<dict>
 				<key>ProvidesPasskeys</key>
 				<true/>
+				<key>ProvidesTextToInsert</key>
+				<true/>
 			</dict>
 		</dict>
 		<key>NSExtensionPointIdentifier</key>

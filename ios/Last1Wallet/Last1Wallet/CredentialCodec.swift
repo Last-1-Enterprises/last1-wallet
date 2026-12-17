@@ -192,7 +192,8 @@ func visibleClaims(_ credential: StoredCredential) -> [StoredClaim] {
 /// account works the same (App Store guideline 3.1.3(f)).
 func walletShowsIdentityClaim(_ name: String) -> Bool {
     switch name {
-    case "email_verified", "phone_verified", "profile_completed", "veteran_status":
+    case "email_verified", "phone_verified", "profile_completed", "veteran_status",
+         "self_reported_name", "veteran_verified_by", "veteran_verified_on":
         return true
     default:
         return false

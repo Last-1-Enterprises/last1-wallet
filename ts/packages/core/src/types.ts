@@ -63,8 +63,14 @@ export type VerifyResult = {
   disclosureCount: number;
   /** Null for a generic SD-JWT that has no Last1 holder_binding claim. */
   holderBinding: HolderBinding | null;
-  /** not_checked when the profile does not require a Token Status List. */
-  status: "valid" | "not_checked";
+  /**
+   * not_checked when the profile does not require a Token Status List.
+   * valid_as_of when an offline list past its ttl (but before exp) was read
+   * with acceptListUntilExp; statusAge says how old it was.
+   */
+  status: "valid" | "valid_as_of" | "not_checked";
+  /** Seconds since the status list was fetched, when one was read. */
+  statusAge?: number;
   credentialId: string;
   subject: string;
   holderJwk: PublicJwk;
