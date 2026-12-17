@@ -33,6 +33,9 @@ public struct PinnedOAuthJWK: Equatable, Sendable {
 public struct TrustStore: Equatable, Sendable {
     public var keysByIssuer: [String: [PublicJWK]]
     public var statusURIByIssuer: [String: String]
+    /// The issuer's status list index (`GET /statuslists`), so a verifier can
+    /// download every list while online.
+    public var statusIndexURIByIssuer: [String: String]
     public var placeholders: [String]
     public var oauthKeys: [PinnedOAuthJWK]
     public var unpublishedOAuthKeys: [PinnedOAuthJWK]
@@ -40,12 +43,14 @@ public struct TrustStore: Equatable, Sendable {
     public init(
         keysByIssuer: [String: [PublicJWK]] = [:],
         statusURIByIssuer: [String: String] = [:],
+        statusIndexURIByIssuer: [String: String] = [:],
         placeholders: [String] = [],
         oauthKeys: [PinnedOAuthJWK] = [],
         unpublishedOAuthKeys: [PinnedOAuthJWK] = []
     ) {
         self.keysByIssuer = keysByIssuer
         self.statusURIByIssuer = statusURIByIssuer
+        self.statusIndexURIByIssuer = statusIndexURIByIssuer
         self.placeholders = placeholders
         self.oauthKeys = oauthKeys
         self.unpublishedOAuthKeys = unpublishedOAuthKeys
@@ -93,6 +98,12 @@ public struct TrustStore: Equatable, Sendable {
             store.keysByIssuer[normalized] = keys
             if let uri = row["statusURI"] as? String, !uri.isEmpty {
                 store.statusURIByIssuer[normalized] = uri
+            }
+            if let uri = row["statusIndex"] as? String, !uri.isEmpty {
+                guard statusListOrigin(uri) == normalized else {
+                    throw WalletError(code: "malformed", message: "A status list index must be https on the issuer's origin.")
+                }
+                store.statusIndexURIByIssuer[normalized] = uri
             }
         }
         if let oauthRows = root["oauth_jwks"] as? [[String: Any]] {

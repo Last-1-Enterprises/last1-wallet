@@ -131,6 +131,10 @@ public struct VerifyOptions: Sendable {
     public var kbMaxAgeSeconds: Int
     public var kbFutureSkewSeconds: Int
     public var nonceReplay: (@Sendable (String) -> Bool)?
+    /// Offline only. A cached list past its `ttl` but before its signed `exp`
+    /// is still read: a set bit is `revoked`, a clear bit is `valid_as_of`
+    /// with the list's age. Without it, such a list is `not_checked`.
+    public var acceptListUntilExp: Bool
     /// Test-only. Allows `http://127.0.0.1` and `http://localhost` for a status fetch.
     var allowInsecureLocalhost: Bool
 
@@ -146,8 +150,10 @@ public struct VerifyOptions: Sendable {
         session: URLSession = .shared,
         kbMaxAgeSeconds: Int = 600,
         kbFutureSkewSeconds: Int = 60,
-        nonceReplay: (@Sendable (String) -> Bool)? = nil
+        nonceReplay: (@Sendable (String) -> Bool)? = nil,
+        acceptListUntilExp: Bool = false
     ) {
+        self.acceptListUntilExp = acceptListUntilExp
         self.expectedAud = expectedAud
         self.expectedNonce = expectedNonce
         self.expectedVct = expectedVct
@@ -181,8 +187,10 @@ public struct DisclosedClaim: Sendable, Equatable {
     }
 }
 
-/// Offline verification. `status` is `valid`, `revoked`, or `not_checked`.
+/// Offline verification. `status` is `valid`, `revoked`, `valid_as_of`, or `not_checked`.
 /// A stale status list is `not_checked` and still returns the disclosed claims.
+/// With `acceptListUntilExp`, a list past `ttl` but before its `exp` gives
+/// `valid_as_of` (bit clear, `statusCacheAge` says how old) or `revoked`.
 /// This function does not fetch a status list.
 public struct OfflinePresentationResult: Sendable {
     public var disclosed: [DisclosedClaim]
@@ -478,6 +486,9 @@ public func verifyPresentationOffline(_ presentation: String, options: VerifyOpt
     case .revoked(let cacheAge):
         status = "revoked"
         age = cacheAge
+    case .validAsOf(let cacheAge):
+        status = "valid_as_of"
+        age = cacheAge
     case .notChecked(let cacheAge):
         status = "not_checked"
         age = cacheAge
@@ -638,6 +649,7 @@ private func verifyKeyBinding(kbJwt: String, holder: Data, issuerJwt: String, di
 private enum StatusDecision {
     case valid(age: Int)
     case revoked(age: Int)
+    case validAsOf(age: Int)
     case notChecked(age: Int)
 }
 
@@ -647,7 +659,7 @@ private func checkStatus(claims: JSON, options: VerifyOptions, issuer: Data) asy
         return "valid"
     case .revoked:
         throw WalletError(code: "status_revoked", message: "credential status index is invalid")
-    case .notChecked:
+    case .notChecked, .validAsOf:
         throw WalletError(code: "status_stale", message: "status list is older than its max-age")
     }
 }
@@ -687,6 +699,10 @@ private func readStatus(claims: JSON, options: VerifyOptions, issuer: Data) asyn
             continue
         }
         let age = max(0, options.now - current.fetchedAt)
+        if stale && !expired && options.offline && options.acceptListUntilExp {
+            let bit = try statusBit(lst: lst, index: index)
+            return bit == 1 ? .revoked(age: age) : .validAsOf(age: age)
+        }
         if stale || expired { return .notChecked(age: age) }
         let bit = try statusBit(lst: lst, index: index)
         if bit == 1 { return .revoked(age: age) }

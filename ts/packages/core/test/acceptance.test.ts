@@ -173,6 +173,27 @@ describe("acceptance", () => {
       assert.equal(fetches, 0);
       assert.equal(network, 0);
 
+      // Offline grace: a list past its ttl but before its exp is still read.
+      const graceRevoked = { ...(await options(issuer, VERIFIER_A, "nonce-status", { fetcher, maxAge: 60, fetchedAt: NOW - 10_000 })), acceptListUntilExp: true };
+      await assert.rejects(
+        async () => verifyPresentation(presentation, graceRevoked),
+        (error: unknown) => error instanceof WalletError && error.code === "status_revoked",
+      );
+      const graceValid = await verifyPresentation(refreshPresentation, {
+        ...(await options(issuer, VERIFIER_A, "nonce-refresh", { fetcher, maxAge: 60, fetchedAt: NOW - 10_000 })),
+        acceptListUntilExp: true,
+      });
+      assert.equal(graceValid.status, "valid_as_of");
+      assert.equal(graceValid.statusAge, 10_000);
+      const pastExp = await options(issuer, VERIFIER_A, "nonce-refresh", { fetcher, maxAge: 60, fetchedAt: NOW - 10_000 });
+      pastExp.cache.statusLists[issuer.statusUri].token = await issuer.statusListJwt(NOW - 200_000, 60);
+      await assert.rejects(
+        async () => verifyPresentation(refreshPresentation, { ...pastExp, acceptListUntilExp: true }),
+        (error: unknown) => error instanceof WalletError && error.code === "status_stale",
+      );
+      assert.equal(fetches, 0);
+      assert.equal(network, 0);
+
       const shortTtl = await issuer.statusListJwt(NOW, 60);
       const longCache = await options(issuer, VERIFIER_A, "nonce-status", { fetcher, maxAge: 100_000, fetchedAt: NOW - 120 });
       longCache.cache.statusLists[issuer.statusUri].token = shortTtl;
