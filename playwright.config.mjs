@@ -1,7 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "ts/packages/core/browser",
+  testDir: ".",
+  testMatch: [
+    "ts/packages/core/browser/**/*.spec.mjs",
+    "ios/Last1Wallet/Last1SafariExtension/tests/**/*.spec.mjs",
+  ],
   fullyParallel: false,
   forbidOnly: true,
   retries: 0,
