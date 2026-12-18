@@ -166,6 +166,34 @@ final class BackupTests: XCTestCase {
         }
     }
 
+    func testPortableBackupCarriesSavedLoginsInsideTheCiphertext() throws {
+        let phrase = try generateRecoveryPhrase()
+        let login = BackupLogin(site: "example.com", username: "pat", password: "correct horse", createdAt: 1, updatedAt: 2)
+        let exported = try exportPortableBackup(
+            credentials: [sampleBackupCredential()],
+            logins: [login],
+            exportedAt: 1_700_000_000,
+            walletID: "wallet-a",
+            key: .bip39(phrase: phrase)
+        )
+        let file = String(decoding: try jsonData(portableBackupObject(exported)), as: UTF8.self)
+        XCTAssertFalse(file.contains("correct horse"))
+        XCTAssertFalse(file.contains("example.com"))
+        let opened = try openPortableBackup(bundle: exported, key: .bip39(phrase: phrase), walletID: "wallet-a")
+        XCTAssertEqual(opened.logins, [login])
+        XCTAssertEqual(opened.credentials.map(\.credentialId), ["cred-example"])
+        // The older entry point still opens the same file.
+        XCTAssertEqual(try decryptPortableBackup(bundle: exported, key: .bip39(phrase: phrase), walletID: "wallet-a").credentials.count, 1)
+
+        let none = try exportPortableBackup(
+            credentials: [sampleBackupCredential()],
+            exportedAt: 1_700_000_000,
+            walletID: "wallet-a",
+            key: .bip39(phrase: phrase)
+        )
+        XCTAssertEqual(try openPortableBackup(bundle: none, key: .bip39(phrase: phrase), walletID: "wallet-a").logins, [])
+    }
+
     func testPasskeyUnwrapsTheBackupSeedAndRejectsTheWrongWallet() throws {
         let seed = Data(repeating: 0x11, count: 64)
         let prf = Data(repeating: 0x22, count: 32)

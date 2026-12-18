@@ -1,3 +1,4 @@
+import AuthenticationServices
 import BackgroundTasks
 import Last1WalletCore
 import SwiftUI
@@ -5,6 +6,7 @@ import SwiftUI
 @main
 struct Last1WalletApp: App {
     @StateObject private var model: WalletModel
+    @State private var passwordExchange: CredentialExchangeRequest?
 
     init() {
         let model = WalletModel()
@@ -17,7 +19,7 @@ struct Last1WalletApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(model: model)
+            RootView(model: model, passwordExchange: $passwordExchange)
                 .onOpenURL { url in
                     model.receiveAuthorizationCallback(url)
                 }
@@ -29,6 +31,15 @@ struct Last1WalletApp: App {
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL, isWalletApprovalAppLink(url) {
                         model.receiveAuthorizationCallback(url)
+                    }
+                }
+                // Apple Passwords (or another manager) hands its passwords
+                // over with Export Data to Another App. The token only lets
+                // this app ask for them; nothing is saved until the person
+                // confirms on the import sheet.
+                .onContinueUserActivity(ASCredentialExchangeActivity) { activity in
+                    if let token = activity.userInfo?[ASCredentialImportToken] as? UUID {
+                        passwordExchange = CredentialExchangeRequest(token: token)
                     }
                 }
                 .task {
@@ -80,16 +91,30 @@ final class StatusRefreshCoordinator: @unchecked Sendable {
 
 private struct RootView: View {
     @ObservedObject var model: WalletModel
+    @Binding var passwordExchange: CredentialExchangeRequest?
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
     var body: some View {
         screens
+            .sheet(item: passwordExchangeShown) { request in
+                PasswordImportSheet(source: .exchange(request.token)) {
+                    passwordExchange = nil
+                }
+            }
             .tint(BrandColor.primaryText)
             .preferredColorScheme(BrandAppearance.screenshotOverride ?? appearance.colorScheme)
             .sheet(isPresented: approvalShown) {
                 Last1ApprovalSheet(model: model)
                     .presentationDetents([.medium, .large])
             }
+    }
+
+    /// A password hand-off waits until the wallet is set up and open.
+    private var passwordExchangeShown: Binding<CredentialExchangeRequest?> {
+        Binding(
+            get: { model.stage == .ready ? passwordExchange : nil },
+            set: { if $0 == nil { passwordExchange = nil } }
+        )
     }
 
     /// A Last1 ID approval (scanned, or opened from wallet.last1.id/approve) or its error.
