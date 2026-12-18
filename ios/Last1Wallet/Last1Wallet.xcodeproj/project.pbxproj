@@ -32,6 +32,11 @@
 		C70000000000000000000011 /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
 		C70000000000000000000021 /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
 		C70000000000000000000012 /* RelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000002 /* RelayClient.swift */; };
+		C90000000000000000000011 /* DeletionDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000001 /* DeletionDirectory.swift */; };
+		C90000000000000000000012 /* DeletionRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000002 /* DeletionRequest.swift */; };
+		C90000000000000000000013 /* SiteAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000003 /* SiteAccounts.swift */; };
+		C90000000000000000000014 /* AccountsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000004 /* AccountsView.swift */; };
+		C90000000000000000000015 /* AccountsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000005 /* AccountsTests.swift */; };
 		C80000000000000000000011 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80000000000000000000001 /* MainTabView.swift */; };
 		C70000000000000000000013 /* RelayAddressesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000003 /* RelayAddressesView.swift */; };
 		C70000000000000000000014 /* RelayAddressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000004 /* RelayAddressTests.swift */; };
@@ -146,6 +151,11 @@
 		C60000000000000000000004 /* PasswordImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordImportTests.swift; sourceTree = "<group>"; };
 		C70000000000000000000001 /* RelayAliasCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAliasCache.swift; sourceTree = "<group>"; };
 		C70000000000000000000002 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
+		C90000000000000000000001 /* DeletionDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionDirectory.swift; sourceTree = "<group>"; };
+		C90000000000000000000002 /* DeletionRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionRequest.swift; sourceTree = "<group>"; };
+		C90000000000000000000003 /* SiteAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteAccounts.swift; sourceTree = "<group>"; };
+		C90000000000000000000004 /* AccountsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsView.swift; sourceTree = "<group>"; };
+		C90000000000000000000005 /* AccountsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsTests.swift; sourceTree = "<group>"; };
 		C80000000000000000000001 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		C70000000000000000000003 /* RelayAddressesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAddressesView.swift; sourceTree = "<group>"; };
 		C70000000000000000000004 /* RelayAddressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAddressTests.swift; sourceTree = "<group>"; };
@@ -267,6 +277,10 @@
 				C60000000000000000000001 /* PasswordImport.swift */,
 				C60000000000000000000002 /* PasswordImportView.swift */,
 				C70000000000000000000002 /* RelayClient.swift */,
+				C90000000000000000000001 /* DeletionDirectory.swift */,
+				C90000000000000000000002 /* DeletionRequest.swift */,
+				C90000000000000000000003 /* SiteAccounts.swift */,
+				C90000000000000000000004 /* AccountsView.swift */,
 				C70000000000000000000003 /* RelayAddressesView.swift */,
 				C80000000000000000000001 /* MainTabView.swift */,
 				A100000000000000000000A1 /* PasskeyAuthorization.swift */,
@@ -299,6 +313,7 @@
 				C50000000000000000000004 /* PasswordVaultTests.swift */,
 				C60000000000000000000004 /* PasswordImportTests.swift */,
 				C70000000000000000000004 /* RelayAddressTests.swift */,
+				C90000000000000000000005 /* AccountsTests.swift */,
 				C10000000000000000000A51 /* ApprovalAccountResolutionTests.swift */,
 				A100000000000000000000F3 /* WalletQRTests.swift */,
 			);
@@ -518,6 +533,10 @@
 				C60000000000000000000012 /* PasswordImportView.swift in Sources */,
 				C70000000000000000000011 /* RelayAliasCache.swift in Sources */,
 				C70000000000000000000012 /* RelayClient.swift in Sources */,
+				C90000000000000000000011 /* DeletionDirectory.swift in Sources */,
+				C90000000000000000000012 /* DeletionRequest.swift in Sources */,
+				C90000000000000000000013 /* SiteAccounts.swift in Sources */,
+				C90000000000000000000014 /* AccountsView.swift in Sources */,
 				C70000000000000000000013 /* RelayAddressesView.swift in Sources */,
 				C80000000000000000000011 /* MainTabView.swift in Sources */,
 			);
@@ -544,6 +563,7 @@
 				C50000000000000000000014 /* PasswordVaultTests.swift in Sources */,
 				C60000000000000000000014 /* PasswordImportTests.swift in Sources */,
 				C70000000000000000000014 /* RelayAddressTests.swift in Sources */,
+				C90000000000000000000015 /* AccountsTests.swift in Sources */,
 				C30000000000000000000A51 /* ApprovalAccountResolutionTests.swift in Sources */,
 				A100000000000000000000F4 /* WalletQRTests.swift in Sources */,
 			);
