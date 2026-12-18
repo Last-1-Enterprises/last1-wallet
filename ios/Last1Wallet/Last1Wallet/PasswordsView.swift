@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Settings > Passwords: every login saved for other sites and apps.
 struct PasswordsView: View {
@@ -7,6 +8,9 @@ struct PasswordsView: View {
     @State private var logins: [LoginRecord] = []
     @State private var search = ""
     @State private var adding = false
+    @State private var choosingCSV = false
+    @State private var csvImport: IdentifiedBatch?
+    @State private var csvError: String?
 
     private var shown: [LoginRecord] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -22,6 +26,25 @@ struct PasswordsView: View {
                     .foregroundStyle(BrandColor.mutedForeground)
                     .fixedSize(horizontal: false, vertical: true)
                     .listRowBackground(Color.clear)
+            }
+            Section {
+                Text("To move passwords from Apple Passwords, open the Passwords app, tap the More button, choose Export Data to Another App, and pick Last1 Wallet. From Chrome, Firefox, 1Password, Bitwarden or LastPass, export a CSV file and import it here.")
+                    .font(BrandFont.footnote)
+                    .foregroundStyle(BrandColor.mutedForeground)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Import a CSV file") {
+                    choosingCSV = true
+                }
+                .accessibilityIdentifier("passwords.importCSV")
+                if let csvError {
+                    Text(csvError)
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("passwords.importError")
+                }
+            } header: {
+                Text("Import")
             }
             if logins.isEmpty {
                 Section {
@@ -75,12 +98,49 @@ struct PasswordsView: View {
                 }
             }
         }
+        .fileImporter(isPresented: $choosingCSV, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+            readCSV(result)
+        }
+        .sheet(item: $csvImport) { item in
+            PasswordImportSheet(source: .batch(item.batch), vault: vault) {
+                csvImport = nil
+                reload()
+            }
+        }
         .onAppear(perform: reload)
     }
 
     private func reload() {
         logins = vault.list()
     }
+
+    /// Reads the chosen file and opens the import sheet. Nothing is saved
+    /// until the person confirms there.
+    private func readCSV(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else {
+            csvError = "The file could not be opened."
+            return
+        }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), let text = PasswordCSV.text(from: data) else {
+            csvError = "The file could not be read."
+            return
+        }
+        do {
+            csvImport = IdentifiedBatch(batch: try PasswordCSV.parse(text))
+            csvError = nil
+        } catch let error as PasskeyError {
+            csvError = error.message
+        } catch {
+            csvError = "The file could not be read."
+        }
+    }
+}
+
+private struct IdentifiedBatch: Identifiable {
+    let id = UUID()
+    let batch: PasswordImportBatch
 }
 
 /// One login: shows the site and username, reveals or copies the password

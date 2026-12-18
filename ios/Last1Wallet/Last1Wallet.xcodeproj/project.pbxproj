@@ -26,6 +26,14 @@
 		C50000000000000000000012 /* PasswordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000002 /* PasswordsView.swift */; };
 		C50000000000000000000023 /* PasswordProviderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000003 /* PasswordProviderViews.swift */; };
 		C50000000000000000000014 /* PasswordVaultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000004 /* PasswordVaultTests.swift */; };
+		C60000000000000000000011 /* PasswordImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60000000000000000000001 /* PasswordImport.swift */; };
+		C60000000000000000000012 /* PasswordImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60000000000000000000002 /* PasswordImportView.swift */; };
+		C60000000000000000000014 /* PasswordImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60000000000000000000004 /* PasswordImportTests.swift */; };
+		C70000000000000000000011 /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
+		C70000000000000000000021 /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
+		C70000000000000000000012 /* RelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000002 /* RelayClient.swift */; };
+		C70000000000000000000013 /* RelayAddressesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000003 /* RelayAddressesView.swift */; };
+		C70000000000000000000014 /* RelayAddressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000004 /* RelayAddressTests.swift */; };
 		C40000000000000000000011 /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
 		C40000000000000000000021 /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
 		C40000000000000000000012 /* AutofillProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000002 /* AutofillProfileView.swift */; };
@@ -132,6 +140,13 @@
 		C50000000000000000000002 /* PasswordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordsView.swift; sourceTree = "<group>"; };
 		C50000000000000000000003 /* PasswordProviderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordProviderViews.swift; sourceTree = "<group>"; };
 		C50000000000000000000004 /* PasswordVaultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordVaultTests.swift; sourceTree = "<group>"; };
+		C60000000000000000000001 /* PasswordImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordImport.swift; sourceTree = "<group>"; };
+		C60000000000000000000002 /* PasswordImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordImportView.swift; sourceTree = "<group>"; };
+		C60000000000000000000004 /* PasswordImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordImportTests.swift; sourceTree = "<group>"; };
+		C70000000000000000000001 /* RelayAliasCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAliasCache.swift; sourceTree = "<group>"; };
+		C70000000000000000000002 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
+		C70000000000000000000003 /* RelayAddressesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAddressesView.swift; sourceTree = "<group>"; };
+		C70000000000000000000004 /* RelayAddressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAddressTests.swift; sourceTree = "<group>"; };
 		C40000000000000000000001 /* AutofillProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillProfile.swift; sourceTree = "<group>"; };
 		C40000000000000000000002 /* AutofillProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillProfileView.swift; sourceTree = "<group>"; };
 		C40000000000000000000003 /* AutofillTextViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillTextViews.swift; sourceTree = "<group>"; };
@@ -247,6 +262,10 @@
 				A100000000000000000000F5 /* AccountView.swift */,
 				C40000000000000000000002 /* AutofillProfileView.swift */,
 				C50000000000000000000002 /* PasswordsView.swift */,
+				C60000000000000000000001 /* PasswordImport.swift */,
+				C60000000000000000000002 /* PasswordImportView.swift */,
+				C70000000000000000000002 /* RelayClient.swift */,
+				C70000000000000000000003 /* RelayAddressesView.swift */,
 				A100000000000000000000A1 /* PasskeyAuthorization.swift */,
 				C1000000000000000000000B /* PasskeysView.swift */,
 				A10000000000000000000038 /* Info.plist */,
@@ -275,6 +294,8 @@
 				C1000000000000000000000C /* PasskeyProviderTests.swift */,
 				C40000000000000000000004 /* AutofillProfileTests.swift */,
 				C50000000000000000000004 /* PasswordVaultTests.swift */,
+				C60000000000000000000004 /* PasswordImportTests.swift */,
+				C70000000000000000000004 /* RelayAddressTests.swift */,
 				C10000000000000000000A51 /* ApprovalAccountResolutionTests.swift */,
 				A100000000000000000000F3 /* WalletQRTests.swift */,
 			);
@@ -304,6 +325,7 @@
 				C1000000000000000000000A /* PasskeyIdentitySync.swift */,
 				C40000000000000000000001 /* AutofillProfile.swift */,
 				C50000000000000000000001 /* PasswordVault.swift */,
+				C70000000000000000000001 /* RelayAliasCache.swift */,
 			);
 			path = Passkeys;
 			sourceTree = "<group>";
@@ -489,6 +511,11 @@
 				C40000000000000000000012 /* AutofillProfileView.swift in Sources */,
 				C50000000000000000000011 /* PasswordVault.swift in Sources */,
 				C50000000000000000000012 /* PasswordsView.swift in Sources */,
+				C60000000000000000000011 /* PasswordImport.swift in Sources */,
+				C60000000000000000000012 /* PasswordImportView.swift in Sources */,
+				C70000000000000000000011 /* RelayAliasCache.swift in Sources */,
+				C70000000000000000000012 /* RelayClient.swift in Sources */,
+				C70000000000000000000013 /* RelayAddressesView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -511,6 +538,8 @@
 				C30000000000000000000001 /* PasskeyProviderTests.swift in Sources */,
 				C40000000000000000000014 /* AutofillProfileTests.swift in Sources */,
 				C50000000000000000000014 /* PasswordVaultTests.swift in Sources */,
+				C60000000000000000000014 /* PasswordImportTests.swift in Sources */,
+				C70000000000000000000014 /* RelayAddressTests.swift in Sources */,
 				C30000000000000000000A51 /* ApprovalAccountResolutionTests.swift in Sources */,
 				A100000000000000000000F4 /* WalletQRTests.swift in Sources */,
 			);
@@ -537,6 +566,7 @@
 				C40000000000000000000023 /* AutofillTextViews.swift in Sources */,
 				C50000000000000000000021 /* PasswordVault.swift in Sources */,
 				C50000000000000000000023 /* PasswordProviderViews.swift in Sources */,
+				C70000000000000000000021 /* RelayAliasCache.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

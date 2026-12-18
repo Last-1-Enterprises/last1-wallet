@@ -179,7 +179,8 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     /// AutoFill > Passwords on any text field, in any app or site. Offers the
     /// person's AutoFill profile; nothing is sent anywhere but the field.
     override func prepareInterfaceForUserChoosingTextToInsert() {
-        let entries = AutofillProfileStore.live.load().entries
+        // Profile details first, then relay addresses made in the app.
+        let entries = AutofillProfileStore.live.load().entries + RelayAliasCache.live.autofillEntries()
         show(AutofillTextPickerScreen(
             entries: entries,
             onCancel: { [weak self] in self?.cancel() },
