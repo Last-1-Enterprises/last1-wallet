@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Last1",
+  "short_name": "Last1",
+  "version": "1.0.0",
+  "description": "Fill logins saved in Last1 Wallet on your iPhone. Each fill is approved on the phone with Face ID.",
+  "minimum_chrome_version": "120",
+  "icons": { "48": "images/icon-48.png", "96": "images/icon-96.png", "128": "images/icon-128.png" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "Last1" },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "js": ["shim.js", "formlogic.js", "content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "permissions": ["storage"],
+  "host_permissions": ["https://auth.last1.id/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://auth.last1.id"
+  }
+}

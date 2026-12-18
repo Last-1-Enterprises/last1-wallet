@@ -1,0 +1,408 @@
+import CryptoKit
+import Foundation
+import Last1WalletCore
+import LocalAuthentication
+import Security
+import UIKit
+import UserNotifications
+
+/// Paired computers (the Last1 extension for Chrome). The phone keeps every
+/// password: a computer sends a sealed request through Last1 ID, and the
+/// person approves it here with Face ID. Last1 ID only passes sealed data
+/// along. Protocol: docs/DESKTOP_APPROVAL.md in last1.id.
+
+// MARK: - Pair links
+
+/// `https://wallet.last1.id/pair?h=<handle>&n=<name>`, shown as a QR by the extension.
+struct DesktopPairLink: Equatable, Identifiable, Sendable {
+    static let host = "wallet.last1.id"
+    static let path = "/pair"
+
+    var handle: String
+    var name: String
+
+    var id: String { handle }
+
+    init?(url: URL) {
+        guard url.scheme?.lowercased() == "https", url.host?.lowercased() == Self.host, url.path == Self.path,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let handle = items.first(where: { $0.name == "h" })?.value,
+              handle.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil else {
+            return nil
+        }
+        self.handle = handle
+        self.name = Self.cleanName(items.first(where: { $0.name == "n" })?.value)
+    }
+
+    init?(text: String) {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        self.init(url: url)
+    }
+
+    /// The computer chose this name, so it is shown as its words only.
+    static func cleanName(_ raw: String?) -> String {
+        let cleaned = (raw ?? "")
+            .unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+            .map(String.init).joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "Chrome" : String(cleaned.prefix(80))
+    }
+}
+
+// MARK: - Local pairing keys
+
+/// One paired computer as this phone knows it: the key shared with it.
+struct DesktopPairing: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var identityId: String
+    var label: String
+    /// 32-byte AES key, base64url.
+    var key: String
+    var pairedAt: Date
+
+    var symmetricKey: SymmetricKey? {
+        Data(base64URL: key).flatMap { $0.count == 32 ? SymmetricKey(data: $0) : nil }
+    }
+}
+
+/// Keys for paired computers, in the keychain, this device only. Not in the
+/// 24-word backup: a restored phone pairs again.
+struct DesktopPairingStore: Sendable {
+    var service = "app.last1.wallet.desktop"
+
+    static let live = DesktopPairingStore()
+
+    private func query(_ id: String? = nil) -> [String: Any] {
+        var q: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+        ]
+        if let id { q[kSecAttrAccount as String] = id }
+        return q
+    }
+
+    func all() -> [DesktopPairing] {
+        var q = query()
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitAll
+        var items: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &items) == errSecSuccess, let list = items as? [Data] else { return [] }
+        let decoder = JSONDecoder()
+        return list.compactMap { try? decoder.decode(DesktopPairing.self, from: $0) }
+            .sorted { $0.pairedAt > $1.pairedAt }
+    }
+
+    func pairing(id: String) -> DesktopPairing? {
+        all().first { $0.id == id }
+    }
+
+    func save(_ pairing: DesktopPairing) throws {
+        let data = try JSONEncoder().encode(pairing)
+        SecItemDelete(query(pairing.id) as CFDictionary)
+        var add = query(pairing.id)
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let status = SecItemAdd(add as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw WalletError(code: "keychain", message: "The computer's key could not be saved on this iPhone.")
+        }
+    }
+
+    func remove(id: String) {
+        SecItemDelete(query(id) as CFDictionary)
+    }
+
+    func removeAll() {
+        SecItemDelete(query() as CFDictionary)
+    }
+}
+
+// MARK: - Last1 ID calls
+
+struct DesktopServerPairing: Decodable, Equatable, Identifiable, Sendable {
+    var id: String
+    var label: String?
+}
+
+struct DesktopPendingRequest: Decodable, Equatable, Sendable {
+    var id: String
+    var pairingId: String
+    var label: String?
+    var sealedRequest: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case pairingId = "pairing_id"
+        case label
+        case sealedRequest = "sealed_request"
+    }
+}
+
+@MainActor
+struct DesktopClient {
+    static let allowedPaths = "^/api/desktop/(offers/[A-Za-z0-9_-]{43}|pairings(/[0-9a-fA-F-]{36})?|push-token|requests/pending|requests/[0-9a-fA-F-]{36}/reply)$"
+
+    let signed: WalletSignedRequest
+
+    init(account: Last1Account, store: PasskeyStore, context: LAContext) {
+        signed = WalletSignedRequest(account: account, store: store, context: context)
+    }
+
+    private func call(_ method: String, _ path: String, json: [String: Any]? = nil) async throws -> (Data, Int) {
+        try await signed.send(method, path, json: json, allowedPath: Self.allowedPaths)
+    }
+
+    private func object(_ data: Data) throws -> [String: Any] {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw WalletError(code: "malformed", message: "Last1 ID sent an answer the wallet could not read.")
+        }
+        return object
+    }
+
+    /// The computer's encapsulation key for the QR's handle.
+    func offer(handle: String) async throws -> Data {
+        let (data, status) = try await call("GET", "/api/desktop/offers/\(handle)")
+        guard status == 200 else { throw WalletSignedRequest.failure(data, status: status) }
+        guard let text = try object(data)["encapsulation_key"] as? String, let key = Data(base64URL: text) else {
+            throw WalletError(code: "malformed", message: "Last1 ID sent an answer the wallet could not read.")
+        }
+        return key
+    }
+
+    func createPairing(handle: String, kemCiphertext: Data, sealedHello: String, tokenHash: String, label: String) async throws -> String {
+        let (data, status) = try await call("POST", "/api/desktop/pairings", json: [
+            "handle": handle,
+            "kem_ciphertext": kemCiphertext.base64URL,
+            "sealed_hello": sealedHello,
+            "desktop_token_hash": tokenHash,
+            "label": label,
+        ])
+        guard status == 201 else { throw WalletSignedRequest.failure(data, status: status) }
+        guard let pairing = try object(data)["pairing"] as? [String: Any], let id = pairing["id"] as? String else {
+            throw WalletError(code: "malformed", message: "Last1 ID sent an answer the wallet could not read.")
+        }
+        return id
+    }
+
+    func pairings() async throws -> [DesktopServerPairing] {
+        let (data, status) = try await call("GET", "/api/desktop/pairings")
+        guard status == 200 else { throw WalletSignedRequest.failure(data, status: status) }
+        struct Listing: Decodable { var pairings: [DesktopServerPairing] }
+        guard let listing = try? JSONDecoder().decode(Listing.self, from: data) else {
+            throw WalletError(code: "malformed", message: "Last1 ID sent an answer the wallet could not read.")
+        }
+        return listing.pairings
+    }
+
+    func revoke(id: String) async throws {
+        let (data, status) = try await call("DELETE", "/api/desktop/pairings/\(id)")
+        guard status == 204 || status == 404 else { throw WalletSignedRequest.failure(data, status: status) }
+    }
+
+    func pending() async throws -> [DesktopPendingRequest] {
+        let (data, status) = try await call("GET", "/api/desktop/requests/pending")
+        guard status == 200 else { throw WalletSignedRequest.failure(data, status: status) }
+        struct Listing: Decodable { var requests: [DesktopPendingRequest] }
+        guard let listing = try? JSONDecoder().decode(Listing.self, from: data) else {
+            throw WalletError(code: "malformed", message: "Last1 ID sent an answer the wallet could not read.")
+        }
+        return listing.requests
+    }
+
+    /// False when the request expired before the answer arrived.
+    func reply(id: String, sealedReply: String) async throws -> Bool {
+        let (data, status) = try await call("POST", "/api/desktop/requests/\(id)/reply", json: ["sealed_reply": sealedReply])
+        if status == 410 { return false }
+        guard status == 204 else { throw WalletSignedRequest.failure(data, status: status) }
+        return true
+    }
+
+    func setPushToken(_ token: String, environment: String) async throws {
+        let (data, status) = try await call("PUT", "/api/desktop/push-token", json: ["token": token, "environment": environment])
+        guard status == 200 else { throw WalletSignedRequest.failure(data, status: status) }
+    }
+}
+
+// MARK: - Requests from a computer
+
+/// A request opened with the pairing's key. Checked before it is shown.
+struct DesktopRequest: Identifiable, Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case fill
+        case save(username: String, password: String)
+    }
+
+    var id: String
+    var rid: String
+    var pairing: DesktopPairing
+    var computer: String
+    var host: String
+    var kind: Kind
+
+    static let maxAge: TimeInterval = 2 * 60
+
+    /// Opens and checks a pending request. Nil when it can't be trusted.
+    static func open(_ pending: DesktopPendingRequest, pairing: DesktopPairing, now: Date = Date()) -> DesktopRequest? {
+        guard pending.pairingId == pairing.id, let key = pairing.symmetricKey,
+              let body = try? DesktopCrypto.open(pending.sealedRequest, key: key, purpose: "request"),
+              (body["v"] as? Int) == 1,
+              let rid = body["rid"] as? String, !rid.isEmpty, rid.count <= 64,
+              let rawHost = body["host"] as? String, let host = PasswordVault.host(from: rawHost),
+              let at = body["at"] as? Double,
+              abs(now.timeIntervalSince1970 * 1000 - at) <= maxAge * 1000 else {
+            return nil
+        }
+        let kind: Kind
+        switch body["type"] as? String {
+        case "fill":
+            kind = .fill
+        case "save":
+            let username = String((body["username"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(SafariBridge.maxUsernameLength))
+            guard let password = body["password"] as? String, !password.isEmpty, password.count <= SafariBridge.maxPasswordLength else { return nil }
+            kind = .save(username: username, password: password)
+        default:
+            return nil
+        }
+        return DesktopRequest(id: pending.id, rid: rid, pairing: pairing, computer: pairing.label, host: host, kind: kind)
+    }
+
+    func sealReply(_ reply: [String: Any]) throws -> String {
+        guard let key = pairing.symmetricKey else {
+            throw WalletError(code: "pairing", message: "This computer's key is missing. Pair it again.")
+        }
+        var body = reply
+        body["v"] = 1
+        body["rid"] = rid
+        return try DesktopCrypto.seal(body, key: key, purpose: "reply|\(id)")
+    }
+}
+
+// MARK: - Shared state
+
+/// What the app should show for paired computers: a pair link that was
+/// opened, or the request list after a notification tap. Also holds the
+/// push token until it can be sent with a signed request.
+@MainActor
+final class DesktopCenter: NSObject, ObservableObject {
+    static let shared = DesktopCenter()
+
+    @Published var pairLink: DesktopPairLink?
+    @Published var showRequests = false
+
+    private(set) var deviceToken: String?
+    private let sentTokenKey = "desktop.pushTokenSent"
+
+    static var pushEnvironment: String {
+        #if DEBUG
+        "development"
+        #else
+        "production"
+        #endif
+    }
+
+    func receive(deviceToken data: Data) {
+        deviceToken = data.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Asks once for notifications, after the first pairing.
+    func askForNotifications() {
+        UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            Task { @MainActor in UIApplication.shared.registerForRemoteNotifications() }
+        }
+    }
+
+    /// Registers again on launch when notifications were allowed before.
+    func registerIfAllowed() {
+        UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized else { return }
+            Task { @MainActor in UIApplication.shared.registerForRemoteNotifications() }
+        }
+    }
+
+    /// Sends the push token for this account if it changed. Needs a signed request.
+    func sendPushTokenIfNeeded(_ client: DesktopClient, account: Last1Account) async {
+        guard let token = deviceToken else { return }
+        let marker = "\(account.identityId):\(token):\(Self.pushEnvironment)"
+        var sent = UserDefaults.standard.stringArray(forKey: sentTokenKey) ?? []
+        guard !sent.contains(marker) else { return }
+        do {
+            try await client.setPushToken(token, environment: Self.pushEnvironment)
+            sent = sent.filter { !$0.hasPrefix("\(account.identityId):") } + [marker]
+            UserDefaults.standard.set(sent, forKey: sentTokenKey)
+        } catch {
+            // Requests still work without a push: the person opens the wallet.
+        }
+    }
+
+    func forgetPushTokens() {
+        UserDefaults.standard.removeObject(forKey: sentTokenKey)
+    }
+}
+
+extension DesktopCenter: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        await MainActor.run { DesktopCenter.shared.showRequests = true }
+        return []
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        await MainActor.run { DesktopCenter.shared.showRequests = true }
+    }
+}
+
+/// Hands the APNs device token to DesktopCenter.
+final class WalletAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { @MainActor in DesktopCenter.shared.receive(deviceToken: deviceToken) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // No push: requests are still there when the wallet is opened.
+    }
+}
+
+// MARK: - Pairing
+
+@MainActor
+enum DesktopPairingFlow {
+    /// The phone's half of pairing, after Face ID: fetch the computer's key,
+    /// check it against the QR, make the shared key and a token for the
+    /// computer, and hand Last1 ID only sealed or hashed values.
+    static func pair(
+        link: DesktopPairLink,
+        account: Last1Account,
+        client: DesktopClient,
+        store: DesktopPairingStore = .live
+    ) async throws -> DesktopPairing {
+        let encapsulationKey = try await client.offer(handle: link.handle)
+        let (kemCiphertext, key) = try DesktopCrypto.encapsulate(encapsulationKey: encapsulationKey, handle: link.handle)
+        let token = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.base64URL
+        let tokenHash = SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
+        let hello = try DesktopCrypto.seal(["v": 1, "token": token, "account": account.label], key: key, purpose: "hello")
+        let id = try await client.createPairing(
+            handle: link.handle,
+            kemCiphertext: kemCiphertext,
+            sealedHello: hello,
+            tokenHash: tokenHash,
+            label: link.name
+        )
+        let pairing = DesktopPairing(
+            id: id,
+            identityId: account.identityId,
+            label: link.name,
+            key: key.withUnsafeBytes { Data($0) }.base64URL,
+            pairedAt: Date()
+        )
+        try store.save(pairing)
+        return pairing
+    }
+}

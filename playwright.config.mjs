@@ -5,6 +5,7 @@ export default defineConfig({
   testMatch: [
     "ts/packages/core/browser/**/*.spec.mjs",
     "ios/Last1Wallet/Last1SafariExtension/tests/**/*.spec.mjs",
+    "browser/chrome/test/**/*.spec.mjs",
   ],
   fullyParallel: false,
   forbidOnly: true,

@@ -6,6 +6,7 @@ import SwiftUI
 @main
 struct Last1WalletApp: App {
     @StateObject private var model: WalletModel
+    @UIApplicationDelegateAdaptor(WalletAppDelegate.self) private var appDelegate
     @State private var passwordExchange: CredentialExchangeRequest?
 
     init() {
@@ -21,6 +22,11 @@ struct Last1WalletApp: App {
         WindowGroup {
             RootView(model: model, passwordExchange: $passwordExchange)
                 .onOpenURL { url in
+                    // A computer's pairing QR (wallet.last1.id/pair) opens the pair sheet.
+                    if let link = DesktopPairLink(url: url) {
+                        DesktopCenter.shared.pairLink = link
+                        return
+                    }
                     model.receiveAuthorizationCallback(url)
                 }
                 // Universal links (wallet.last1.id/approve from the iPhone
@@ -29,7 +35,9 @@ struct Last1WalletApp: App {
                 // Only approval links are taken here (opening the same approval
                 // twice is harmless); the OAuth callback keeps its one path.
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                    if let url = activity.webpageURL, isWalletApprovalAppLink(url) {
+                    if let url = activity.webpageURL, let link = DesktopPairLink(url: url) {
+                        DesktopCenter.shared.pairLink = link
+                    } else if let url = activity.webpageURL, isWalletApprovalAppLink(url) {
                         model.receiveAuthorizationCallback(url)
                     }
                 }
@@ -45,6 +53,7 @@ struct Last1WalletApp: App {
                 .task {
                     model.bootstrap()
                     StatusRefreshRegistration.schedule()
+                    DesktopCenter.shared.registerIfAllowed()
                 }
         }
     }
@@ -92,6 +101,7 @@ final class StatusRefreshCoordinator: @unchecked Sendable {
 private struct RootView: View {
     @ObservedObject var model: WalletModel
     @Binding var passwordExchange: CredentialExchangeRequest?
+    @ObservedObject private var desktop = DesktopCenter.shared
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
     var body: some View {
@@ -107,6 +117,29 @@ private struct RootView: View {
                 Last1ApprovalSheet(model: model)
                     .presentationDetents([.medium, .large])
             }
+            .sheet(item: pairLinkShown) { link in
+                DesktopPairSheet(model: model, link: link) { desktop.pairLink = nil }
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: requestsShown) {
+                DesktopRequestsSheet(model: model) { desktop.showRequests = false }
+            }
+    }
+
+    /// A computer's pairing QR, once the wallet is set up and open.
+    private var pairLinkShown: Binding<DesktopPairLink?> {
+        Binding(
+            get: { model.stage == .ready ? desktop.pairLink : nil },
+            set: { if $0 == nil { desktop.pairLink = nil } }
+        )
+    }
+
+    /// Login requests from paired computers (after a notification tap).
+    private var requestsShown: Binding<Bool> {
+        Binding(
+            get: { model.stage == .ready && desktop.pairLink == nil && desktop.showRequests },
+            set: { if !$0 { desktop.showRequests = false } }
+        )
     }
 
     /// A password hand-off waits until the wallet is set up and open.
