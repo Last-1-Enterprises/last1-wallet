@@ -41,6 +41,20 @@ struct AccountSections: View {
     var body: some View {
         Last1AccountsSection(model: model)
         Section {
+            NavigationLink {
+                DesktopComputersView(model: model)
+            } label: {
+                Label("Computers", systemImage: "laptopcomputer.and.iphone")
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.foreground)
+                    .frame(minHeight: BrandSpace.tap)
+            }
+            .accessibilityIdentifier("me.computers")
+        } footer: {
+            Text("Fill logins in Chrome on your computer. Each one is approved here with Face ID.")
+                .font(BrandFont.footnote)
+        }
+        Section {
             Button(role: .destructive) {
                 confirmDeleteAccount = true
             } label: {

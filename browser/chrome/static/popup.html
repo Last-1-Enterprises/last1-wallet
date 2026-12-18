@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Last1</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="popup">
+  <h1>Last1</h1>
+  <div id="paired" hidden>
+    <p>Paired with <strong id="account"></strong>.</p>
+    <p>Click a login field and then the L1 button. Your iPhone asks for Face ID, then the login fills here. Passwords stay on the phone.</p>
+    <button id="unpair" class="secondary">Unpair this browser</button>
+  </div>
+  <div id="unpaired" hidden>
+    <p>Pair Chrome with Last1 Wallet on your iPhone to fill your saved logins.</p>
+    <button id="pair">Pair with my iPhone</button>
+  </div>
+  <p id="error" class="error" role="alert"></p>
+  <script src="popup.js"></script>
+</body>
+</html>

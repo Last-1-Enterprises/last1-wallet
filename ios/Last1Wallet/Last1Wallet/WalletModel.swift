@@ -1590,6 +1590,8 @@ final class WalletModel: ObservableObject {
             LoginIdentitySync.remove(login)
         }
         passkeyStore.reset()
+        DesktopPairingStore.live.removeAll()
+        DesktopCenter.shared.forgetPushTokens()
         last1Accounts = []
         accountsToRestore = []
         approvalAccountID = nil
