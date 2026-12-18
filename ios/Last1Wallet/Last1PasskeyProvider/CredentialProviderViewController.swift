@@ -5,6 +5,7 @@ import UIKit
 
 final class CredentialProviderViewController: ASCredentialProviderViewController {
     private let store = PasskeyStore(environment: .live)
+    private let vault = PasswordVault(environment: .live)
     private var hosting: UIHostingController<AnyView>?
 
     override func viewDidLoad() {
@@ -30,24 +31,16 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         ))
     }
 
+    /// A password field (iOS asks this, not the passkey variant, when the page
+    /// has no passkey request). Lists saved passwords for the site first.
     override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
-        let rpIDs = Set(serviceIdentifiers.compactMap(\.identifier))
-        if let walletRP = rpIDs.first(where: { $0 == PasskeyAlgorithm.walletRelyingPartyID }), rpIDs.count == 1 {
-            showWalletRPRefusal(rpID: walletRP)
-            return
-        }
-        let records = (try? store.list())?.filter {
-            $0.relyingPartyID != PasskeyAlgorithm.walletRelyingPartyID
-                && (rpIDs.isEmpty || rpIDs.contains($0.relyingPartyID))
-        } ?? []
-        show(PasskeyProviderScreen(
-            model: PasskeyProviderModel(
-                mode: .pick(records: records, serviceIdentifiers: serviceIdentifiers.map(\.identifier)),
-                onCancel: { [weak self] in self?.cancel() },
-                onSelect: { [weak self] record in
-                    self?.completeAssertion(record: record, clientDataHash: Data(), request: nil)
-                }
-            )
+        let site = serviceIdentifiers.lazy.compactMap { PasswordVault.host(from: $0.identifier) }.first
+        show(PasswordPickerScreen(
+            site: site,
+            matching: vault.logins(matching: serviceIdentifiers),
+            all: vault.list(),
+            onCancel: { [weak self] in self?.cancel() },
+            onSelect: { [weak self] record in self?.fillPassword(record) }
         ))
     }
 
@@ -77,7 +70,9 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                         clientDataHash: requestParameters.clientDataHash,
                         request: nil
                     )
-                }
+                },
+                logins: vault.logins(matching: serviceIdentifiers),
+                onSelectLogin: { [weak self] login in self?.fillPassword(login) }
             )
         ))
     }
@@ -130,6 +125,16 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     }
 
     override func prepareInterfaceToProvideCredential(for credentialRequest: any ASCredentialRequest) {
+        if let passwordRequest = credentialRequest as? ASPasswordCredentialRequest {
+            guard let identity = passwordRequest.credentialIdentity as? ASPasswordCredentialIdentity,
+                  let recordID = identity.recordIdentifier,
+                  let record = vault.record(id: recordID) else {
+                fail("That password is not on this iPhone.")
+                return
+            }
+            fillPassword(record)
+            return
+        }
         guard let request = credentialRequest as? ASPasskeyCredentialRequest,
               let identity = request.credentialIdentity as? ASPasskeyCredentialIdentity else {
             fail("Last1 Wallet could not read that passkey request.")
@@ -180,6 +185,23 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             onCancel: { [weak self] in self?.cancel() },
             onSelect: { [weak self] entry in self?.insertText(entry) }
         ))
+    }
+
+    /// Face ID or passcode, then hand the username and password to iOS.
+    private func fillPassword(_ record: LoginRecord) {
+        Task { @MainActor in
+            do {
+                try await LoginUserVerification.evaluate(site: record.site)
+                let password = try vault.password(id: record.id)
+                vault.markUsed(id: record.id)
+                let credential = ASPasswordCredential(user: record.username, password: password)
+                extensionContext.completeRequest(withSelectedCredential: credential, completionHandler: nil)
+            } catch let error as PasskeyError {
+                fail(error.message)
+            } catch {
+                fail("Last1 Wallet could not fill that password.")
+            }
+        }
     }
 
     private func insertText(_ entry: AutofillEntry) {
@@ -327,5 +349,78 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             userInfo: [NSLocalizedDescriptionKey: message]
         )
         extensionContext.cancelRequest(withError: error)
+    }
+}
+
+// MARK: - Saving passwords (iOS 26.2+)
+
+@available(iOS 26.2, *)
+extension CredentialProviderViewController {
+    /// Nothing to ask when this exact login is already saved; otherwise show
+    /// the save screen. Never save without the person agreeing.
+    override func performWithoutUserInteractionIfPossible(savePasswordRequest request: ASSavePasswordRequest) {
+        if isAlreadySaved(request) {
+            extensionContext.completeSavePasswordRequest(completionHandler: nil)
+            return
+        }
+        extensionContext.cancelRequest(withError: NSError(
+            domain: ASExtensionErrorDomain,
+            code: ASExtensionError.userInteractionRequired.rawValue
+        ))
+    }
+
+    override func prepareInterface(for request: ASSavePasswordRequest) {
+        let vault = PasswordVault(environment: .live)
+        guard let site = PasswordVault.host(from: request.serviceIdentifier.identifier) else {
+            extensionContext.cancelRequest(withError: NSError(
+                domain: ASExtensionErrorDomain,
+                code: ASExtensionError.failed.rawValue
+            ))
+            return
+        }
+        let username = request.credential.user
+        let password = request.credential.password
+        let existing = vault.list().contains { $0.site == site && $0.username == username }
+        show(SavePasswordScreen(
+            site: site,
+            username: username,
+            replacesExisting: existing,
+            onCancel: { [weak self] in
+                self?.extensionContext.cancelRequest(withError: NSError(
+                    domain: ASExtensionErrorDomain,
+                    code: ASExtensionError.userCanceled.rawValue
+                ))
+            },
+            onSave: { [weak self] in
+                guard let self else { return }
+                do {
+                    let old = vault.list().first { $0.site == site && $0.username == username }
+                    let record = try vault.save(site: site, username: username, password: password)
+                    if let old { LoginIdentitySync.replace(old, with: record) } else { LoginIdentitySync.save(record) }
+                    extensionContext.completeSavePasswordRequest(completionHandler: nil)
+                } catch let error as PasskeyError {
+                    extensionContext.cancelRequest(withError: NSError(
+                        domain: ASExtensionErrorDomain,
+                        code: ASExtensionError.failed.rawValue,
+                        userInfo: [NSLocalizedDescriptionKey: error.message]
+                    ))
+                } catch {
+                    extensionContext.cancelRequest(withError: NSError(
+                        domain: ASExtensionErrorDomain,
+                        code: ASExtensionError.failed.rawValue
+                    ))
+                }
+            }
+        ))
+    }
+
+    private func isAlreadySaved(_ request: ASSavePasswordRequest) -> Bool {
+        let vault = PasswordVault(environment: .live)
+        guard let site = PasswordVault.host(from: request.serviceIdentifier.identifier),
+              let record = vault.list().first(where: { $0.site == site && $0.username == request.credential.user }),
+              let saved = try? vault.password(id: record.id) else {
+            return false
+        }
+        return saved == request.credential.password
     }
 }

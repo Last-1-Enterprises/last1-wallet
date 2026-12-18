@@ -21,6 +21,11 @@
 		A100000000000000000000F2 /* WalletQR.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F1 /* WalletQR.swift */; };
 		A100000000000000000000FA /* Last1PasskeyApproval.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F9 /* Last1PasskeyApproval.swift */; };
 		A100000000000000000000F6 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F5 /* AccountView.swift */; };
+		C50000000000000000000011 /* PasswordVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000001 /* PasswordVault.swift */; };
+		C50000000000000000000021 /* PasswordVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000001 /* PasswordVault.swift */; };
+		C50000000000000000000012 /* PasswordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000002 /* PasswordsView.swift */; };
+		C50000000000000000000023 /* PasswordProviderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000003 /* PasswordProviderViews.swift */; };
+		C50000000000000000000014 /* PasswordVaultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000004 /* PasswordVaultTests.swift */; };
 		C40000000000000000000011 /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
 		C40000000000000000000021 /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
 		C40000000000000000000012 /* AutofillProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000002 /* AutofillProfileView.swift */; };
@@ -123,6 +128,10 @@
 		A100000000000000000000F1 /* WalletQR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQR.swift; sourceTree = "<group>"; };
 		A100000000000000000000F9 /* Last1PasskeyApproval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Last1PasskeyApproval.swift; sourceTree = "<group>"; };
 		A100000000000000000000F5 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
+		C50000000000000000000001 /* PasswordVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordVault.swift; sourceTree = "<group>"; };
+		C50000000000000000000002 /* PasswordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordsView.swift; sourceTree = "<group>"; };
+		C50000000000000000000003 /* PasswordProviderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordProviderViews.swift; sourceTree = "<group>"; };
+		C50000000000000000000004 /* PasswordVaultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordVaultTests.swift; sourceTree = "<group>"; };
 		C40000000000000000000001 /* AutofillProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillProfile.swift; sourceTree = "<group>"; };
 		C40000000000000000000002 /* AutofillProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillProfileView.swift; sourceTree = "<group>"; };
 		C40000000000000000000003 /* AutofillTextViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillTextViews.swift; sourceTree = "<group>"; };
@@ -237,6 +246,7 @@
 				A100000000000000000000F9 /* Last1PasskeyApproval.swift */,
 				A100000000000000000000F5 /* AccountView.swift */,
 				C40000000000000000000002 /* AutofillProfileView.swift */,
+				C50000000000000000000002 /* PasswordsView.swift */,
 				A100000000000000000000A1 /* PasskeyAuthorization.swift */,
 				C1000000000000000000000B /* PasskeysView.swift */,
 				A10000000000000000000038 /* Info.plist */,
@@ -264,6 +274,7 @@
 				B100000000000000000000B1 /* M24BackupStatusTests.swift */,
 				C1000000000000000000000C /* PasskeyProviderTests.swift */,
 				C40000000000000000000004 /* AutofillProfileTests.swift */,
+				C50000000000000000000004 /* PasswordVaultTests.swift */,
 				C10000000000000000000A51 /* ApprovalAccountResolutionTests.swift */,
 				A100000000000000000000F3 /* WalletQRTests.swift */,
 			);
@@ -292,6 +303,7 @@
 				C10000000000000000000009 /* PasskeyProviderCeremony.swift */,
 				C1000000000000000000000A /* PasskeyIdentitySync.swift */,
 				C40000000000000000000001 /* AutofillProfile.swift */,
+				C50000000000000000000001 /* PasswordVault.swift */,
 			);
 			path = Passkeys;
 			sourceTree = "<group>";
@@ -302,6 +314,7 @@
 				C20000000000000000000002 /* CredentialProviderViewController.swift */,
 				C20000000000000000000003 /* PasskeyProviderViews.swift */,
 				C40000000000000000000003 /* AutofillTextViews.swift */,
+				C50000000000000000000003 /* PasswordProviderViews.swift */,
 				C20000000000000000000004 /* Info.plist */,
 				C20000000000000000000005 /* Last1PasskeyProvider.entitlements */,
 			);
@@ -474,6 +487,8 @@
 				C1000000000000000000001B /* PasskeysView.swift in Sources */,
 				C40000000000000000000011 /* AutofillProfile.swift in Sources */,
 				C40000000000000000000012 /* AutofillProfileView.swift in Sources */,
+				C50000000000000000000011 /* PasswordVault.swift in Sources */,
+				C50000000000000000000012 /* PasswordsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -495,6 +510,7 @@
 				B100000000000000000000B2 /* M24BackupStatusTests.swift in Sources */,
 				C30000000000000000000001 /* PasskeyProviderTests.swift in Sources */,
 				C40000000000000000000014 /* AutofillProfileTests.swift in Sources */,
+				C50000000000000000000014 /* PasswordVaultTests.swift in Sources */,
 				C30000000000000000000A51 /* ApprovalAccountResolutionTests.swift in Sources */,
 				A100000000000000000000F4 /* WalletQRTests.swift in Sources */,
 			);
@@ -519,6 +535,8 @@
 				C2000000000000000000001A /* PasskeyIdentitySync.swift in Sources */,
 				C40000000000000000000021 /* AutofillProfile.swift in Sources */,
 				C40000000000000000000023 /* AutofillTextViews.swift in Sources */,
+				C50000000000000000000021 /* PasswordVault.swift in Sources */,
+				C50000000000000000000023 /* PasswordProviderViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

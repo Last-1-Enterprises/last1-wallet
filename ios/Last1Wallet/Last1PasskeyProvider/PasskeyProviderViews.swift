@@ -15,18 +15,25 @@ final class PasskeyProviderModel: ObservableObject {
     let onCancel: () -> Void
     var onConfirm: (() -> Void)?
     var onSelect: ((PasskeyRecord) -> Void)?
+    /// Saved passwords for the same site, offered under the passkeys.
+    var logins: [LoginRecord]
+    var onSelectLogin: ((LoginRecord) -> Void)?
     @Published var busy = false
 
     init(
         mode: Mode,
         onCancel: @escaping () -> Void,
         onConfirm: (() -> Void)? = nil,
-        onSelect: ((PasskeyRecord) -> Void)? = nil
+        onSelect: ((PasskeyRecord) -> Void)? = nil,
+        logins: [LoginRecord] = [],
+        onSelectLogin: ((LoginRecord) -> Void)? = nil
     ) {
         self.mode = mode
         self.onCancel = onCancel
         self.onConfirm = onConfirm
         self.onSelect = onSelect
+        self.logins = logins
+        self.onSelectLogin = onSelectLogin
     }
 }
 
@@ -105,7 +112,7 @@ struct PasskeyProviderScreen: View {
             if let first = services.first {
                 labeled("Site", first)
             }
-            if records.isEmpty {
+            if records.isEmpty && model.logins.isEmpty {
                 Text("No ML-DSA-65 passkey on this device matches that site.")
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.mutedForeground)
@@ -128,6 +135,30 @@ struct PasskeyProviderScreen: View {
                     }
                     .buttonStyle(BrandSecondaryButtonStyle())
                     .disabled(model.busy)
+                }
+            }
+            if !model.logins.isEmpty {
+                Text("Saved passwords")
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.mutedForeground)
+                ForEach(model.logins) { login in
+                    Button {
+                        model.busy = true
+                        model.onSelectLogin?(login)
+                    } label: {
+                        VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                            Text(login.username.isEmpty ? "No username" : login.username)
+                                .font(BrandFont.headline)
+                                .foregroundStyle(BrandColor.foreground)
+                            Text("Password for \(login.site)")
+                                .font(BrandFont.caption)
+                                .foregroundStyle(BrandColor.mutedForeground)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(BrandSecondaryButtonStyle())
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("passwords.inPasskeyPicker")
                 }
             }
         case .error(let title, let message, let rpID):
