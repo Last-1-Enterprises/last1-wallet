@@ -55,6 +55,8 @@ extension WalletModel {
         var accounts = last1Accounts.filter { $0.identityId != account.identityId }
         accounts.sort { $0.linkedAt < $1.linkedAt }
         saveLast1Accounts(accounts)
+        // The relay list on this iPhone belongs to the signed-in accounts.
+        if accounts.isEmpty { RelayAliasCache(directory: passkeyStore.environment.directory).delete() }
         if approvalAccountID == account.identityId { approvalAccountID = nil }
         reloadSavedPasskeys()
         last1PasskeyMessage = "Signed out of \(account.label) on this iPhone. To stop this passkey on last1.id too, remove Last1 Wallet in Account security there."

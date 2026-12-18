@@ -386,10 +386,19 @@ struct SecuritySettingsView: View {
                         .frame(minHeight: BrandSpace.tap)
                 }
                 .accessibilityIdentifier("passwords.open")
+                NavigationLink {
+                    RelayAddressesView(model: model)
+                } label: {
+                    Label("Relay addresses", systemImage: "envelope.badge.shield.half.filled")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("relay.open")
             } header: {
                 Text("Passwords and passkeys")
             } footer: {
-                Text("Last1 Wallet saves and fills passwords for any site, and makes post-quantum passkeys (ML-DSA-65, COSE -49) only.")
+                Text("Last1 Wallet saves and fills passwords for any site, gives each site its own relay email address, and makes post-quantum passkeys (ML-DSA-65, COSE -49) only.")
                     .font(BrandFont.footnote)
             }
             Section {

@@ -259,6 +259,16 @@ enum LoginIdentitySync {
         }
     }
 
+    /// Many at once, such as after an import.
+    static func saveAll(_ records: [LoginRecord]) {
+        guard !records.isEmpty else { return }
+        let identities = records.map(identity(from:))
+        ASCredentialIdentityStore.shared.getState { state in
+            guard state.isEnabled else { return }
+            Task { try? await ASCredentialIdentityStore.shared.saveCredentialIdentities(identities) }
+        }
+    }
+
     static func remove(_ record: LoginRecord) {
         let identity = identity(from: record)
         ASCredentialIdentityStore.shared.getState { state in
