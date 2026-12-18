@@ -282,6 +282,17 @@ struct DesktopRequest: Identifiable, Equatable, Sendable {
 /// What the app should show for paired computers: a pair link that was
 /// opened, or the request list after a notification tap. Also holds the
 /// push token until it can be sent with a signed request.
+/// Pairing a computer (Last1 for Chrome) stays off in App Store builds until
+/// the Chrome extension is public, so App Review never meets a screen it
+/// cannot try. DEBUG builds keep it on for development.
+enum DesktopPairing {
+    #if DEBUG
+    static let isAvailable = true
+    #else
+    static let isAvailable = false
+    #endif
+}
+
 @MainActor
 final class DesktopCenter: NSObject, ObservableObject {
     static let shared = DesktopCenter()
