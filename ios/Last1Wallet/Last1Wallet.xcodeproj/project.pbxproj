@@ -32,6 +32,7 @@
 		C70000000000000000000011 /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
 		C70000000000000000000021 /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
 		C70000000000000000000012 /* RelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000002 /* RelayClient.swift */; };
+		C80000000000000000000011 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80000000000000000000001 /* MainTabView.swift */; };
 		C70000000000000000000013 /* RelayAddressesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000003 /* RelayAddressesView.swift */; };
 		C70000000000000000000014 /* RelayAddressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000004 /* RelayAddressTests.swift */; };
 		C40000000000000000000011 /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
@@ -145,6 +146,7 @@
 		C60000000000000000000004 /* PasswordImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordImportTests.swift; sourceTree = "<group>"; };
 		C70000000000000000000001 /* RelayAliasCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAliasCache.swift; sourceTree = "<group>"; };
 		C70000000000000000000002 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
+		C80000000000000000000001 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		C70000000000000000000003 /* RelayAddressesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAddressesView.swift; sourceTree = "<group>"; };
 		C70000000000000000000004 /* RelayAddressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAddressTests.swift; sourceTree = "<group>"; };
 		C40000000000000000000001 /* AutofillProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillProfile.swift; sourceTree = "<group>"; };
@@ -266,6 +268,7 @@
 				C60000000000000000000002 /* PasswordImportView.swift */,
 				C70000000000000000000002 /* RelayClient.swift */,
 				C70000000000000000000003 /* RelayAddressesView.swift */,
+				C80000000000000000000001 /* MainTabView.swift */,
 				A100000000000000000000A1 /* PasskeyAuthorization.swift */,
 				C1000000000000000000000B /* PasskeysView.swift */,
 				A10000000000000000000038 /* Info.plist */,
@@ -516,6 +519,7 @@
 				C70000000000000000000011 /* RelayAliasCache.swift in Sources */,
 				C70000000000000000000012 /* RelayClient.swift in Sources */,
 				C70000000000000000000013 /* RelayAddressesView.swift in Sources */,
+				C80000000000000000000011 /* MainTabView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -640,7 +644,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -664,7 +668,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -681,7 +685,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_UI_TEST_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -699,7 +703,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_UI_TEST_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -718,7 +722,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_UNIT_TEST_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -737,7 +741,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_UNIT_TEST_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -763,7 +767,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_PASSKEY_PROVIDER_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -788,7 +792,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_PASSKEY_PROVIDER_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

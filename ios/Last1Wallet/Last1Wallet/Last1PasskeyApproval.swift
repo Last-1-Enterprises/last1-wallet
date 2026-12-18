@@ -206,7 +206,7 @@ extension WalletModel {
             guard !last1Accounts.isEmpty else {
                 throw WalletError(
                     code: "not_linked",
-                    message: "This wallet is not signed in to Last1 ID yet. Open Settings, tap Sign in to Last1 ID, then scan again."
+                    message: "This wallet is not signed in to Last1 ID yet. Open the Me tab, tap Sign in to Last1 ID, then scan again."
                 )
             }
             // An approval started by a signed-in page names its account; use it.
@@ -225,7 +225,7 @@ extension WalletModel {
             case .wrongAccount:
                 throw WalletError(
                     code: "wrong_account",
-                    message: "This approval is for a Last1 ID that is not signed in on this wallet. Sign in to that account in Settings, then scan again."
+                    message: "This approval is for a Last1 ID that is not signed in on this wallet. Sign in to that account on the Me tab, then scan again."
                 )
             case .chooseAccount:
                 // With more than one account and no pin, never pick silently:
@@ -235,13 +235,13 @@ extension WalletModel {
             case .notLinked:
                 throw WalletError(
                     code: "not_linked",
-                    message: "This wallet is not signed in to Last1 ID yet. Open Settings, tap Sign in to Last1 ID, then scan again."
+                    message: "This wallet is not signed in to Last1 ID yet. Open the Me tab, tap Sign in to Last1 ID, then scan again."
                 )
             }
             guard let record = try passkeyStore.record(credentialID: account.credentialID) else {
                 throw WalletError(
                     code: "not_linked",
-                    message: "The passkey for \(account.label) is not on this iPhone. Sign in to that account again in Settings."
+                    message: "The passkey for \(account.label) is not on this iPhone. Sign in to that account again on the Me tab."
                 )
             }
             let context = try await PasskeyUserVerification.evaluate(rpID: record.relyingPartyID)

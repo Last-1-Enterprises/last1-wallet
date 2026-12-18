@@ -67,7 +67,7 @@ struct RelayClient {
             throw WalletError(code: "malformed", message: "That relay address could not be found.")
         }
         guard let record = try store.record(credentialID: account.credentialID) else {
-            throw WalletError(code: "not_linked", message: "Sign in to Last1 ID in Settings first.")
+            throw WalletError(code: "not_linked", message: "Sign in to Last1 ID on the Me tab first.")
         }
         let body = try json.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) } ?? Data()
         let time = Int(Date().timeIntervalSince1970)
@@ -98,7 +98,7 @@ struct RelayClient {
         guard (200..<300).contains(http.statusCode) else {
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let fallback = http.statusCode == 401
-                ? "Last1 ID did not accept this wallet. Sign in to Last1 ID again in Settings."
+                ? "Last1 ID did not accept this wallet. Sign in to Last1 ID again on the Me tab."
                 : "Last1 ID could not be reached."
             let message = (object?["error"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallback
             throw WalletError(code: "http_\(http.statusCode)", message: http.statusCode == 401 ? fallback : message)

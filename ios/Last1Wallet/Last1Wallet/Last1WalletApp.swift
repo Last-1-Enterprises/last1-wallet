@@ -133,7 +133,7 @@ private struct RootView: View {
         case .onboarding:
             OnboardingView(model: model)
         case .ready:
-            CredentialListView(model: model)
+            MainTabView(model: model)
         case .needsRecovery:
             RecoveryRequiredView(model: model)
         }

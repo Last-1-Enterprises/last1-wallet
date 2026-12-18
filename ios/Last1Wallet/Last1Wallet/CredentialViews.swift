@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 
 struct CredentialListView: View {
     private enum ToolbarRoute: Hashable {
-        case security
         case scan
         case verify
         case present(String)
@@ -125,21 +124,11 @@ struct CredentialListView: View {
             .scrollContentBackground(.hidden)
             .background(BrandColor.background)
             .accessibilityIdentifier("credentials.list")
-            .navigationTitle("Credentials")
+            .navigationTitle("ID")
             .navigationBarTitleDisplayMode(.inline)
             // NavigationLink in the toolbar does not push on the CI Mac (iOS 26).
             // A Button that appends to the stack path does.
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        path.append(ToolbarRoute.security)
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .frame(minWidth: BrandSpace.tap, minHeight: BrandSpace.tap)
-                    }
-                    .accessibilityLabel("Settings")
-                    .accessibilityIdentifier("settings.open")
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         path.append(ToolbarRoute.scan)
@@ -154,8 +143,6 @@ struct CredentialListView: View {
             }
             .navigationDestination(for: ToolbarRoute.self) { route in
                 switch route {
-                case .security:
-                    SecuritySettingsView(model: model)
                 case .scan:
                     ScanView(model: model) { destination in
                         switch destination {
@@ -287,14 +274,24 @@ struct SecuritySettingsView: View {
     @State private var document = BackupFileDocument()
     @State private var backupError: String?
 
-    private var passkeyCountLabel: String {
-        let count = model.savedPasskeys.count
-        if count == 0 { return "None" }
-        return count == 1 ? "1 on this iPhone" : "\(count) on this iPhone"
-    }
-
     var body: some View {
         List {
+            Section {
+                NavigationLink {
+                    AutofillProfileView(model: model)
+                } label: {
+                    Label("AutoFill profile", systemImage: "person.text.rectangle")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("autofill.open")
+            } header: {
+                Text("Fill signups anywhere")
+            } footer: {
+                Text("Keep your name, username, email, phone and address here once, then fill them into any signup form with AutoFill.")
+                    .font(BrandFont.footnote)
+            }
             Section {
                 Button {
                     beginBackupExport(model, document: $document, exporting: $exporting, errorText: $backupError)
@@ -366,42 +363,6 @@ struct SecuritySettingsView: View {
                     .font(BrandFont.footnote)
             }
             Section {
-                NavigationLink {
-                    PasskeysView(model: model)
-                } label: {
-                    LabeledContent("Passkeys") {
-                        Text(passkeyCountLabel)
-                            .font(BrandFont.body)
-                            .foregroundStyle(BrandColor.mutedForeground)
-                    }
-                    .frame(minHeight: BrandSpace.tap)
-                }
-                .accessibilityIdentifier("passkeys.open")
-                NavigationLink {
-                    PasswordsView()
-                } label: {
-                    Label("Passwords", systemImage: "key")
-                        .font(BrandFont.body)
-                        .foregroundStyle(BrandColor.foreground)
-                        .frame(minHeight: BrandSpace.tap)
-                }
-                .accessibilityIdentifier("passwords.open")
-                NavigationLink {
-                    RelayAddressesView(model: model)
-                } label: {
-                    Label("Relay addresses", systemImage: "envelope.badge.shield.half.filled")
-                        .font(BrandFont.body)
-                        .foregroundStyle(BrandColor.foreground)
-                        .frame(minHeight: BrandSpace.tap)
-                }
-                .accessibilityIdentifier("relay.open")
-            } header: {
-                Text("Passwords and passkeys")
-            } footer: {
-                Text("Last1 Wallet saves and fills passwords for any site, gives each site its own relay email address, and makes post-quantum passkeys (ML-DSA-65, COSE -49) only.")
-                    .font(BrandFont.footnote)
-            }
-            Section {
                 LabeledContent("Signing key") {
                     Text(model.keyBackendLabel)
                         .font(BrandFont.body)
@@ -420,12 +381,9 @@ struct SecuritySettingsView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(BrandColor.background)
-        .navigationTitle("Settings")
+        .navigationTitle("Me")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("settings.security")
-        .onAppear {
-            model.reloadSavedPasskeys()
-        }
         .fileExporter(
             isPresented: $exporting,
             document: document,

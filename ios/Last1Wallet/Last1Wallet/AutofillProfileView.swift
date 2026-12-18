@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Settings > AutoFill profile: the details the person types into signup
+/// Me tab > AutoFill profile: the details the person types into signup
 /// forms, kept on this iPhone and offered by AutoFill in any app or site.
 struct AutofillProfileView: View {
     @ObservedObject var model: WalletModel

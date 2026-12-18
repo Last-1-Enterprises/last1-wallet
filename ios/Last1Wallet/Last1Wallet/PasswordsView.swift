@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// Settings > Passwords: every login saved for other sites and apps.
+/// Logins tab > Passwords: every login saved for other sites and apps.
 struct PasswordsView: View {
     var vault = PasswordVault(environment: .live)
     @State private var logins: [LoginRecord] = []

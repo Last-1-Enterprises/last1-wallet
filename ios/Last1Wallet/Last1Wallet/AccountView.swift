@@ -41,22 +41,6 @@ struct AccountSections: View {
     var body: some View {
         Last1AccountsSection(model: model)
         Section {
-            NavigationLink {
-                AutofillProfileView(model: model)
-            } label: {
-                Label("AutoFill profile", systemImage: "person.text.rectangle")
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.foreground)
-                    .frame(minHeight: BrandSpace.tap)
-            }
-            .accessibilityIdentifier("autofill.open")
-        } header: {
-            Text("Fill signups anywhere")
-        } footer: {
-            Text("Keep your name, username, email, phone and address here once, then fill them into any signup form with AutoFill.")
-                .font(BrandFont.footnote)
-        }
-        Section {
             Button(role: .destructive) {
                 confirmDeleteAccount = true
             } label: {
@@ -231,7 +215,7 @@ func walletLegalParagraphs(_ page: WalletLegalPage) -> [String] {
             "Relay addresses: when you make one, Last1 ID stores the address, the site and note you give it, and counts of forwarded mail. Mail sent to it passes through Last1's mail service (run on Cloudflare) on its way to your Last1 ID email and is not kept. Delete an address to stop it for good.",
             "Shared with a verifier: only the claims you approve for that presentation, and only when you show a QR code or approve a request. Each verifier sees a different identifier.",
             "Not in the app: no tracking, no advertising, no analytics, and no third-party SDKs that collect data. We do not sell data. Backups are encrypted files you save where you choose; we do not get a copy.",
-            "Deleting your data: tap Delete Last1 ID account in Settings to delete the account on Last1 ID. Erase this wallet removes everything the app keeps on this device. Questions: support@last1.id.",
+            "Deleting your data: tap Delete Last1 ID account on the Me tab to delete the account on Last1 ID. Erase this wallet removes everything the app keeps on this device. Questions: support@last1.id.",
         ]
     case .terms:
         return [
@@ -241,8 +225,8 @@ func walletLegalParagraphs(_ page: WalletLegalPage) -> [String] {
         ]
     case .support:
         return [
-            "Email support@last1.id. Tell us what you were doing, what you expected, and what happened. Include the version from Settings, About. Never send us your 24-word recovery phrase. We will never ask for it.",
-            "To delete your Last1 ID, tap Delete Last1 ID account in Settings. To remove the wallet from this device without deleting the account, tap Erase this wallet.",
+            "Email support@last1.id. Tell us what you were doing, what you expected, and what happened. Include the version from the Me tab, under About. Never send us your 24-word recovery phrase. We will never ask for it.",
+            "To delete your Last1 ID, tap Delete Last1 ID account on the Me tab. To remove the wallet from this device without deleting the account, tap Erase this wallet.",
             "A lost device comes back from the backup file you saved and its 24-word phrase. Last1 does not keep a copy, so we cannot recover them for you.",
         ]
     }
