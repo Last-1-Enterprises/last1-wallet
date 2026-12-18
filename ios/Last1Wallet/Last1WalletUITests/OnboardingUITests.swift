@@ -84,7 +84,7 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(element(app, "identity.get").waitForExistence(timeout: 5))
         assertNoPaidCopy(app)
 
-        tapToolbarButton(app, "settings.open")
+        openTab(app, "Me")
         XCTAssertTrue(element(app, "settings.security").waitForExistence(timeout: 5))
         var sawSignIn = false
         var sawDelete = false
@@ -103,12 +103,12 @@ final class OnboardingUITests: XCTestCase {
         element(app, "about.privacy").tap()
         XCTAssertTrue(element(app, "about.privacy.page").waitForExistence(timeout: 5))
         assertNoPaidCopy(app)
-        app.navigationBars["Privacy Policy"].buttons["Settings"].tap()
+        app.navigationBars["Privacy Policy"].buttons["Me"].tap()
         XCTAssertTrue(element(app, "about.terms").waitForExistence(timeout: 5))
         element(app, "about.terms").tap()
         XCTAssertTrue(element(app, "about.terms.page").waitForExistence(timeout: 5))
         assertNoPaidCopy(app)
-        app.navigationBars["Terms of Service"].buttons["Settings"].tap()
+        app.navigationBars["Terms of Service"].buttons["Me"].tap()
         XCTAssertTrue(element(app, "about.support").waitForExistence(timeout: 5))
         element(app, "about.support").tap()
         XCTAssertTrue(element(app, "about.support.page").waitForExistence(timeout: 5))
@@ -344,22 +344,28 @@ final class BrandScreenshotUITests: XCTestCase {
         }
         try saveShot("credentials-empty-\(style)")
 
-        tapToolbarButton(app, "settings.open")
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        openTab(app, "Me")
+        XCTAssertTrue(app.navigationBars["Me"].waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "settings.security").waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "settings.appearance").waitForExistence(timeout: 5))
-        XCTAssertTrue(element(app, "passkeys.open").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "autofill.open").waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "unlock.faceid").waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "passkey.unlock").exists)
         XCTAssertFalse(element(app, "backup.passkey").exists)
         settle()
         try saveShot("settings-security-\(style)")
-        let back = app.navigationBars["Settings"].buttons["Credentials"]
-        if back.waitForExistence(timeout: 2) {
-            back.tap()
-        } else {
-            app.navigationBars.buttons.element(boundBy: 0).tap()
-        }
+
+        openTab(app, "Logins")
+        XCTAssertTrue(element(app, "logins.kind").waitForExistence(timeout: 5))
+        app.buttons["Passkeys"].tap()
+        XCTAssertTrue(element(app, "passkeys.list").waitForExistence(timeout: 5))
+        app.buttons["Passwords"].tap()
+        XCTAssertTrue(element(app, "passwords.importCSV").waitForExistence(timeout: 5))
+
+        openTab(app, "Relay")
+        XCTAssertTrue(element(app, "relay.signIn").waitForExistence(timeout: 5))
+
+        openTab(app, "ID")
         XCTAssertTrue(element(app, "credentials.list").waitForExistence(timeout: 5))
 
         openVerify(app)
@@ -436,6 +442,13 @@ private func openVerify(_ app: XCUIApplication) {
     let verify = app.buttons["scan.verify"]
     XCTAssertTrue(verify.waitForExistence(timeout: 5))
     verify.tap()
+}
+
+/// The tab bar sits at the bottom of the open wallet: ID, Logins, Relay, Me.
+private func openTab(_ app: XCUIApplication, _ title: String) {
+    let tab = app.tabBars.buttons[title]
+    XCTAssertTrue(tab.waitForExistence(timeout: 5), title)
+    tab.tap()
 }
 
 private func tapToolbarButton(_ app: XCUIApplication, _ identifier: String) {
