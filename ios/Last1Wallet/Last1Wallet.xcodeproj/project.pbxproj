@@ -7,6 +7,32 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CA0000000000000000000060 /* CBOR.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* CBOR.swift */; };
+		CA0000000000000000000061 /* PasskeyError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PasskeyError.swift */; };
+		CA0000000000000000000062 /* PasskeyAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000003 /* PasskeyAlgorithm.swift */; };
+		CA0000000000000000000063 /* WebAuthnPasskey.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* WebAuthnPasskey.swift */; };
+		CA0000000000000000000064 /* PasskeyRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000005 /* PasskeyRecord.swift */; };
+		CA0000000000000000000065 /* PasskeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000006 /* PasskeyStore.swift */; };
+		CA0000000000000000000066 /* PasskeyKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000007 /* PasskeyKeyStore.swift */; };
+		CA0000000000000000000067 /* PasskeyUserVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000008 /* PasskeyUserVerification.swift */; };
+		CA0000000000000000000068 /* PasskeyProviderCeremony.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000009 /* PasskeyProviderCeremony.swift */; };
+		CA0000000000000000000069 /* PasskeyIdentitySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000000A /* PasskeyIdentitySync.swift */; };
+		CA000000000000000000006A /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000E1 /* Brand.swift */; };
+		CA000000000000000000006B /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
+		CA000000000000000000006C /* PasswordVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000001 /* PasswordVault.swift */; };
+		CA000000000000000000006D /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
+		CA0000000000000000000011 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000002 /* SafariWebExtensionHandler.swift */; };
+		CA0000000000000000000012 /* SafariBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000006 /* SafariBridge.swift */; };
+		CA0000000000000000000013 /* SafariBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000006 /* SafariBridge.swift */; };
+		CA0000000000000000000091 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000081 /* manifest.json */; };
+		CA0000000000000000000092 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000082 /* background.js */; };
+		CA0000000000000000000093 /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000083 /* content.js */; };
+		CA0000000000000000000094 /* formlogic.js in Resources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000084 /* formlogic.js */; };
+		CA0000000000000000000095 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000085 /* popup.html */; };
+		CA0000000000000000000096 /* _locales in Resources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000086 /* _locales */; };
+		CA0000000000000000000097 /* images in Resources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000087 /* images */; };
+		CA0000000000000000000015 /* Last1SafariExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000001 /* Last1SafariExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CA0000000000000000000016 /* SafariBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000007 /* SafariBridgeTests.swift */; };
 		A10000000000000000000041 /* Last1WalletApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000031 /* Last1WalletApp.swift */; };
 		A10000000000000000000042 /* WalletModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000032 /* WalletModel.swift */; };
 		A10000000000000000000043 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000033 /* OnboardingView.swift */; };
@@ -108,6 +134,13 @@
 			remoteGlobalIDString = C20000000000000000000010;
 			remoteInfo = Last1PasskeyProvider;
 		};
+		CA0000000000000000000040 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CA0000000000000000000010;
+			remoteInfo = Last1SafariExtension;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -118,6 +151,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				C20000000000000000000043 /* Last1PasskeyProvider.appex in Embed Foundation Extensions */,
+				CA0000000000000000000015 /* Last1SafariExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -125,6 +159,19 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CA0000000000000000000001 /* Last1SafariExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Last1SafariExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA0000000000000000000002 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		CA0000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CA0000000000000000000004 /* Last1SafariExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Last1SafariExtension.entitlements; sourceTree = "<group>"; };
+		CA0000000000000000000081 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		CA0000000000000000000082 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
+		CA0000000000000000000083 /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
+		CA0000000000000000000084 /* formlogic.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = formlogic.js; sourceTree = "<group>"; };
+		CA0000000000000000000085 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
+		CA0000000000000000000086 /* _locales */ = {isa = PBXFileReference; lastKnownFileType = folder; path = _locales; sourceTree = "<group>"; };
+		CA0000000000000000000087 /* images */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
+		CA0000000000000000000006 /* SafariBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariBridge.swift; sourceTree = "<group>"; };
+		CA0000000000000000000007 /* SafariBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariBridgeTests.swift; sourceTree = "<group>"; };
 		A10000000000000000000004 /* Last1Wallet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Last1Wallet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000005 /* Last1WalletUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Last1WalletUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000062 /* Last1WalletTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Last1WalletTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -227,6 +274,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CA0000000000000000000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -236,6 +290,7 @@
 				A10000000000000000000051 /* Last1Wallet */,
 				C10000000000000000000050 /* Passkeys */,
 				C20000000000000000000050 /* Last1PasskeyProvider */,
+				CA0000000000000000000050 /* Last1SafariExtension */,
 				A10000000000000000000052 /* Last1WalletUITests */,
 				A1000000000000000000006C /* Last1WalletTests */,
 				A10000000000000000000053 /* Config */,
@@ -248,6 +303,7 @@
 			children = (
 				A10000000000000000000004 /* Last1Wallet.app */,
 				C20000000000000000000001 /* Last1PasskeyProvider.appex */,
+				CA0000000000000000000001 /* Last1SafariExtension.appex */,
 				A10000000000000000000005 /* Last1WalletUITests.xctest */,
 				A10000000000000000000062 /* Last1WalletTests.xctest */,
 			);
@@ -314,6 +370,7 @@
 				C60000000000000000000004 /* PasswordImportTests.swift */,
 				C70000000000000000000004 /* RelayAddressTests.swift */,
 				C90000000000000000000005 /* AccountsTests.swift */,
+				CA0000000000000000000007 /* SafariBridgeTests.swift */,
 				C10000000000000000000A51 /* ApprovalAccountResolutionTests.swift */,
 				A100000000000000000000F3 /* WalletQRTests.swift */,
 			);
@@ -344,6 +401,7 @@
 				C40000000000000000000001 /* AutofillProfile.swift */,
 				C50000000000000000000001 /* PasswordVault.swift */,
 				C70000000000000000000001 /* RelayAliasCache.swift */,
+				CA0000000000000000000006 /* SafariBridge.swift */,
 			);
 			path = Passkeys;
 			sourceTree = "<group>";
@@ -359,6 +417,31 @@
 				C20000000000000000000005 /* Last1PasskeyProvider.entitlements */,
 			);
 			path = Last1PasskeyProvider;
+			sourceTree = "<group>";
+		};
+		CA0000000000000000000050 /* Last1SafariExtension */ = {
+			isa = PBXGroup;
+			children = (
+				CA0000000000000000000002 /* SafariWebExtensionHandler.swift */,
+				CA0000000000000000000005 /* Resources */,
+				CA0000000000000000000003 /* Info.plist */,
+				CA0000000000000000000004 /* Last1SafariExtension.entitlements */,
+			);
+			path = Last1SafariExtension;
+			sourceTree = "<group>";
+		};
+		CA0000000000000000000005 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				CA0000000000000000000081 /* manifest.json */,
+				CA0000000000000000000082 /* background.js */,
+				CA0000000000000000000083 /* content.js */,
+				CA0000000000000000000084 /* formlogic.js */,
+				CA0000000000000000000085 /* popup.html */,
+				CA0000000000000000000086 /* _locales */,
+				CA0000000000000000000087 /* images */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -377,6 +460,7 @@
 			);
 			dependencies = (
 				C20000000000000000000041 /* PBXTargetDependency */,
+				CA0000000000000000000041 /* PBXTargetDependency */,
 			);
 			name = Last1Wallet;
 			packageProductDependencies = (
@@ -439,6 +523,23 @@
 			productReference = C20000000000000000000001 /* Last1PasskeyProvider.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		CA0000000000000000000010 /* Last1SafariExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA0000000000000000000032 /* Build configuration list for PBXNativeTarget "Last1SafariExtension" */;
+			buildPhases = (
+				CA0000000000000000000020 /* Sources */,
+				CA0000000000000000000021 /* Frameworks */,
+				CA0000000000000000000022 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Last1SafariExtension;
+			productName = Last1SafariExtension;
+			productReference = CA0000000000000000000001 /* Last1SafariExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -475,6 +576,7 @@
 			targets = (
 				A10000000000000000000002 /* Last1Wallet */,
 				C20000000000000000000010 /* Last1PasskeyProvider */,
+				CA0000000000000000000010 /* Last1SafariExtension */,
 				A10000000000000000000003 /* Last1WalletUITests */,
 				A10000000000000000000066 /* Last1WalletTests */,
 			);
@@ -488,6 +590,20 @@
 			files = (
 				A100000000000000000000C2 /* Assets.xcassets in Resources */,
 				A100000000000000000000F8 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA0000000000000000000022 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA0000000000000000000091 /* manifest.json in Resources */,
+				CA0000000000000000000092 /* background.js in Resources */,
+				CA0000000000000000000093 /* content.js in Resources */,
+				CA0000000000000000000094 /* formlogic.js in Resources */,
+				CA0000000000000000000095 /* popup.html in Resources */,
+				CA0000000000000000000096 /* _locales in Resources */,
+				CA0000000000000000000097 /* images in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -532,6 +648,7 @@
 				C60000000000000000000011 /* PasswordImport.swift in Sources */,
 				C60000000000000000000012 /* PasswordImportView.swift in Sources */,
 				C70000000000000000000011 /* RelayAliasCache.swift in Sources */,
+				CA0000000000000000000013 /* SafariBridge.swift in Sources */,
 				C70000000000000000000012 /* RelayClient.swift in Sources */,
 				C90000000000000000000011 /* DeletionDirectory.swift in Sources */,
 				C90000000000000000000012 /* DeletionRequest.swift in Sources */,
@@ -564,6 +681,7 @@
 				C60000000000000000000014 /* PasswordImportTests.swift in Sources */,
 				C70000000000000000000014 /* RelayAddressTests.swift in Sources */,
 				C90000000000000000000015 /* AccountsTests.swift in Sources */,
+				CA0000000000000000000016 /* SafariBridgeTests.swift in Sources */,
 				C30000000000000000000A51 /* ApprovalAccountResolutionTests.swift in Sources */,
 				A100000000000000000000F4 /* WalletQRTests.swift in Sources */,
 			);
@@ -594,6 +712,29 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CA0000000000000000000020 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA0000000000000000000011 /* SafariWebExtensionHandler.swift in Sources */,
+				CA0000000000000000000012 /* SafariBridge.swift in Sources */,
+				CA0000000000000000000060 /* CBOR.swift in Sources */,
+				CA0000000000000000000061 /* PasskeyError.swift in Sources */,
+				CA0000000000000000000062 /* PasskeyAlgorithm.swift in Sources */,
+				CA0000000000000000000063 /* WebAuthnPasskey.swift in Sources */,
+				CA0000000000000000000064 /* PasskeyRecord.swift in Sources */,
+				CA0000000000000000000065 /* PasskeyStore.swift in Sources */,
+				CA0000000000000000000066 /* PasskeyKeyStore.swift in Sources */,
+				CA0000000000000000000067 /* PasskeyUserVerification.swift in Sources */,
+				CA0000000000000000000068 /* PasskeyProviderCeremony.swift in Sources */,
+				CA0000000000000000000069 /* PasskeyIdentitySync.swift in Sources */,
+				CA000000000000000000006A /* Brand.swift in Sources */,
+				CA000000000000000000006B /* AutofillProfile.swift in Sources */,
+				CA000000000000000000006C /* PasswordVault.swift in Sources */,
+				CA000000000000000000006D /* RelayAliasCache.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -611,6 +752,11 @@
 			isa = PBXTargetDependency;
 			target = C20000000000000000000010 /* Last1PasskeyProvider */;
 			targetProxy = C20000000000000000000040 /* PBXContainerItemProxy */;
+		};
+		CA0000000000000000000041 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CA0000000000000000000010 /* Last1SafariExtension */;
+			targetProxy = CA0000000000000000000040 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -823,6 +969,56 @@
 			};
 			name = Release;
 		};
+		CA0000000000000000000030 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Last1SafariExtension/Last1SafariExtension.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Last1SafariExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_SAFARI_EXTENSION_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		CA0000000000000000000031 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Last1SafariExtension/Last1SafariExtension.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Last1SafariExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WALLET_SAFARI_EXTENSION_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -867,6 +1063,15 @@
 			buildConfigurations = (
 				C20000000000000000000030 /* Debug */,
 				C20000000000000000000031 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CA0000000000000000000032 /* Build configuration list for PBXNativeTarget "Last1SafariExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA0000000000000000000030 /* Debug */,
+				CA0000000000000000000031 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
