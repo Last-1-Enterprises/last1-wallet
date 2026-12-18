@@ -18,8 +18,13 @@ final class OnboardingUITests: XCTestCase {
         let dismiss = app.buttons["setup.faceid.dismiss"]
         XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
         dismiss.tap()
+        // Wait for the Face ID sheet to finish closing; a tap during the
+        // dismiss animation is swallowed and the phrase screen never opens.
+        XCTAssertTrue(element(app, "setup.faceid.info").waitForNonExistence(timeout: 5))
 
-        app.buttons["setup.phrase"].tap()
+        let phrase = app.buttons["setup.phrase"]
+        XCTAssertTrue(phrase.waitForExistence(timeout: 5) && phrase.isHittable)
+        phrase.tap()
         XCTAssertTrue(element(app, "recovery.phrase").waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "credentials.list").exists)
 
