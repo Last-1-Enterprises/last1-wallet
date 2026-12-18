@@ -40,6 +40,21 @@ struct PresentView: View {
         }
     }
 
+    /// Last1 IDs with a credential on this iPhone.
+    private var identityChoices: [IdentityCard] {
+        model.identityCards.filter { $0.batch != nil }
+    }
+
+    /// Start on a Last1 ID that has a credential on this iPhone.
+    private func chooseIdentityIfNeeded() {
+        guard case .identity = source else { return }
+        let choices = identityChoices
+        let current = model.selectedIdentityAccount ?? ""
+        if !choices.contains(where: { $0.id == current }), let first = choices.first {
+            model.selectIdentity(first)
+        }
+    }
+
     private func claimLabel(_ name: String) -> String {
         if case .identity = source { return identityClaimLabel(name) }
         return name
@@ -73,6 +88,7 @@ struct PresentView: View {
             }
         }
         .onAppear {
+            chooseIdentityIfNeeded()
             if let initialRequest, requestModel.text.isEmpty {
                 acceptRequest(initialRequest)
             }
@@ -86,6 +102,26 @@ struct PresentView: View {
         List {
             Section {
                 Text("The credential type, issuer, holder binding, and status stay in the presentation. Other claims stay hidden until you turn them on.")
+            }
+            if case .identity = source, identityChoices.count > 1 {
+                Section {
+                    Picker("Last1 ID", selection: Binding(
+                        get: { model.selectedIdentityAccount ?? "" },
+                        set: { chosen in
+                            model.selectedIdentityAccount = chosen.isEmpty ? nil : chosen
+                            selected = []
+                        }
+                    )) {
+                        ForEach(identityChoices) { card in
+                            Text(card.label).tag(card.id)
+                        }
+                    }
+                    .accessibilityIdentifier("present.account")
+                } header: {
+                    Text("Share from")
+                } footer: {
+                    Text("Each Last1 ID shares only its own proofs.")
+                }
             }
             Section("Claims") {
                 if claims.isEmpty {

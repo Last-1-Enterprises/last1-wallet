@@ -1,18 +1,128 @@
 import SwiftUI
 import UIKit
 
-/// Me tab > AutoFill profile: the details the person types into signup
-/// forms, kept on this iPhone and offered by AutoFill in any app or site.
+/// Me tab > AutoFill profiles: named sets of details (Personal, Work…) the
+/// person types into signup forms, kept on this iPhone and offered by
+/// AutoFill in any app or site.
+struct AutofillProfilesView: View {
+    @ObservedObject var model: WalletModel
+    var store: AutofillProfileStore = .live
+    @State private var book = AutofillProfileBook.starter
+    @State private var message: String?
+    @State private var deleting: NamedAutofillProfile?
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(book.profiles) { item in
+                    NavigationLink {
+                        AutofillProfileView(model: model, store: store, profileID: item.id)
+                    } label: {
+                        VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                            Text(item.title)
+                                .font(BrandFont.headline)
+                                .foregroundStyle(BrandColor.foreground)
+                            Text(summary(item.profile))
+                                .font(BrandFont.caption)
+                                .foregroundStyle(BrandColor.mutedForeground)
+                                .lineLimit(1)
+                        }
+                        .padding(.vertical, BrandSpace.xs)
+                    }
+                    .accessibilityIdentifier("autofill.profile")
+                    .swipeActions(edge: .trailing) {
+                        if book.profiles.count > 1 {
+                            Button("Delete", role: .destructive) { deleting = item }
+                        }
+                    }
+                }
+                Button {
+                    addProfile()
+                } label: {
+                    Label("Add profile", systemImage: "plus.circle")
+                        .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("autofill.addProfile")
+                if let message {
+                    Text(message)
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.danger)
+                }
+            } footer: {
+                Text("Keep one profile, or one for each part of your life, such as Personal and Work. When you fill a form, AutoFill lists every profile by name. Any profile can copy its name and email from any Last1 ID you are signed in to.")
+                    .font(BrandFont.footnote)
+            }
+        }
+        .brandScreen()
+        .navigationTitle("AutoFill profiles")
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("autofill.profiles")
+        .onAppear { book = store.loadBook() }
+        .confirmationDialog(
+            "Delete \(deleting?.title ?? "this profile")?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete profile", role: .destructive) {
+                if let item = deleting { remove(item) }
+                deleting = nil
+            }
+            Button("Cancel", role: .cancel) { deleting = nil }
+        } message: {
+            Text("Its details are removed from this iPhone. Your other profiles and your Last1 ID are not changed.")
+        }
+    }
+
+    private func summary(_ profile: AutofillProfile) -> String {
+        let shown = [profile.filled(.fullName), profile.filled(.email)].filter { !$0.isEmpty }
+        return shown.isEmpty ? "Empty" : shown.joined(separator: " · ")
+    }
+
+    private func addProfile() {
+        var updated = store.loadBook()
+        updated.profiles.append(NamedAutofillProfile(name: updated.suggestedNewName))
+        save(updated)
+    }
+
+    private func remove(_ item: NamedAutofillProfile) {
+        var updated = store.loadBook()
+        guard updated.profiles.count > 1 else { return }
+        updated.profiles.removeAll { $0.id == item.id }
+        save(updated)
+    }
+
+    private func save(_ updated: AutofillProfileBook) {
+        do {
+            try store.saveBook(updated)
+            book = updated
+            message = nil
+        } catch {
+            message = "AutoFill profiles could not be saved on this iPhone."
+        }
+    }
+}
+
+/// One AutoFill profile's details.
 struct AutofillProfileView: View {
     @ObservedObject var model: WalletModel
     var store: AutofillProfileStore = .live
+    /// Which profile to edit. Nil edits the first one.
+    var profileID: String?
     @State private var profile = AutofillProfile()
+    @State private var name = ""
+    @State private var resolvedID: String?
     @State private var loaded = false
     @State private var message: String?
     @State private var confirmClear = false
 
     var body: some View {
         Form {
+            Section("Profile name") {
+                TextField("Profile name", text: Binding(get: { name }, set: { rename($0) }), prompt: Text("Personal, Work…"))
+                    .textInputAutocapitalization(.words)
+                    .frame(minHeight: BrandSpace.tap)
+                    .accessibilityIdentifier("autofill.profileName")
+            }
             Section {
                 Text("Fill signups on any site or app from one profile. Long-press a text field, tap AutoFill, then Passwords, and choose Last1 Wallet.")
                     .font(BrandFont.body)
@@ -67,17 +177,21 @@ struct AutofillProfileView: View {
                 .accessibilityIdentifier("autofill.clear")
             }
         }
-        .navigationTitle("AutoFill profile")
+        .navigationTitle(name.isEmpty ? "AutoFill profile" : name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             guard !loaded else { return }
-            profile = store.load()
+            let book = store.loadBook()
+            let item = profileID.flatMap { book.profile(id: $0) } ?? book.profiles.first
+            profile = item?.profile ?? AutofillProfile()
+            name = item?.name ?? AutofillProfileBook.firstProfileName
+            resolvedID = item?.id
             loaded = true
         }
-        .confirmationDialog("Clear your AutoFill profile?", isPresented: $confirmClear, titleVisibility: .visible) {
+        .confirmationDialog("Clear this AutoFill profile?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear profile", role: .destructive) {
                 profile = AutofillProfile()
-                store.delete()
+                persist()
                 message = nil
             }
             Button("Cancel", role: .cancel) {}
@@ -124,9 +238,21 @@ struct AutofillProfileView: View {
         }
     }
 
+    private func rename(_ newName: String) {
+        name = newName
+        var book = store.loadBook()
+        guard let index = book.profiles.firstIndex(where: { $0.id == resolvedID }) else { return }
+        book.profiles[index].name = newName
+        do {
+            try store.saveBook(book)
+        } catch {
+            message = "The AutoFill profile could not be saved on this iPhone."
+        }
+    }
+
     private func persist() {
         do {
-            try store.save(profile)
+            try store.save(profile, id: resolvedID)
         } catch {
             message = "The AutoFill profile could not be saved on this iPhone."
         }

@@ -56,7 +56,12 @@ extension WalletModel {
         accounts.sort { $0.linkedAt < $1.linkedAt }
         saveLast1Accounts(accounts)
         // The relay list on this iPhone belongs to the signed-in accounts.
-        if accounts.isEmpty { RelayAliasCache(directory: passkeyStore.environment.directory).delete() }
+        let relayCache = RelayAliasCache(directory: passkeyStore.environment.directory)
+        if accounts.isEmpty {
+            relayCache.delete()
+        } else {
+            relayCache.remove(account: account.identityId)
+        }
         if approvalAccountID == account.identityId { approvalAccountID = nil }
         reloadSavedPasskeys()
         last1PasskeyMessage = "Signed out of \(account.label) on this iPhone. To stop this passkey on last1.id too, remove Last1 Wallet in Account security there."
@@ -152,6 +157,7 @@ extension WalletModel {
     }
 
     func reloadLast1Accounts() {
+        defer { reloadAccountsToRestore() }
         guard let data = try? Data(contentsOf: last1AccountsURL),
               let decoded = try? JSONDecoder().decode([Last1Account].self, from: data) else {
             last1Accounts = []
@@ -162,8 +168,45 @@ extension WalletModel {
         last1Accounts = decoded.filter { records.contains($0.credentialID) }
     }
 
+    private var accountsToRestoreURL: URL {
+        passkeyStore.environment.directory.appendingPathComponent("accounts-to-restore.json")
+    }
+
+    /// Keeps the accounts a restored backup listed until each is signed in again.
+    func rememberAccountsToRestore(_ accounts: [RestoredAccount]) {
+        var seen = Set<String>()
+        let wanted = accounts.filter { seen.insert($0.identityId).inserted }
+        do {
+            try FileManager.default.createDirectory(at: passkeyStore.environment.directory, withIntermediateDirectories: true)
+            if wanted.isEmpty {
+                try? FileManager.default.removeItem(at: accountsToRestoreURL)
+            } else {
+                try JSONEncoder().encode(wanted).write(to: accountsToRestoreURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }
+        } catch {
+            // Only a reminder; the backup itself is restored.
+        }
+        reloadAccountsToRestore()
+    }
+
+    /// Drops one from the reminder list, for example one the person will not use again.
+    func forgetAccountToRestore(_ account: RestoredAccount) {
+        rememberAccountsToRestore(accountsToRestore.filter { $0.identityId != account.identityId })
+    }
+
+    private func reloadAccountsToRestore() {
+        guard let data = try? Data(contentsOf: accountsToRestoreURL),
+              let decoded = try? JSONDecoder().decode([RestoredAccount].self, from: data) else {
+            accountsToRestore = []
+            return
+        }
+        let signedIn = Set(last1Accounts.map(\.identityId))
+        accountsToRestore = decoded.filter { !signedIn.contains($0.identityId) }
+    }
+
     private func saveLast1Accounts(_ accounts: [Last1Account]) {
         last1Accounts = accounts
+        defer { reloadAccountsToRestore() }
         do {
             try FileManager.default.createDirectory(
                 at: passkeyStore.environment.directory,
@@ -353,6 +396,22 @@ extension WalletModel {
 
 /// A Last1 ID account this wallet is signed in to. No tokens are kept:
 /// the linked passkey is what proves the account later.
+/// A Last1 ID a restored backup was signed in to. Passkeys stay on the old
+/// iPhone, so the person signs in to it again here.
+struct RestoredAccount: Codable, Equatable, Identifiable, Sendable {
+    var identityId: String
+    var email: String?
+    var name: String?
+
+    var id: String { identityId }
+
+    var label: String {
+        if let email, !email.isEmpty { return email }
+        if let name, !name.isEmpty { return name }
+        return "Last1 ID " + String(identityId.prefix(8))
+    }
+}
+
 struct Last1Account: Codable, Equatable, Identifiable, Sendable {
     var identityId: String
     var email: String?
@@ -469,11 +528,33 @@ struct Last1AccountsSection: View {
 
     var body: some View {
         Section {
-            if model.last1Accounts.isEmpty {
+            if model.last1Accounts.isEmpty && model.accountsToRestore.isEmpty {
                 Text("Not signed in")
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.mutedForeground)
                     .accessibilityIdentifier("accounts.none")
+            }
+            ForEach(model.accountsToRestore) { account in
+                HStack {
+                    VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                        Text(account.label)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.foreground)
+                        Text("From your backup. Sign in again to use it here.")
+                            .font(BrandFont.footnote)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    }
+                    Spacer()
+                    Button("Sign in") { model.signInToLast1ID() }
+                        .buttonStyle(.borderless)
+                        .disabled(model.accountSignInInFlight)
+                        .accessibilityIdentifier("accounts.restoreSignIn")
+                }
+                .frame(minHeight: BrandSpace.tap)
+                .swipeActions(edge: .trailing) {
+                    Button("Forget", role: .destructive) { model.forgetAccountToRestore(account) }
+                }
+                .accessibilityIdentifier("accounts.toRestore")
             }
             ForEach(model.last1Accounts) { account in
                 HStack {

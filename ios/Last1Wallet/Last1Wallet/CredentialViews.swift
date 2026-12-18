@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct CredentialListView: View {
     private enum ToolbarRoute: Hashable {
+        case identity
         case scan
         case verify
         case present(String)
@@ -40,7 +41,7 @@ struct CredentialListView: View {
                     }
                 }
                 #endif
-                if model.credentials.isEmpty && model.activeIdentityBatch == nil {
+                if model.credentials.isEmpty && !hasIdentityCredential {
                     Section {
                         emptyState
                             .listRowInsets(EdgeInsets(top: BrandSpace.lg, leading: BrandSpace.md, bottom: BrandSpace.lg, trailing: BrandSpace.md))
@@ -67,28 +68,22 @@ struct CredentialListView: View {
                     }
                 }
                 Section {
-                    if model.activeIdentityBatch != nil {
-                        NavigationLink {
-                            IdentityCredentialView(model: model)
-                        } label: {
-                            HStack(spacing: BrandSpace.md) {
-                                BrandMark(side: 40, decorative: true)
-                                VStack(alignment: .leading, spacing: BrandSpace.xs) {
-                                    Text("Last1 ID")
-                                        .font(BrandFont.headline)
-                                        .foregroundStyle(BrandColor.foreground)
-                                    Text(identitySummary)
-                                        .font(BrandFont.caption)
-                                        .foregroundStyle(BrandColor.mutedForeground)
-                                }
+                    if hasIdentityCredential {
+                        ForEach(identityCards) { card in
+                            if let batch = card.batch {
+                                identityRow(card, batch: batch)
+                            } else {
+                                identityMissingRow(card)
                             }
-                            .padding(.vertical, BrandSpace.xs)
                         }
-                        .accessibilityIdentifier("identity.row")
                     } else {
                         identityGetCard
                             .listRowInsets(EdgeInsets(top: BrandSpace.lg, leading: BrandSpace.md, bottom: BrandSpace.lg, trailing: BrandSpace.md))
                             .listRowBackground(BrandColor.card)
+                    }
+                } header: {
+                    if identityCards.count > 1 {
+                        Text("Your Last1 IDs")
                     }
                 }
                 Section {
@@ -143,6 +138,8 @@ struct CredentialListView: View {
             }
             .navigationDestination(for: ToolbarRoute.self) { route in
                 switch route {
+                case .identity:
+                    IdentityCredentialView(model: model)
                 case .scan:
                     ScanView(model: model) { destination in
                         switch destination {
@@ -172,10 +169,73 @@ struct CredentialListView: View {
         }
     }
 
-    private var identitySummary: String {
-        let claims = model.identityClaims.count
-        let unused = model.identityCopiesUnused
+    private var identityCards: [IdentityCard] { model.identityCards }
+
+    private var hasIdentityCredential: Bool {
+        identityCards.contains { $0.batch != nil }
+    }
+
+    private func identitySummary(_ batch: CredentialBatch) -> String {
+        let claims = model.identityClaims(in: batch).count
+        let unused = model.identityCopiesUnused(in: batch)
         return "\(claims) \(claims == 1 ? "proof" : "proofs") · \(unused) unused \(unused == 1 ? "copy" : "copies")"
+    }
+
+    /// A Last1 ID with a credential on this iPhone. One account reads
+    /// "Last1 ID" as before; more than one shows whose each is.
+    private func identityRow(_ card: IdentityCard, batch: CredentialBatch) -> some View {
+        Button {
+            model.selectIdentity(card)
+            path.append(ToolbarRoute.identity)
+        } label: {
+            HStack(spacing: BrandSpace.md) {
+                BrandMark(side: 40, decorative: true)
+                VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                    Text(identityCards.count > 1 ? card.label : "Last1 ID")
+                        .font(BrandFont.headline)
+                        .foregroundStyle(BrandColor.foreground)
+                    Text(identitySummary(batch))
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                    if !card.signedIn {
+                        Text("Signed out on this iPhone")
+                            .font(BrandFont.caption)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(BrandFont.footnote.weight(.semibold))
+                    .foregroundStyle(BrandColor.mutedForeground)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, BrandSpace.xs)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("identity.row")
+    }
+
+    /// A signed-in account whose credential is not on this iPhone yet.
+    private func identityMissingRow(_ card: IdentityCard) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpace.sm) {
+            HStack(spacing: BrandSpace.md) {
+                BrandMark(side: 40, decorative: true)
+                    .opacity(0.5)
+                VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                    Text(card.label)
+                        .font(BrandFont.headline)
+                        .foregroundStyle(BrandColor.foreground)
+                    Text("No credential on this iPhone yet. Sign in as \(card.label) to get it.")
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            IdentityGetButton(model: model, title: "Get credential", secondary: true)
+        }
+        .padding(.vertical, BrandSpace.xs)
+        .accessibilityIdentifier("identity.missing")
     }
 
     private var identityGetCard: some View {
@@ -278,9 +338,9 @@ struct SecuritySettingsView: View {
         List {
             Section {
                 NavigationLink {
-                    AutofillProfileView(model: model)
+                    AutofillProfilesView(model: model)
                 } label: {
-                    Label("AutoFill profile", systemImage: "person.text.rectangle")
+                    Label("AutoFill profiles", systemImage: "person.text.rectangle")
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.foreground)
                         .frame(minHeight: BrandSpace.tap)
@@ -289,7 +349,7 @@ struct SecuritySettingsView: View {
             } header: {
                 Text("Fill signups anywhere")
             } footer: {
-                Text("Keep your name, username, email, phone and address here once, then fill them into any signup form with AutoFill.")
+                Text("Keep your name, username, email, phone and address here once, then fill them into any signup form with AutoFill. Add a second profile, such as Work, if you need one.")
                     .font(BrandFont.footnote)
             }
             Section {
@@ -769,6 +829,13 @@ struct IdentityCredentialView: View {
         .accessibilityIdentifier("identity.detail")
     }
 
+    /// Whose Last1 ID this is, when the wallet holds more than one.
+    private var accountLabel: String? {
+        let cards = model.identityCards
+        guard cards.count > 1 else { return nil }
+        return cards.first { $0.id == (model.selectedIdentityAccount ?? "") }?.label
+    }
+
     private var confirmedCount: Int {
         model.identityClaims.filter { IdentityClaimState($0.value) == .confirmed }.count
     }
@@ -780,6 +847,12 @@ struct IdentityCredentialView: View {
                 Text("Last1 ID")
                     .font(BrandFont.title)
                     .foregroundStyle(BrandColor.foreground)
+                if let accountLabel {
+                    Text(accountLabel)
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .accessibilityIdentifier("identity.account")
+                }
                 Label("Issued by auth.last1.id", systemImage: "checkmark.seal.fill")
                     .font(BrandFont.footnote)
                     .foregroundStyle(BrandColor.mutedForeground)

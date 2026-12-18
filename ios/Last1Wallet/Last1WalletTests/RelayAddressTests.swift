@@ -51,4 +51,28 @@ final class RelayAddressTests: XCTestCase {
         cache.delete()
         XCTAssertEqual(cache.load(), [])
     }
+
+    func testCacheKeepsEachAccountsAddressesForAutoFill() {
+        func alias(_ id: String, _ address: String, _ site: String) -> RelayAlias {
+            RelayAlias(id: id, address: address, site: site, label: nil, enabled: true, createdAt: nil, lastForwardedAt: nil, forwardedCount: 0)
+        }
+        let cache = RelayAliasCache(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: cache.directory) }
+        // A list saved before accounts were kept apart is offered until an account saves its own.
+        cache.save([alias("old", "old@last1mail.com", "old.com")])
+        XCTAssertEqual(cache.autofillEntries().map(\.text), ["old@last1mail.com"])
+
+        cache.save([alias("p1", "p1@last1mail.com", "shop.com")], account: "id-personal", label: "pat@example.com")
+        cache.save([alias("w1", "w1@last1mail.com", "jobs.com")], account: "id-work", label: "pat@work.example")
+        XCTAssertEqual(cache.load(account: "id-personal").map(\.address), ["p1@last1mail.com"])
+        XCTAssertEqual(cache.load(account: "id-work").map(\.address), ["w1@last1mail.com"])
+        // Both accounts' addresses are offered, each labeled with its account.
+        let entries = cache.autofillEntries()
+        XCTAssertEqual(Set(entries.map(\.text)), ["p1@last1mail.com", "w1@last1mail.com"])
+        XCTAssertTrue(entries.contains { $0.label == "Relay address · shop.com (pat@example.com)" })
+
+        cache.remove(account: "id-work")
+        XCTAssertEqual(cache.autofillEntries().map(\.text), ["p1@last1mail.com"])
+        XCTAssertEqual(cache.autofillEntries().first?.label, "Relay address · shop.com")
+    }
 }

@@ -210,11 +210,27 @@ public struct BackupLogin: Equatable, Sendable {
     }
 }
 
+/// A Last1 ID account the wallet was signed in to. Only who it was is kept:
+/// passkeys stay on the old iPhone, so a restore asks to sign in again.
+/// Older apps that open a file with accounts ignore them.
+public struct BackupAccount: Equatable, Sendable {
+    public var identityId: String
+    public var email: String?
+    public var name: String?
+
+    public init(identityId: String, email: String? = nil, name: String? = nil) {
+        self.identityId = identityId
+        self.email = email
+        self.name = name
+    }
+}
+
 /// Everything a version 2 file holds once it is opened.
 public struct PortableBackupContents: Equatable, Sendable {
     public var exportedAt: Int
     public var credentials: [BackupCredential]
     public var logins: [BackupLogin]
+    public var accounts: [BackupAccount] = []
 }
 
 public let portableBackupVersion = 2
@@ -235,6 +251,7 @@ public func portableBackupAAD(version: Int, walletID: String) -> Data {
 public func exportPortableBackup(
     credentials: [BackupCredential],
     logins: [BackupLogin] = [],
+    accounts: [BackupAccount] = [],
     exportedAt: Int,
     walletID: String,
     key: BackupKey,
@@ -252,7 +269,7 @@ public func exportPortableBackup(
     if let passkeyWrap, passkeyWrap.walletID != walletID {
         throw WalletError(code: "malformed", message: "The passkey wrap is for a different wallet.")
     }
-    let plaintext = try portablePlaintext(credentials: credentials, logins: logins, exportedAt: exportedAt, walletID: walletID)
+    let plaintext = try portablePlaintext(credentials: credentials, logins: logins, accounts: accounts, exportedAt: exportedAt, walletID: walletID)
     if containsPrivateKey(plaintext) {
         throw WalletError(code: "export_forbidden", message: "backup plaintext contained a private key")
     }
@@ -313,10 +330,18 @@ public func openPortableBackup(bundle: PortableBackup, key: BackupKey, walletID:
         }
         logins = try rows.map(parseBackupLogin)
     }
+    var accounts: [BackupAccount] = []
+    if let raw = parsed["accounts"] {
+        guard let rows = raw as? [Any] else {
+            throw WalletError(code: "malformed", message: "backup payload is invalid")
+        }
+        accounts = try rows.map(parseBackupAccount)
+    }
     return PortableBackupContents(
         exportedAt: exportedAt,
         credentials: try rows.map(parseBackupCredential),
-        logins: logins
+        logins: logins,
+        accounts: accounts
     )
 }
 
@@ -432,7 +457,7 @@ private func backupPlaintext(credentials: [BackupCredential], exportedAt: Int) t
     ]
 }
 
-private func portablePlaintext(credentials: [BackupCredential], logins: [BackupLogin], exportedAt: Int, walletID: String) throws -> [String: Any] {
+private func portablePlaintext(credentials: [BackupCredential], logins: [BackupLogin], accounts: [BackupAccount], exportedAt: Int, walletID: String) throws -> [String: Any] {
     var object: [String: Any] = [
         "v": portableBackupVersion,
         "exportedAt": exportedAt,
@@ -443,7 +468,25 @@ private func portablePlaintext(credentials: [BackupCredential], logins: [BackupL
     if !logins.isEmpty {
         object["logins"] = logins.map(loginObject)
     }
+    if !accounts.isEmpty {
+        object["accounts"] = accounts.map(accountObject)
+    }
     return object
+}
+
+private func accountObject(_ account: BackupAccount) -> [String: Any] {
+    var object: [String: Any] = ["identityId": account.identityId]
+    if let email = account.email { object["email"] = email }
+    if let name = account.name { object["name"] = name }
+    return object
+}
+
+private func parseBackupAccount(_ value: Any) throws -> BackupAccount {
+    guard let object = value as? [String: Any],
+          let identityId = object["identityId"] as? String, !identityId.isEmpty else {
+        throw WalletError(code: "malformed", message: "backup payload is invalid")
+    }
+    return BackupAccount(identityId: identityId, email: object["email"] as? String, name: object["name"] as? String)
 }
 
 private func loginObject(_ login: BackupLogin) -> [String: Any] {

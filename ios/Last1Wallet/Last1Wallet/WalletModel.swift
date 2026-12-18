@@ -15,6 +15,11 @@ final class WalletModel: ObservableObject {
     @Published private(set) var stage: Stage = .onboarding
     @Published private(set) var credentials: [StoredCredential] = []
     @Published private(set) var identityBatches: [CredentialBatch] = []
+    /// Which Last1 ID account each identity batch belongs to, by batch id.
+    @Published private(set) var batchOwners: [String: IdentityBatchOwner] = [:]
+    /// The account whose Last1 ID credential is shown and presented. Nil
+    /// means any account, which is what a wallet with one account gets.
+    @Published var selectedIdentityAccount: String?
     @Published private(set) var notice: String?
     @Published private(set) var keyBackend: KeyBackend = SecureEnclaveKeyStore.backend
     @Published private(set) var verifierID = ""
@@ -41,6 +46,8 @@ final class WalletModel: ObservableObject {
     @Published var approvalAccountID: String?
     /// True while a sign-in started from Settings (no credential download) is open.
     @Published var accountSignInInFlight = false
+    /// Accounts a restored backup was signed in to that are not signed in here yet.
+    @Published var accountsToRestore: [RestoredAccount] = []
 
     let environment: WalletEnvironment
     let passkeyStore: PasskeyStore
@@ -291,7 +298,13 @@ final class WalletModel: ObservableObject {
             issuanceRequested = false
             if wanted {
                 issuanceInFlight = true
-                await downloadIdentityCredential(bearer: tokens.accessToken)
+                // Ask Last1 ID which account signed in, so the credential is
+                // kept under that account. Without an answer it is still saved.
+                let identityId = try? await Self.fetchPasskeyConfig(bearer: tokens.accessToken).identityId
+                let owner = identityId.map {
+                    IdentityBatchOwner(identityId: $0, label: verified.email ?? verified.name ?? "Last1 ID")
+                }
+                await downloadIdentityCredential(bearer: tokens.accessToken, owner: owner)
             }
             // While the bearer is fresh, link this wallet as the person's
             // post-quantum passkey for last1.id. The bearer is not stored.
@@ -313,14 +326,15 @@ final class WalletModel: ObservableObject {
     }
 
     /// Runs after a verified sign-in. The bearer is used for this download only and is not stored.
-    func downloadIdentityCredential(bearer: String, trust: TrustStore? = nil, transport: (any OpenID4VCITransport)? = nil) async {
+    func downloadIdentityCredential(bearer: String, owner: IdentityBatchOwner? = nil, trust: TrustStore? = nil, transport: (any OpenID4VCITransport)? = nil) async {
         defer { issuanceInFlight = false }
         guard stage == .ready else {
             issuanceMessage = "Open your wallet, then try again."
             return
         }
         do {
-            let batch = try await issueIdentityBatch(origin: Last1OAuthClient.issuer, bearer: bearer, trust: trust, transport: transport)
+            let batch = try await issueIdentityBatch(origin: Last1OAuthClient.issuer, bearer: bearer, owner: owner, trust: trust, transport: transport)
+            if let owner { selectedIdentityAccount = owner.identityId }
             issuanceMessage = nil
             authorizationMessage = nil
             issuanceSuccessMessage = Self.issuanceSuccessText(copies: batch.copies.count)
@@ -329,23 +343,74 @@ final class WalletModel: ObservableObject {
         }
     }
 
-    /// The newest identity batch that is not revoked.
+    /// The newest identity batch that is not revoked, for the selected account.
     var activeIdentityBatch: CredentialBatch? {
-        identityBatches.last { !$0.revoked }
+        identityBatches.last { !$0.revoked && belongsToSelectedAccount($0) }
     }
 
     /// Claims the identity credential can disclose, read from one stored copy.
     /// Only the free Last1 ID claims are shown, so every account looks the same.
     var identityClaims: [StoredClaim] {
-        guard let copy = activeIdentityBatch?.copies.first else { return [] }
+        identityClaims(in: activeIdentityBatch)
+    }
+
+    func identityClaims(in batch: CredentialBatch?) -> [StoredClaim] {
+        guard let copy = batch?.copies.first else { return [] }
         return walletIdentityClaims(decodeDisclosureClaims(copy.disclosures))
     }
 
     /// Copies that have not been given to any verifier yet.
     var identityCopiesUnused: Int {
-        guard let batch = activeIdentityBatch else { return 0 }
+        identityCopiesUnused(in: activeIdentityBatch)
+    }
+
+    func identityCopiesUnused(in batch: CredentialBatch?) -> Int {
+        guard let batch else { return 0 }
         let now = Int(Date().timeIntervalSince1970)
         return batch.copies.filter { !$0.revoked && now < $0.exp && !batch.assignedJtis.contains($0.jti) }.count
+    }
+
+    /// The account a batch was issued to. A batch saved before accounts were
+    /// tracked belongs to the first account this wallet signed in to, which is
+    /// the account a one-account wallet downloaded it with.
+    func identityOwnerID(_ batch: CredentialBatch) -> String? {
+        if let owner = batchOwners[batch.batchId] { return owner.identityId }
+        return last1Accounts.min { $0.linkedAt < $1.linkedAt }?.identityId
+    }
+
+    private func belongsToSelectedAccount(_ batch: CredentialBatch) -> Bool {
+        guard let selectedIdentityAccount else { return true }
+        return identityOwnerID(batch) == selectedIdentityAccount
+    }
+
+    /// One card per Last1 ID on the ID tab: every signed-in account, with its
+    /// credential if this iPhone has one, then any credential whose account
+    /// was signed out.
+    var identityCards: [IdentityCard] {
+        let active = identityBatches.filter { !$0.revoked }
+        func newest(for id: String?) -> CredentialBatch? {
+            active.last { identityOwnerID($0) == id }
+        }
+        var cards: [IdentityCard] = []
+        var shown = Set<String>()
+        for account in last1Accounts.sorted(by: { $0.linkedAt < $1.linkedAt }) {
+            shown.insert(account.identityId)
+            cards.append(IdentityCard(id: account.identityId, label: account.label, batch: newest(for: account.identityId), signedIn: true))
+        }
+        for batch in active.reversed() {
+            guard let id = identityOwnerID(batch), !shown.contains(id) else { continue }
+            shown.insert(id)
+            cards.append(IdentityCard(id: id, label: batchOwners[batch.batchId]?.label ?? "Last1 ID", batch: batch, signedIn: false))
+        }
+        if let unowned = newest(for: nil) {
+            cards.append(IdentityCard(id: "", label: "Last1 ID", batch: unowned, signedIn: false))
+        }
+        return cards
+    }
+
+    /// Shows and presents this card's credential from now on.
+    func selectIdentity(_ card: IdentityCard) {
+        selectedIdentityAccount = card.id.isEmpty ? nil : card.id
     }
 
     /// Presents the Last1 ID credential as QR frames. Each verifier gets its own copy.
@@ -633,7 +698,7 @@ final class WalletModel: ObservableObject {
         return statusCacheAgeSeconds(fetchedAt: fetchedAt, now: now)
     }
 
-    func issueIdentityBatch(origin: String, bearer: String, count: Int = openID4VCIBatchDefault, advertisedBatchSize: Int? = nil, trust: TrustStore? = nil, transport: (any OpenID4VCITransport)? = nil) async throws -> CredentialBatch {
+    func issueIdentityBatch(origin: String, bearer: String, owner: IdentityBatchOwner? = nil, count: Int = openID4VCIBatchDefault, advertisedBatchSize: Int? = nil, trust: TrustStore? = nil, transport: (any OpenID4VCITransport)? = nil) async throws -> CredentialBatch {
         guard stage == .ready else {
             throw WalletError(code: "not_found", message: "The wallet is not open.")
         }
@@ -673,7 +738,7 @@ final class WalletModel: ObservableObject {
             }
         )
         do {
-            try storeIdentityBatch(batch)
+            try storeIdentityBatch(batch, owner: owner)
         } catch {
             for copy in batch.copies {
                 try? keys.deleteHolderKey(copy.holderKeyId)
@@ -683,7 +748,7 @@ final class WalletModel: ObservableObject {
         return batch
     }
 
-    private func storeIdentityBatch(_ batch: CredentialBatch) throws {
+    private func storeIdentityBatch(_ batch: CredentialBatch, owner: IdentityBatchOwner? = nil) throws {
         guard stage == .ready else {
             throw WalletError(code: "not_found", message: "The wallet is not open.")
         }
@@ -694,6 +759,12 @@ final class WalletModel: ObservableObject {
         } catch {
             identityBatches.removeLast()
             throw error
+        }
+        if let owner {
+            batchOwners[batch.batchId] = owner
+            // The batch is saved; a lost owner only means it shows under the
+            // first account, as batches from before accounts were tracked do.
+            try? records?.saveBatchOwners(batchOwners)
         }
     }
 
@@ -746,7 +817,9 @@ final class WalletModel: ObservableObject {
         var batches = identityBatches
         var chosen: (index: Int, copy: BatchCopy, needsRefill: Bool)?
         var reported: WalletError?
-        let eligible = batches.indices.filter { !batches[$0].revoked && !revokingBatches.contains(batches[$0].batchId) }
+        let eligible = batches.indices.filter {
+            !batches[$0].revoked && !revokingBatches.contains(batches[$0].batchId) && belongsToSelectedAccount(batches[$0])
+        }
         let preferred = eligible.filter { batches[$0].assignedAudience[request.aud] != nil }
         let fresh = eligible.filter { batches[$0].assignedAudience[request.aud] == nil }
         for index in preferred + fresh {
@@ -1077,9 +1150,14 @@ final class WalletModel: ObservableObject {
                 updatedAt: Int(item.record.updatedAt.timeIntervalSince1970)
             )
         }
+        // Which Last1 ID accounts were signed in, so a restore can ask for
+        // each again. Passkeys never leave this iPhone, so only who is kept.
+        let accounts = last1Accounts.map { BackupAccount(identityId: $0.identityId, email: $0.email, name: $0.name) }
+            + accountsToRestore.map { BackupAccount(identityId: $0.identityId, email: $0.email, name: $0.name) }
         let bundle = try exportPortableBackup(
             credentials: rows,
             logins: logins,
+            accounts: accounts,
             exportedAt: Int(Date().timeIntervalSince1970),
             walletID: walletID,
             key: .bip39Seed(seed)
@@ -1304,6 +1382,7 @@ final class WalletModel: ObservableObject {
         let store = try CredentialRecordStore(environment: environment)
         credentials = try store.load()
         identityBatches = try store.loadBatches()
+        batchOwners = store.loadBatchOwners()
         records = store
         keyBackend = KeyBackend(rawValue: record.keyBackend) ?? SecureEnclaveKeyStore.backend
         if !Self.batchIssuanceInFlight(service: environment.holderService) {
@@ -1352,11 +1431,14 @@ final class WalletModel: ObservableObject {
         }
         try installRestoredWallet(seed: seed, walletID: expected, credentials: restored)
         let restoredLogins = restoreLogins(opened.logins)
+        rememberAccountsToRestore(opened.accounts.map { RestoredAccount(identityId: $0.identityId, email: $0.email, name: $0.name) })
+        let accountCount = accountsToRestore.count
         let health = BackupHealthRecord(savedAt: opened.exportedAt, credentialIDs: restored.map(\.credentialId))
         try? WalletFiles.saveBackupHealth(health, environment: environment)
         refreshBackupNudge()
         notice = "Backup restored. These credentials need a new signing key before they can be presented. The Secure Enclave key was not in the backup."
             + (restoredLogins > 0 ? " \(restoredLogins) saved \(restoredLogins == 1 ? "password was" : "passwords were") restored." : "")
+            + (accountCount > 0 ? " Sign back in to your \(accountCount == 1 ? "Last1 ID" : "\(accountCount) Last1 IDs") on the Me tab." : "")
     }
 
     /// Puts saved passwords from a backup file back in the vault and the
@@ -1417,6 +1499,7 @@ final class WalletModel: ObservableObject {
             records = store
             credentials = loaded
             identityBatches = batches
+            batchOwners = store.loadBatchOwners()
             return true
         } catch {
             records = nil
@@ -1508,6 +1591,7 @@ final class WalletModel: ObservableObject {
         }
         passkeyStore.reset()
         last1Accounts = []
+        accountsToRestore = []
         approvalAccountID = nil
         WalletFiles.deleteRecordKey(environment)
         WalletFiles.discardLegacyPasskeyState(environment)
@@ -1517,6 +1601,8 @@ final class WalletModel: ObservableObject {
 
         credentials = []
         identityBatches = []
+        batchOwners = [:]
+        selectedIdentityAccount = nil
         savedPasskeys = []
         faceIDUnlockEnabled = false
         unlockMessage = nil
@@ -1773,4 +1859,14 @@ final class IssuerWebAuth: NSObject, ASWebAuthenticationPresentationContextProvi
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         appPresentationAnchorOnMain()
     }
+}
+
+/// A Last1 ID on the ID tab: a signed-in account, or a credential whose
+/// account was signed out. `id` is the identity id, or empty for a credential
+/// that predates accounts on a wallet that was never signed in.
+struct IdentityCard: Identifiable, Equatable {
+    let id: String
+    let label: String
+    let batch: CredentialBatch?
+    let signedIn: Bool
 }
