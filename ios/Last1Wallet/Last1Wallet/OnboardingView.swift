@@ -135,7 +135,7 @@ struct OnboardingView: View {
     private var faceIDInfo: some View {
         NavigationStack {
             ScrollView {
-                Text("Face ID is a quick unlock for this iPhone. It does not create this wallet, and it does not replace the 24-word phrase. After the phrase creates the wallet, you can turn on Face ID in Settings. Losing this phone means recovering with the 24-word phrase and a backup file. This screen does not turn Face ID on.")
+                Text("Face ID is a quick unlock for this iPhone. It does not create this wallet, and it does not replace the 24-word phrase. After the phrase creates the wallet, you can turn on Face ID on the Me tab. Losing this phone means recovering with the 24-word phrase and a backup file. This screen does not turn Face ID on.")
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.foreground)
                     .frame(maxWidth: .infinity, alignment: .leading)

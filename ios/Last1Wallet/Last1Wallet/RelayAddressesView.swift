@@ -2,7 +2,7 @@ import LocalAuthentication
 import SwiftUI
 import UIKit
 
-/// Settings > Relay addresses: a different email address for each site,
+/// Relay tab: a different email address for each site,
 /// forwarded to the Last1 ID email. Pause one to stop its mail, or delete
 /// it for good.
 struct RelayAddressesView: View {

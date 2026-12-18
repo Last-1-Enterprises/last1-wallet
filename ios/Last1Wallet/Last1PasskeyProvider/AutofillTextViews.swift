@@ -17,7 +17,7 @@ struct AutofillTextPickerScreen: View {
                         .foregroundStyle(BrandColor.foreground)
                         .accessibilityAddTraits(.isHeader)
                     if entries.isEmpty {
-                        Text("Your AutoFill profile is empty. Open Last1 Wallet, go to Settings, then AutoFill profile, and add the details you type into signup forms.")
+                        Text("Your AutoFill profile is empty. Open Last1 Wallet, go to the Me tab, then AutoFill profile, and add the details you type into signup forms.")
                             .font(BrandFont.body)
                             .foregroundStyle(BrandColor.mutedForeground)
                             .fixedSize(horizontal: false, vertical: true)
