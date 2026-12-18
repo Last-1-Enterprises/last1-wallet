@@ -36,6 +36,16 @@ struct RelayAddressesView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .listRowBackground(Color.clear)
             }
+            if model.last1Accounts.count > 1 {
+                Section {
+                    Picker("Account", selection: Binding(get: { account?.identityId ?? "" }, set: { switchAccount(to: $0) })) {
+                        ForEach(model.last1Accounts) { Text($0.label).tag($0.identityId) }
+                    }
+                    .accessibilityIdentifier("relay.account")
+                } footer: {
+                    Text("Each Last1 ID has its own relay addresses. Mail to them goes to that account's email. AutoFill offers the addresses of every account.")
+                }
+            }
             if model.last1Accounts.isEmpty {
                 Section {
                     Text("Sign in to Last1 ID first. Relay addresses forward to the email of that account.")
@@ -48,11 +58,6 @@ struct RelayAddressesView: View {
                 }
             } else if client == nil {
                 Section {
-                    if model.last1Accounts.count > 1 {
-                        Picker("Account", selection: Binding(get: { account?.identityId ?? "" }, set: { accountID = $0 })) {
-                            ForEach(model.last1Accounts) { Text($0.label).tag($0.identityId) }
-                        }
-                    }
                     Button {
                         Task { await unlock() }
                     } label: {
@@ -84,6 +89,20 @@ struct RelayAddressesView: View {
                     }
                 } header: {
                     Text(account.map { "Forwarding to \($0.label)" } ?? "")
+                }
+            }
+            ForEach(otherAccounts) { other in
+                let saved = cache.load(account: other.identityId)
+                if !saved.isEmpty {
+                    Section {
+                        ForEach(saved) { alias in
+                            savedRow(alias)
+                        }
+                    } header: {
+                        Text("Saved for \(other.label)")
+                    } footer: {
+                        Text("Pick \(other.label) above to make, pause or delete its addresses.")
+                    }
                 }
             }
             if let message {
@@ -123,8 +142,49 @@ struct RelayAddressesView: View {
         }
         .onAppear {
             model.reloadLast1Accounts()
-            aliases = cache.load()
+            aliases = account.map { cache.load(account: $0.identityId) } ?? []
         }
+    }
+
+    /// Signed-in accounts other than the one shown.
+    private var otherAccounts: [Last1Account] {
+        model.last1Accounts.filter { $0.identityId != account?.identityId }
+    }
+
+    private func switchAccount(to identityId: String) {
+        guard identityId != account?.identityId else { return }
+        accountID = identityId
+        aliases = cache.load(account: identityId)
+        message = nil
+        if context != nil {
+            Task { await reload() }
+        }
+    }
+
+    private func saveCache() {
+        guard let account else { return }
+        cache.save(aliases, account: account.identityId, label: account.label)
+    }
+
+    /// Another account's address, as last seen on this iPhone. Copy only.
+    private func savedRow(_ alias: RelayAlias) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpace.xs) {
+            Text(alias.title)
+                .font(BrandFont.headline)
+                .foregroundStyle(BrandColor.foreground)
+            Text(alias.address)
+                .font(BrandFont.body)
+                .foregroundStyle(alias.enabled ? BrandColor.foreground : BrandColor.mutedForeground)
+                .textSelection(.enabled)
+        }
+        .padding(.vertical, BrandSpace.xs)
+        .contextMenu {
+            Button("Copy address", systemImage: "doc.on.doc") { copy(alias.address) }
+        }
+        .swipeActions(edge: .leading) {
+            Button("Copy") { copy(alias.address) }.tint(.blue)
+        }
+        .accessibilityIdentifier("relay.savedRow")
     }
 
     private func row(_ alias: RelayAlias) -> some View {
@@ -187,9 +247,13 @@ struct RelayAddressesView: View {
     }
 
     private func reload() async {
+        let showing = account?.identityId
         await run { client in
-            aliases = try await client.list()
-            cache.save(aliases)
+            let fresh = try await client.list()
+            // The person may have picked another account while this loaded.
+            guard showing == account?.identityId else { return }
+            aliases = fresh
+            saveCache()
         }
     }
 
@@ -200,7 +264,7 @@ struct RelayAddressesView: View {
         }
         guard let made else { return message ?? "The address could not be made." }
         aliases.insert(made, at: 0)
-        cache.save(aliases)
+        saveCache()
         copy(made.address)
         creating = false
         message = "\(made.address) is ready and copied. Paste it into the email field."
@@ -211,7 +275,7 @@ struct RelayAddressesView: View {
         await run { client in
             let updated = try await client.setEnabled(id: alias.id, enabled)
             if let index = aliases.firstIndex(where: { $0.id == alias.id }) { aliases[index] = updated }
-            cache.save(aliases)
+            saveCache()
         }
     }
 
@@ -219,7 +283,7 @@ struct RelayAddressesView: View {
         await run { client in
             try await client.delete(id: alias.id)
             aliases.removeAll { $0.id == alias.id }
-            cache.save(aliases)
+            saveCache()
         }
     }
 }

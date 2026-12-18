@@ -611,6 +611,28 @@ final class CredentialRecordStore {
     }
 
     static let batchRecordID = "batches"
+    static let batchOwnersRecordID = "batch-owners"
+
+    /// Which Last1 ID account each identity batch was issued to, by batch id.
+    /// Batches saved before accounts were tracked have no entry.
+    func loadBatchOwners() -> [String: IdentityBatchOwner] {
+        guard let data = try? encrypted.get(id: Self.batchOwnersRecordID),
+              let owners = try? JSONDecoder().decode([String: IdentityBatchOwner].self, from: data) else {
+            return [:]
+        }
+        return owners
+    }
+
+    func saveBatchOwners(_ owners: [String: IdentityBatchOwner]) throws {
+        try encrypted.put(id: Self.batchOwnersRecordID, plaintext: try JSONEncoder().encode(owners))
+    }
+}
+
+/// The Last1 ID account an identity credential belongs to. The label is kept
+/// so the credential still shows whose it is after signing out of the account.
+struct IdentityBatchOwner: Codable, Equatable, Sendable {
+    var identityId: String
+    var label: String
 }
 
 func holderKeyCount(service: String) -> Int {

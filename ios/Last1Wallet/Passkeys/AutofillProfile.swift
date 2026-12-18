@@ -180,9 +180,72 @@ struct AutofillProfile: Codable, Equatable, Sendable {
     }
 }
 
-/// Reads and writes the profile in the app group, next to the passkey list,
-/// so the AutoFill extension can read it. Erase this wallet removes that
-/// folder, which removes the profile too.
+/// One named AutoFill profile, such as Personal or Work. Profiles are not
+/// tied to a Last1 ID account: any of them can be filled from any account.
+struct NamedAutofillProfile: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
+    var profile: AutofillProfile
+
+    init(id: String = UUID().uuidString, name: String, profile: AutofillProfile = AutofillProfile()) {
+        self.id = id
+        self.name = name
+        self.profile = profile
+    }
+
+    /// The name as shown, never blank.
+    var title: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Profile" : trimmed
+    }
+}
+
+/// Every AutoFill profile on this iPhone, in the order the person sees them.
+struct AutofillProfileBook: Codable, Equatable, Sendable {
+    var profiles: [NamedAutofillProfile]
+
+    static let firstProfileName = "Personal"
+
+    /// A book always has at least one profile to type into.
+    static var starter: AutofillProfileBook {
+        AutofillProfileBook(profiles: [NamedAutofillProfile(name: firstProfileName)])
+    }
+
+    func profile(id: String) -> NamedAutofillProfile? {
+        profiles.first { $0.id == id }
+    }
+
+    /// A name not used yet: "Work", then "Profile 3" and so on.
+    var suggestedNewName: String {
+        let taken = Set(profiles.map { $0.title.lowercased() })
+        if !taken.contains("work") { return "Work" }
+        var number = profiles.count + 1
+        while taken.contains("profile \(number)") { number += 1 }
+        return "Profile \(number)"
+    }
+
+    /// What the AutoFill picker lists. With one filled profile the lines read
+    /// as before; with more, each line says which profile it is from.
+    var entries: [AutofillEntry] {
+        let filled = profiles.filter { !$0.profile.isEmpty }
+        let named = filled.count > 1
+        return filled.flatMap { item in
+            item.profile.entries.map { entry in
+                AutofillEntry(
+                    id: "\(item.id):\(entry.id)",
+                    label: named ? "\(item.title) · \(entry.label)" : entry.label,
+                    text: entry.text,
+                    fromLast1: entry.fromLast1,
+                    needsUserVerification: entry.needsUserVerification
+                )
+            }
+        }
+    }
+}
+
+/// Reads and writes the profiles in the app group, next to the passkey list,
+/// so the AutoFill extension can read them. Erase this wallet removes that
+/// folder, which removes the profiles too.
 struct AutofillProfileStore: Sendable {
     let directory: URL
 
@@ -190,31 +253,56 @@ struct AutofillProfileStore: Sendable {
         AutofillProfileStore(directory: PasskeyEnvironment.live.directory)
     }
 
-    static let fileName = "autofill-profile.json"
+    /// Wallet 1.0 kept one profile in this file. It becomes the first profile.
+    static let legacyFileName = "autofill-profile.json"
+    static let fileName = "autofill-profiles.json"
 
     var url: URL { directory.appendingPathComponent(Self.fileName) }
+    var legacyURL: URL { directory.appendingPathComponent(Self.legacyFileName) }
 
-    func load() -> AutofillProfile {
-        guard let data = try? Data(contentsOf: url),
-              let profile = try? JSONDecoder().decode(AutofillProfile.self, from: data) else {
-            return AutofillProfile()
+    func loadBook() -> AutofillProfileBook {
+        if let data = try? Data(contentsOf: url),
+           let book = try? JSONDecoder().decode(AutofillProfileBook.self, from: data),
+           !book.profiles.isEmpty {
+            return book
         }
-        return profile
+        if let data = try? Data(contentsOf: legacyURL),
+           let profile = try? JSONDecoder().decode(AutofillProfile.self, from: data) {
+            return AutofillProfileBook(profiles: [NamedAutofillProfile(name: AutofillProfileBook.firstProfileName, profile: profile)])
+        }
+        return .starter
     }
 
-    func save(_ profile: AutofillProfile) throws {
-        var stamped = profile
-        stamped.updatedAt = Date()
+    func saveBook(_ book: AutofillProfileBook) throws {
+        let kept = book.profiles.isEmpty ? AutofillProfileBook.starter : book
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(stamped)
+        let data = try encoder.encode(kept)
         // Readable only while the iPhone is unlocked. AutoFill runs only then.
         try data.write(to: url, options: [.atomic, .completeFileProtection])
+        try? FileManager.default.removeItem(at: legacyURL)
+    }
+
+    /// The first profile.
+    func load() -> AutofillProfile {
+        loadBook().profiles.first?.profile ?? AutofillProfile()
+    }
+
+    /// Saves one profile's details. With no id, the first profile.
+    func save(_ profile: AutofillProfile, id: String? = nil) throws {
+        var book = loadBook()
+        let index = id.flatMap { wanted in book.profiles.firstIndex { $0.id == wanted } } ?? 0
+        guard book.profiles.indices.contains(index) else { return }
+        var stamped = profile
+        stamped.updatedAt = Date()
+        book.profiles[index].profile = stamped
+        try saveBook(book)
     }
 
     func delete() {
         try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: legacyURL)
     }
 }
 

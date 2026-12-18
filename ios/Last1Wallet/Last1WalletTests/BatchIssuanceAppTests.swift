@@ -332,6 +332,41 @@ final class BatchIssuanceAppTests: XCTestCase {
         XCTAssertNil(relaunch.identityBatches[0].assignedAudience[audience])
         XCTAssertEqual(relaunch.identityBatches[1].assignedAudience[audience], second.copies[0].jti)
     }
+
+    func testEachAccountKeepsAndPresentsItsOwnCredential() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareMLDSA65Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+        let trust = TrustStore(keysByIssuer: [origin: [issuerJWK]])
+        let transport = IssuingTransport(issuer: issuer, origin: origin)
+        let personal = IdentityBatchOwner(identityId: "id-personal", label: "pat@example.com")
+        let work = IdentityBatchOwner(identityId: "id-work", label: "pat@work.example")
+        let first = try await model.issueIdentityBatch(origin: origin, bearer: "session-token", owner: personal, count: 1, trust: trust, transport: transport)
+        let second = try await model.issueIdentityBatch(origin: origin, bearer: "session-token", owner: work, count: 1, trust: trust, transport: transport)
+
+        // A second account's credential no longer replaces the first one's.
+        let relaunch = WalletModel(environment: environment)
+        relaunch.bootstrap()
+        XCTAssertEqual(relaunch.identityCards.map(\.label), ["pat@work.example", "pat@example.com"])
+        XCTAssertEqual(Set(relaunch.identityCards.compactMap { $0.batch?.batchId }), [first.batchId, second.batchId])
+        XCTAssertTrue(relaunch.identityCards.allSatisfy { !$0.signedIn })
+
+        relaunch.selectedIdentityAccount = "id-personal"
+        XCTAssertEqual(relaunch.activeIdentityBatch?.batchId, first.batchId)
+        let now = Int(Date().timeIntervalSince1970)
+        let request = VerifierRequest(nonce: "verifier-nonce-personal", aud: "https://verifier-a.example.test", expiresAt: now + 300)
+        let presented = try await relaunch.presentFromBatch(request: request, disclose: [], trust: trust)
+        XCTAssertEqual(presented.jti, first.copies[0].jti)
+
+        relaunch.selectedIdentityAccount = "id-work"
+        XCTAssertEqual(relaunch.activeIdentityBatch?.batchId, second.batchId)
+        let other = VerifierRequest(nonce: "verifier-nonce-work", aud: "https://verifier-b.example.test", expiresAt: now + 300)
+        let fromWork = try await relaunch.presentFromBatch(request: other, disclose: [], trust: trust)
+        XCTAssertEqual(fromWork.jti, second.copies[0].jti)
+    }
 }
 
 private func keychainCount(service: String) -> Int {

@@ -79,4 +79,33 @@ final class AutofillProfileTests: XCTestCase {
         store.delete()
         XCTAssertTrue(store.load().isEmpty)
     }
+
+    func testProfilesKeepTheOldProfileAndNameEachLine() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Wallet 1.0 saved one profile in autofill-profile.json.
+        var old = AutofillProfile()
+        old.set(.email, "pat@example.com")
+        try JSONEncoder().encode(old).write(to: directory.appendingPathComponent(AutofillProfileStore.legacyFileName))
+        let store = AutofillProfileStore(directory: directory)
+        var book = store.loadBook()
+        XCTAssertEqual(book.profiles.map(\.name), ["Personal"])
+        XCTAssertEqual(book.profiles[0].profile.filled(.email), "pat@example.com")
+        XCTAssertEqual(book.entries.map(\.label), ["Email"])
+
+        var work = AutofillProfile()
+        work.set(.email, "pat@work.example")
+        book.profiles.append(NamedAutofillProfile(name: book.suggestedNewName, profile: work))
+        try store.saveBook(book)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.legacyURL.path))
+        let reloaded = store.loadBook()
+        XCTAssertEqual(reloaded.profiles.map(\.name), ["Personal", "Work"])
+        XCTAssertEqual(reloaded.entries.map(\.label), ["Personal · Email", "Work · Email"])
+        XCTAssertEqual(Set(reloaded.entries.map(\.id)).count, 2)
+
+        try store.save(AutofillProfile(), id: reloaded.profiles[1].id)
+        XCTAssertEqual(store.loadBook().entries.map(\.label), ["Email"])
+    }
 }

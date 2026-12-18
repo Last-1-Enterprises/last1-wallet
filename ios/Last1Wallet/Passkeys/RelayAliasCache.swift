@@ -56,8 +56,16 @@ enum RelayAliasJSON {
     }
 }
 
+/// One Last1 ID account's relay addresses, as last seen on this iPhone.
+struct RelayAccountAliases: Codable, Equatable, Sendable {
+    /// Email or name of the account, so AutoFill can say whose address it is.
+    var label: String
+    var aliases: [RelayAlias]
+}
+
 /// The copy on this iPhone, in the app group so the AutoFill extension can
-/// read it.
+/// read it. Each Last1 ID account's addresses are kept apart, so looking at
+/// one account never hides another account's addresses from AutoFill.
 struct RelayAliasCache: Sendable {
     let directory: URL
 
@@ -66,21 +74,59 @@ struct RelayAliasCache: Sendable {
     }
 
     static let fileName = "relay-aliases.json"
+    /// Addresses saved before they were kept per account.
+    static let unassignedAccount = ""
 
     var url: URL { directory.appendingPathComponent(Self.fileName) }
 
-    func load() -> [RelayAlias] {
-        guard let data = try? Data(contentsOf: url),
-              let aliases = try? RelayAliasJSON.decoder().decode([RelayAlias].self, from: data) else {
-            return []
-        }
-        return aliases
+    private struct File: Codable {
+        var accounts: [String: RelayAccountAliases]
     }
 
-    func save(_ aliases: [RelayAlias]) {
+    /// Every account's addresses, keyed by Last1 ID identity id.
+    func loadAccounts() -> [String: RelayAccountAliases] {
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        let decoder = RelayAliasJSON.decoder()
+        if let file = try? decoder.decode(File.self, from: data) {
+            return file.accounts
+        }
+        // Wallet 1.1 before accounts: one list for whoever was shown last.
+        if let aliases = try? decoder.decode([RelayAlias].self, from: data) {
+            return [Self.unassignedAccount: RelayAccountAliases(label: "", aliases: aliases)]
+        }
+        return [:]
+    }
+
+    /// One account's addresses. With no account, every address.
+    func load(account: String? = nil) -> [RelayAlias] {
+        let accounts = loadAccounts()
+        if let account {
+            return accounts[account]?.aliases ?? []
+        }
+        return accounts.keys.sorted().flatMap { accounts[$0]?.aliases ?? [] }
+    }
+
+    func save(_ aliases: [RelayAlias], account: String = RelayAliasCache.unassignedAccount, label: String = "") {
+        var accounts = loadAccounts()
+        accounts[account] = RelayAccountAliases(label: label, aliases: aliases)
+        // Once an account's list is saved, the old unassigned copy is stale.
+        if account != Self.unassignedAccount {
+            accounts.removeValue(forKey: Self.unassignedAccount)
+        }
+        write(accounts)
+    }
+
+    /// Drops an account's addresses, for example after signing out of it.
+    func remove(account: String) {
+        var accounts = loadAccounts()
+        guard accounts.removeValue(forKey: account) != nil else { return }
+        write(accounts)
+    }
+
+    private func write(_ accounts: [String: RelayAccountAliases]) {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let data = try RelayAliasJSON.encoder().encode(aliases)
+            let data = try RelayAliasJSON.encoder().encode(File(accounts: accounts))
             try data.write(to: url, options: [.atomic, .completeFileProtection])
         } catch {
             // The cache is only a convenience for AutoFill.
@@ -91,16 +137,23 @@ struct RelayAliasCache: Sendable {
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// Lines for the AutoFill text picker: addresses that still accept mail.
+    /// Lines for the AutoFill text picker: addresses that still accept mail,
+    /// from every account. With more than one account, each line names it.
     func autofillEntries() -> [AutofillEntry] {
-        load().filter(\.enabled).map { alias in
-            AutofillEntry(
-                id: "relay:\(alias.id)",
-                label: "Relay address · \(alias.title)",
-                text: alias.address,
-                fromLast1: false,
-                needsUserVerification: false
-            )
+        let accounts = loadAccounts()
+        let named = accounts.values.filter { !$0.aliases.isEmpty }.count > 1
+        return accounts.keys.sorted().flatMap { key -> [AutofillEntry] in
+            guard let group = accounts[key] else { return [] }
+            return group.aliases.filter(\.enabled).map { alias in
+                let owner = named && !group.label.isEmpty ? " (\(group.label))" : ""
+                return AutofillEntry(
+                    id: "relay:\(alias.id)",
+                    label: "Relay address · \(alias.title)\(owner)",
+                    text: alias.address,
+                    fromLast1: false,
+                    needsUserVerification: false
+                )
+            }
         }
     }
 }
