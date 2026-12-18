@@ -11,11 +11,16 @@
     "ts/packages/cli"
   ],
   "scripts": {
-    "test": "npm test -w @last1/wallet-core && npm test -w @last1/wallet-cli",
-    "test:browsers": "npm run build -w @last1/wallet-core && playwright test",
-    "generate-vectors": "npm run build -w @last1/wallet-core && node scripts/generate-vectors.mjs"
+    "test": "npm test -w @last1/wallet-core && npm test -w @last1/wallet-cli && npm run test:chrome",
+    "test:browsers": "npm run build -w @last1/wallet-core && npm run build:chrome && playwright test",
+    "generate-vectors": "npm run build -w @last1/wallet-core && node scripts/generate-vectors.mjs",
+    "build:chrome": "node browser/chrome/build.mjs",
+    "test:chrome": "node --test browser/chrome/test/desktopCrypto.test.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1"
+    "@noble/post-quantum": "^0.7.1",
+    "@playwright/test": "1.64.1",
+    "esbuild": "^0.28.2",
+    "qrcode-generator": "^2.0.4"
   }
 }
