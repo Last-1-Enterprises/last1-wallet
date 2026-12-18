@@ -53,6 +53,12 @@ struct RelayClient {
         _ = try await send("DELETE", "\(Self.path)/\(id)", json: nil)
     }
 
+    /// The address to write to so a new email to `to` goes out from the
+    /// relay address `id` (for example a deletion request to a site).
+    func compose(id: String, to recipient: String) async throws -> RelayComposeAddress {
+        try decode(RelayComposeAddress.self, try await send("POST", "\(Self.path)/\(id)/compose", json: ["to": recipient]))
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         do {
             return try RelayAliasJSON.decoder().decode(type, from: data)
@@ -62,7 +68,7 @@ struct RelayClient {
     }
 
     private func send(_ method: String, _ path: String, json: [String: Any]?) async throws -> Data {
-        guard path.range(of: "^/api/relay/aliases(/[0-9a-fA-F-]{36})?$", options: .regularExpression) != nil,
+        guard path.range(of: "^/api/relay/aliases(/[0-9a-fA-F-]{36}(/compose)?)?$", options: .regularExpression) != nil,
               let url = URL(string: issuer + path) else {
             throw WalletError(code: "malformed", message: "That relay address could not be found.")
         }
@@ -105,4 +111,15 @@ struct RelayClient {
         }
         return data
     }
+}
+
+/// Where to send a new email so it goes out from a relay address. Mail sent
+/// there must come from the Last1 ID account's own email.
+struct RelayComposeAddress: Decodable, Equatable, Sendable {
+    /// The re-… address to put in the To field.
+    var address: String
+    /// Who it reaches.
+    var to: String
+    /// The relay address it is sent from.
+    var from: String
 }

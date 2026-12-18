@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// The wallet's four main areas, shown in a tab bar once the wallet is open.
+/// The wallet's five main areas, shown in a tab bar once the wallet is open.
 /// Each tab keeps its own navigation stack, so switching tabs never loses
 /// where the person was.
 enum WalletTab: String, Hashable {
     case id
     case logins
     case relay
+    case accounts
     case me
 }
 
@@ -29,6 +30,12 @@ struct MainTabView: View {
             Tab("Relay", systemImage: "envelope.badge.shield.half.filled", value: WalletTab.relay) {
                 NavigationStack {
                     RelayAddressesView(model: model)
+                }
+            }
+
+            Tab("Accounts", systemImage: "list.bullet.rectangle", value: WalletTab.accounts) {
+                NavigationStack {
+                    AccountsView(model: model)
                 }
             }
 
