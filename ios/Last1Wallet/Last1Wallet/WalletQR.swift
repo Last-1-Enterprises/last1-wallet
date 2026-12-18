@@ -25,10 +25,15 @@ enum WalletQR {
         case request(String)
         /// Someone else's presentation. Checking it needs Verify's own request first.
         case proof
+        /// A computer's pairing code from the Last1 extension for Chrome.
+        case pairComputer(DesktopPairLink)
         case message(String)
     }
 
     static func scan(_ text: String) -> ScanResult {
+        if let link = DesktopPairLink(text: text) {
+            return .pairComputer(link)
+        }
         switch ScannedQRPayload.parse(text) {
         case .presentationFrame:
             return .proof

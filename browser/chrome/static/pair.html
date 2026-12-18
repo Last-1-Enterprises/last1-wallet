@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pair Last1 with your iPhone</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+  <main>
+    <h1>Pair with Last1 Wallet</h1>
+    <div id="start">
+      <label for="name">Name this browser</label>
+      <input id="name" maxlength="80" autocomplete="off">
+      <button id="go">Show the pairing code</button>
+    </div>
+    <div id="scan" hidden>
+      <p>Open the Camera on your iPhone and point it at this code. Last1 Wallet opens and asks you to confirm with Face ID.</p>
+      <div id="qr" aria-label="Pairing code"></div>
+      <p class="hint">The code works for 10 minutes. Nothing secret is in it: the phone checks it with Last1 before it pairs.</p>
+    </div>
+    <div id="done" hidden>
+      <p>Paired with <strong id="account"></strong>. You can close this tab.</p>
+    </div>
+    <p id="error" class="error" role="alert"></p>
+  </main>
+  <script type="module" src="pair.js"></script>
+</body>
+</html>

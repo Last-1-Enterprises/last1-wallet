@@ -18,6 +18,10 @@
 	<array>
 		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	</array>
+	<!-- Push: "Login request" from a paired computer. Xcode sets production
+	     when it exports for TestFlight or the App Store. -->
+	<key>aps-environment</key>
+	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:$(WALLET_PASSKEY_RP_ID)</string>

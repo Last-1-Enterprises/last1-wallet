@@ -68,47 +68,12 @@ struct RelayClient {
     }
 
     private func send(_ method: String, _ path: String, json: [String: Any]?) async throws -> Data {
-        guard path.range(of: "^/api/relay/aliases(/[0-9a-fA-F-]{36}(/compose)?)?$", options: .regularExpression) != nil,
-              let url = URL(string: issuer + path) else {
-            throw WalletError(code: "malformed", message: "That relay address could not be found.")
-        }
-        guard let record = try store.record(credentialID: account.credentialID) else {
-            throw WalletError(code: "not_linked", message: "Sign in to Last1 ID on the Me tab first.")
-        }
-        let body = try json.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) } ?? Data()
-        let time = Int(Date().timeIntervalSince1970)
-        let message = Self.binding(issuer: issuer, identityId: account.identityId, method: method, path: path, time: time, body: body)
-        let signature = try PasskeyKeyStore.sign(
-            blob: try store.keyBlob(credentialID: account.credentialID),
-            backend: record.backend,
-            message: Data(message.utf8),
-            authenticationContext: context
+        let signed = WalletSignedRequest(account: account, store: store, context: context, issuer: issuer, session: session)
+        let (data, status) = try await signed.send(
+            method, path, json: json,
+            allowedPath: "^/api/relay/aliases(/[0-9a-fA-F-]{36}(/compose)?)?$"
         )
-
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if json != nil {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = body
-        }
-        request.setValue(record.publicKey.base64URL, forHTTPHeaderField: "X-Last1-Wallet-Key")
-        request.setValue(account.identityId, forHTTPHeaderField: "X-Last1-Wallet-Identity")
-        request.setValue(String(time), forHTTPHeaderField: "X-Last1-Wallet-Time")
-        request.setValue(signature.base64URL, forHTTPHeaderField: "X-Last1-Wallet-Signature")
-
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw WalletError(code: "network", message: "Last1 ID could not be reached.")
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            let fallback = http.statusCode == 401
-                ? "Last1 ID did not accept this wallet. Sign in to Last1 ID again on the Me tab."
-                : "Last1 ID could not be reached."
-            let message = (object?["error"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallback
-            throw WalletError(code: "http_\(http.statusCode)", message: http.statusCode == 401 ? fallback : message)
-        }
+        guard (200..<300).contains(status) else { throw WalletSignedRequest.failure(data, status: status) }
         return data
     }
 }
