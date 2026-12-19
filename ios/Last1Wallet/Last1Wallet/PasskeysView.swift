@@ -6,10 +6,7 @@ struct PasskeysView: View {
     var body: some View {
         List {
             Section {
-                Text("Last1 Wallet creates ML-DSA-65 passkeys (COSE -49) only. Enable the provider under Settings, Passwords, AutoFill, then create a passkey on a site that asks for -49.")
-                    .font(BrandFont.footnote)
-                    .foregroundStyle(BrandColor.mutedForeground)
-                    .fixedSize(horizontal: false, vertical: true)
+                BrandTip(systemImage: "person.badge.key.fill", text: "Last1 Wallet creates ML-DSA-65 passkeys (COSE -49) only. Enable the provider under Settings, Passwords, AutoFill, then create a passkey on a site that asks for -49.")
                     .listRowBackground(Color.clear)
             }
             if model.savedPasskeys.isEmpty {
@@ -19,19 +16,23 @@ struct PasskeysView: View {
                         .foregroundStyle(BrandColor.foreground)
                         .accessibilityIdentifier("passkeys.empty")
                 }
+                .listRowBackground(BrandColor.card)
             } else {
                 Section {
                     ForEach(model.savedPasskeys) { record in
                         NavigationLink {
                             PasskeyDetailView(model: model, recordID: record.credentialID)
                         } label: {
-                            VStack(alignment: .leading, spacing: BrandSpace.xs) {
-                                Text(record.title)
-                                    .font(BrandFont.headline)
-                                    .foregroundStyle(BrandColor.foreground)
-                                Text(record.relyingPartyID)
-                                    .font(BrandFont.caption)
-                                    .foregroundStyle(BrandColor.mutedForeground)
+                            HStack(spacing: BrandSpace.sm + 4) {
+                                BrandMonogram(name: record.relyingPartyID)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(record.title)
+                                        .font(BrandFont.headline)
+                                        .foregroundStyle(BrandColor.foreground)
+                                    Text(record.relyingPartyID)
+                                        .font(BrandFont.caption)
+                                        .foregroundStyle(BrandColor.mutedForeground)
+                                }
                             }
                             .padding(.vertical, BrandSpace.xs)
                         }
@@ -40,6 +41,7 @@ struct PasskeysView: View {
                 } header: {
                     Text("On this iPhone")
                 }
+                .listRowBackground(BrandColor.card)
             }
             if let message = model.passkeyListMessage {
                 Section {
@@ -48,6 +50,7 @@ struct PasskeysView: View {
                         .foregroundStyle(BrandColor.foreground)
                         .accessibilityIdentifier("passkeys.message")
                 }
+                .listRowBackground(BrandColor.card)
             }
             if let message = model.last1PasskeyMessage {
                 Section {
@@ -58,11 +61,11 @@ struct PasskeysView: View {
                 } header: {
                     Text("Last1 ID")
                 }
+                .listRowBackground(BrandColor.card)
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(BrandColor.background)
+        .brandList()
         .navigationTitle("Passkeys")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("passkeys.list")
@@ -109,6 +112,7 @@ struct PasskeyDetailView: View {
                             .foregroundStyle(BrandColor.mutedForeground)
                     }
                 }
+                .listRowBackground(BrandColor.card)
                 Section {
                     TextField("Name on this iPhone", text: $draftName)
                         .font(BrandFont.body)
@@ -125,6 +129,7 @@ struct PasskeyDetailView: View {
                     Text("This name is only on this iPhone. It does not change the account name the site stored.")
                         .font(BrandFont.footnote)
                 }
+                .listRowBackground(BrandColor.card)
                 Section {
                     Button("Delete passkey", role: .destructive) {
                         confirmDelete = true
@@ -135,11 +140,13 @@ struct PasskeyDetailView: View {
                     Text("Deletes the ML-DSA-65 key from this iPhone. The site will not be signed out by this. You can create a new Last1 passkey there.")
                         .font(BrandFont.footnote)
                 }
+                .listRowBackground(BrandColor.card)
             } else {
                 Section {
                     Text("That passkey is not on this device.")
                         .font(BrandFont.body)
                 }
+                .listRowBackground(BrandColor.card)
             }
             if let message = model.passkeyListMessage {
                 Section {
@@ -147,11 +154,11 @@ struct PasskeyDetailView: View {
                         .font(BrandFont.footnote)
                         .foregroundStyle(BrandColor.foreground)
                 }
+                .listRowBackground(BrandColor.card)
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(BrandColor.background)
+        .brandList()
         .navigationTitle("Passkey")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("passkeys.detail")

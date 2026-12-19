@@ -20,10 +20,7 @@ struct AccountsView: View {
     var body: some View {
         List {
             Section {
-                Text("Every site you have a saved login or relay address for. Open one to delete the account, cut off its relay address, or send a formal deletion request.")
-                    .font(BrandFont.footnote)
-                    .foregroundStyle(BrandColor.mutedForeground)
-                    .fixedSize(horizontal: false, vertical: true)
+                BrandTip(systemImage: "rectangle.stack.fill", text: "Every site you have a saved login or relay address for. Open one to delete the account, cut off its relay address, or send a formal deletion request.")
                     .listRowBackground(Color.clear)
             }
             Section {
@@ -42,22 +39,26 @@ struct AccountsView: View {
                     .accessibilityIdentifier("accounts.row")
                 }
             }
+            .listRowBackground(BrandColor.card)
         }
         .brandScreen()
         .navigationTitle("Accounts")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .searchable(text: $search, prompt: "Search sites")
         .onAppear { reload() }
     }
 
     private func row(_ site: SiteAccount) -> some View {
-        VStack(alignment: .leading, spacing: BrandSpace.xs) {
-            Text(site.site)
-                .font(BrandFont.headline)
-                .foregroundStyle(BrandColor.foreground)
-            Text(summary(site))
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.mutedForeground)
+        HStack(spacing: BrandSpace.sm + 4) {
+            BrandMonogram(name: site.site)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(site.site)
+                    .font(BrandFont.headline)
+                    .foregroundStyle(BrandColor.foreground)
+                Text(summary(site))
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.mutedForeground)
+            }
         }
         .padding(.vertical, BrandSpace.xs)
     }
@@ -137,6 +138,7 @@ struct SiteAccountView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .listRowBackground(BrandColor.card)
 
             if !site.aliases.isEmpty {
                 Section {
@@ -161,6 +163,7 @@ struct SiteAccountView: View {
                 } footer: {
                     Text("Cutting off stops the site's mail at once. You can turn it back on in the Relay tab.")
                 }
+                .listRowBackground(BrandColor.card)
             }
 
             if !site.logins.isEmpty {
@@ -181,6 +184,7 @@ struct SiteAccountView: View {
                 } footer: {
                     Text("Delete the saved login after the site has closed the account, so you can still sign in to finish.")
                 }
+                .listRowBackground(BrandColor.card)
             }
 
             Section {
@@ -206,6 +210,7 @@ struct SiteAccountView: View {
             } footer: {
                 Text("A GDPR or CCPA request asks the site to delete the account and all your data. Sites covered by those laws must answer within one month or 45 days.")
             }
+            .listRowBackground(BrandColor.card)
 
             if let message {
                 Section {
@@ -215,6 +220,7 @@ struct SiteAccountView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("accounts.message")
                 }
+                .listRowBackground(BrandColor.card)
             }
         }
         .overlay { if busy { ProgressView() } }
@@ -343,6 +349,7 @@ struct DeletionRequestView: View {
             } footer: {
                 Text("Look for a privacy or data-protection email in the site's privacy policy.")
             }
+            .listRowBackground(BrandColor.card)
             Section("Message") {
                 Text(request.subject)
                     .font(BrandFont.headline)
@@ -350,6 +357,7 @@ struct DeletionRequestView: View {
                     .font(BrandFont.footnote)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .listRowBackground(BrandColor.card)
             Section {
                 if let alias = site.activeAlias, let owner {
                     Text("Mail opens with a draft. Send it from \(owner.label): the relay sends it on from \(alias.alias.address), so the site never sees your real address.")
@@ -367,7 +375,9 @@ struct DeletionRequestView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .listRowBackground(BrandColor.card)
         }
+        .brandList()
         .navigationTitle("Deletion request")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -21,10 +21,7 @@ struct PasswordsView: View {
     var body: some View {
         List {
             Section {
-                Text("Last1 Wallet saves and fills passwords for any site or app. Turn it on under Settings, General, AutoFill & Passwords. When you sign in or sign up, iOS offers to save the password here. Passwords stay on this iPhone, behind your passcode and Face ID.")
-                    .font(BrandFont.footnote)
-                    .foregroundStyle(BrandColor.mutedForeground)
-                    .fixedSize(horizontal: false, vertical: true)
+                BrandTip(systemImage: "key.horizontal.fill", text: "Last1 Wallet saves and fills passwords for any site or app. Turn it on under Settings, General, AutoFill & Passwords. When you sign in or sign up, iOS offers to save the password here. Passwords stay on this iPhone, behind your passcode and Face ID.")
                     .listRowBackground(Color.clear)
             }
             Section {
@@ -46,6 +43,7 @@ struct PasswordsView: View {
             } header: {
                 Text("Import")
             }
+            .listRowBackground(BrandColor.card)
             if logins.isEmpty {
                 Section {
                     Text("No passwords saved yet")
@@ -53,19 +51,23 @@ struct PasswordsView: View {
                         .foregroundStyle(BrandColor.foreground)
                         .accessibilityIdentifier("passwords.empty")
                 }
+                .listRowBackground(BrandColor.card)
             } else {
                 Section {
                     ForEach(shown) { record in
                         NavigationLink {
                             LoginDetailView(vault: vault, recordID: record.id, onChange: reload)
                         } label: {
-                            VStack(alignment: .leading, spacing: BrandSpace.xs) {
-                                Text(record.site)
-                                    .font(BrandFont.headline)
-                                    .foregroundStyle(BrandColor.foreground)
-                                Text(record.username.isEmpty ? "No username" : record.username)
-                                    .font(BrandFont.caption)
-                                    .foregroundStyle(BrandColor.mutedForeground)
+                            HStack(spacing: BrandSpace.sm + 4) {
+                                BrandMonogram(name: record.site)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(record.site)
+                                        .font(BrandFont.headline)
+                                        .foregroundStyle(BrandColor.foreground)
+                                    Text(record.username.isEmpty ? "No username" : record.username)
+                                        .font(BrandFont.caption)
+                                        .foregroundStyle(BrandColor.mutedForeground)
+                                }
                             }
                             .padding(.vertical, BrandSpace.xs)
                         }
@@ -74,6 +76,7 @@ struct PasswordsView: View {
                 } header: {
                     Text("\(logins.count) \(logins.count == 1 ? "account" : "accounts")")
                 }
+                .listRowBackground(BrandColor.card)
             }
         }
         .searchable(text: $search, prompt: "Search sites and usernames")
@@ -170,6 +173,7 @@ struct LoginDetailView: View {
                             .accessibilityIdentifier("passwords.detail.password")
                     }
                 }
+                .listRowBackground(BrandColor.card)
                 Section {
                     Button(revealed == nil ? "Show password" : "Hide password") {
                         if revealed == nil { Task { await reveal(record) } } else { revealed = nil }
@@ -184,12 +188,14 @@ struct LoginDetailView: View {
                         Text(message).font(BrandFont.footnote)
                     }
                 }
+                .listRowBackground(BrandColor.card)
                 Section {
                     LabeledContent("Saved", value: record.createdAt.formatted(date: .abbreviated, time: .omitted))
                     if let used = record.lastUsedAt {
                         LabeledContent("Last filled", value: used.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
+                .listRowBackground(BrandColor.card)
                 Section {
                     Button("Delete password", role: .destructive) { confirmDelete = true }
                         .accessibilityIdentifier("passwords.detail.delete")
@@ -197,6 +203,7 @@ struct LoginDetailView: View {
                     Text("This removes the password from Last1 Wallet only. Your account on \(record.site) stays open.")
                         .font(BrandFont.footnote)
                 }
+                .listRowBackground(BrandColor.card)
             } else {
                 Text("This login was deleted.")
             }
@@ -308,7 +315,9 @@ struct LoginEditView: View {
                     Text(message).font(BrandFont.footnote)
                 }
             }
+            .listRowBackground(BrandColor.card)
         }
+        .brandList()
         .navigationTitle(record == nil ? "Add password" : "Edit password")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

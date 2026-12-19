@@ -126,12 +126,14 @@ struct DesktopRequestsSheet: View {
                     } footer: {
                         Text("Face ID lets this wallet prove to Last1 ID that it's you before it lists what your computers asked for.")
                     }
+                    .listRowBackground(BrandColor.card)
                 } else if requests.isEmpty && !loading {
                     Section {
                         Text("No computer is waiting. Requests last two minutes.")
                             .font(BrandFont.body)
                             .foregroundStyle(BrandColor.mutedForeground)
                     }
+                    .listRowBackground(BrandColor.card)
                 }
                 ForEach(requests) { request in
                     DesktopRequestRow(
@@ -151,8 +153,10 @@ struct DesktopRequestsSheet: View {
                             .foregroundStyle(BrandColor.danger)
                             .accessibilityIdentifier("desktop.requests.message")
                     }
+                    .listRowBackground(BrandColor.card)
                 }
             }
+            .brandList()
             .navigationTitle("Login requests")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -336,6 +340,7 @@ private struct DesktopRequestRow: View {
                 Text("Approve only if you're signing in on that computer right now.")
             }
         }
+        .listRowBackground(BrandColor.card)
     }
 }
 
@@ -380,6 +385,7 @@ struct DesktopComputersView: View {
             } header: {
                 Text("Paired computers")
             }
+            .listRowBackground(BrandColor.card)
             if !local.isEmpty {
                 Section {
                     Button {
@@ -389,13 +395,16 @@ struct DesktopComputersView: View {
                     }
                     .accessibilityIdentifier("desktop.requests.open")
                 }
+                .listRowBackground(BrandColor.card)
             }
             if let message {
                 Section {
                     Text(message).font(BrandFont.subheadline).foregroundStyle(BrandColor.danger)
                 }
+                .listRowBackground(BrandColor.card)
             }
         }
+        .brandList()
         .navigationTitle("Computers")
         .onAppear { local = pairings.all() }
         .confirmationDialog(
