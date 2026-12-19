@@ -14,7 +14,7 @@ mkdirSync(out, { recursive: true });
 cpSync(join(here, "static"), out, { recursive: true });
 for (const file of ["formlogic.js", "content.js"]) cpSync(join(safari, file), join(out, file));
 mkdirSync(join(out, "images"), { recursive: true });
-for (const file of ["icon-48.png", "icon-96.png", "icon-128.png"]) cpSync(join(safari, "images", file), join(out, "images", file));
+for (const file of ["toolbar-16.png", "toolbar-32.png", "icon-48.png", "icon-96.png", "icon-128.png"]) cpSync(join(safari, "images", file), join(out, "images", file));
 
 await build({
   entryPoints: { background: join(here, "src/background.js"), pair: join(here, "src/pair.js") },

@@ -129,7 +129,7 @@ private struct RootView: View {
     /// A computer's pairing QR, once the wallet is set up and open.
     private var pairLinkShown: Binding<DesktopPairLink?> {
         Binding(
-            get: { model.stage == .ready ? desktop.pairLink : nil },
+            get: { model.stage == .ready && DesktopPairingFeature.isAvailable ? desktop.pairLink : nil },
             set: { if $0 == nil { desktop.pairLink = nil } }
         )
     }

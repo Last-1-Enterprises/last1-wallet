@@ -466,6 +466,10 @@ struct ScanView: View {
         case .proof:
             message = "That is someone's proof. To check it, tap Check someone else's proof and show them your request code first."
         case .pairComputer(let link):
+            guard DesktopPairingFeature.isAvailable else {
+                message = "This isn't a Last1 code."
+                return
+            }
             scanning = false
             message = nil
             DesktopCenter.shared.pairLink = link
