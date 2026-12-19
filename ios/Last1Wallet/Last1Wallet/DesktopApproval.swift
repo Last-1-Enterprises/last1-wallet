@@ -282,6 +282,13 @@ struct DesktopRequest: Identifiable, Equatable, Sendable {
 /// What the app should show for paired computers: a pair link that was
 /// opened, or the request list after a notification tap. Also holds the
 /// push token until it can be sent with a signed request.
+/// Pairing a computer (Last1 for Chrome). On in every build now that the
+/// extension is published on the Chrome Web Store; set to false to hold the
+/// Computers screen, pair links and pairing QRs out of a release.
+enum DesktopPairingFeature {
+    static let isAvailable = true
+}
+
 @MainActor
 final class DesktopCenter: NSObject, ObservableObject {
     static let shared = DesktopCenter()
