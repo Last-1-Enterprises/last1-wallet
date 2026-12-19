@@ -30,10 +30,7 @@ struct RelayAddressesView: View {
     var body: some View {
         List {
             Section {
-                Text("Give each site its own email address. Mail to it is forwarded to your Last1 ID email, so the site never learns your real address. If a site leaks it or sends spam, pause or delete that address. To fill one into a signup form, long-press the email field, tap AutoFill, then Passwords, and pick Last1 Wallet.")
-                    .font(BrandFont.footnote)
-                    .foregroundStyle(BrandColor.mutedForeground)
-                    .fixedSize(horizontal: false, vertical: true)
+                BrandTip(systemImage: "envelope.badge.shield.half.filled", text: "Give each site its own email address. Mail to it is forwarded to your Last1 ID email, so the site never learns your real address. If a site leaks it or sends spam, pause or delete that address. To fill one into a signup form, long-press the email field, tap AutoFill, then Passwords, and pick Last1 Wallet.")
                     .listRowBackground(Color.clear)
             }
             if model.last1Accounts.count > 1 {
@@ -45,6 +42,7 @@ struct RelayAddressesView: View {
                 } footer: {
                     Text("Each Last1 ID has its own relay addresses. Mail to them goes to that account's email. AutoFill offers the addresses of every account.")
                 }
+                .listRowBackground(BrandColor.card)
             }
             if model.last1Accounts.isEmpty {
                 Section {
@@ -56,6 +54,7 @@ struct RelayAddressesView: View {
                         .disabled(model.accountSignInInFlight)
                         .accessibilityIdentifier("relay.signIn")
                 }
+                .listRowBackground(BrandColor.card)
             } else if client == nil {
                 Section {
                     Button {
@@ -68,6 +67,7 @@ struct RelayAddressesView: View {
                 } footer: {
                     Text("Face ID lets this wallet prove to Last1 ID that it's you. No password or token is stored.")
                 }
+                .listRowBackground(BrandColor.card)
             } else {
                 Section {
                     Button {
@@ -78,6 +78,7 @@ struct RelayAddressesView: View {
                     .disabled(loading)
                     .accessibilityIdentifier("relay.new")
                 }
+                .listRowBackground(BrandColor.card)
                 Section {
                     if aliases.isEmpty && !loading {
                         Text("No relay addresses yet")
@@ -90,6 +91,7 @@ struct RelayAddressesView: View {
                 } header: {
                     Text(account.map { "Forwarding to \($0.label)" } ?? "")
                 }
+                .listRowBackground(BrandColor.card)
             }
             ForEach(otherAccounts) { other in
                 let saved = cache.load(account: other.identityId)
@@ -103,6 +105,7 @@ struct RelayAddressesView: View {
                     } footer: {
                         Text("Pick \(other.label) above to make, pause or delete its addresses.")
                     }
+                    .listRowBackground(BrandColor.card)
                 }
             }
             if let message {
@@ -113,12 +116,13 @@ struct RelayAddressesView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("relay.message")
                 }
+                .listRowBackground(BrandColor.card)
             }
         }
         .overlay { if loading { ProgressView() } }
         .brandScreen()
         .navigationTitle("Relay addresses")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .refreshable { await reload() }
         .sheet(isPresented: $creating) {
             NavigationStack {
@@ -168,6 +172,8 @@ struct RelayAddressesView: View {
 
     /// Another account's address, as last seen on this iPhone. Copy only.
     private func savedRow(_ alias: RelayAlias) -> some View {
+        HStack(alignment: .top, spacing: BrandSpace.sm + 4) {
+        BrandMonogram(name: alias.title)
         VStack(alignment: .leading, spacing: BrandSpace.xs) {
             Text(alias.title)
                 .font(BrandFont.headline)
@@ -176,6 +182,7 @@ struct RelayAddressesView: View {
                 .font(BrandFont.body)
                 .foregroundStyle(alias.enabled ? BrandColor.foreground : BrandColor.mutedForeground)
                 .textSelection(.enabled)
+        }
         }
         .padding(.vertical, BrandSpace.xs)
         .contextMenu {
@@ -188,6 +195,9 @@ struct RelayAddressesView: View {
     }
 
     private func row(_ alias: RelayAlias) -> some View {
+        HStack(alignment: .top, spacing: BrandSpace.sm + 4) {
+        BrandMonogram(name: alias.title)
+            .opacity(alias.enabled ? 1 : 0.45)
         VStack(alignment: .leading, spacing: BrandSpace.xs) {
             Text(alias.title)
                 .font(BrandFont.headline)
@@ -201,6 +211,7 @@ struct RelayAddressesView: View {
                  : "Paused: mail to it bounces")
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.mutedForeground)
+        }
         }
         .padding(.vertical, BrandSpace.xs)
         .contextMenu {
@@ -310,12 +321,14 @@ struct NewRelayAddressView: View {
             } footer: {
                 Text("The site and note help you tell your addresses apart. Last1 ID keeps them with the address.")
             }
+            .listRowBackground(BrandColor.card)
             if let error {
                 Text(error)
                     .font(BrandFont.footnote)
                     .foregroundStyle(BrandColor.danger)
             }
         }
+        .brandList()
         .navigationTitle("New relay address")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

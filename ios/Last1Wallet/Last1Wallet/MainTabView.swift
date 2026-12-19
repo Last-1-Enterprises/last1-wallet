@@ -21,7 +21,7 @@ struct MainTabView: View {
                 CredentialListView(model: model)
             }
 
-            Tab("Logins", systemImage: "key", value: WalletTab.logins) {
+            Tab("Logins", systemImage: "key.horizontal", value: WalletTab.logins) {
                 NavigationStack {
                     LoginsView(model: model)
                 }
@@ -33,7 +33,7 @@ struct MainTabView: View {
                 }
             }
 
-            Tab("Accounts", systemImage: "list.bullet.rectangle", value: WalletTab.accounts) {
+            Tab("Accounts", systemImage: "rectangle.stack", value: WalletTab.accounts) {
                 NavigationStack {
                     AccountsView(model: model)
                 }
@@ -45,6 +45,8 @@ struct MainTabView: View {
                 }
             }
         }
+        // Liquid Glass tab bar: shrinks while a list scrolls down, returns on scroll up.
+        .tabBarMinimizeBehavior(.onScrollDown)
     }
 }
 

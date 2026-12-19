@@ -8,6 +8,7 @@ struct CredentialListView: View {
         case scan
         case verify
         case present(String)
+        case prove
     }
 
     @ObservedObject var model: WalletModel
@@ -39,6 +40,7 @@ struct CredentialListView: View {
                         .frame(minHeight: BrandSpace.tap)
                         .accessibilityIdentifier("credentials.addTest")
                     }
+                    .listRowBackground(BrandColor.card)
                 }
                 #endif
                 if model.credentials.isEmpty && !hasIdentityCredential {
@@ -66,14 +68,19 @@ struct CredentialListView: View {
                             .accessibilityIdentifier("credential.row")
                         }
                     }
+                    .listRowBackground(BrandColor.card)
                 }
                 Section {
                     if hasIdentityCredential {
                         ForEach(identityCards) { card in
                             if let batch = card.batch {
                                 identityRow(card, batch: batch)
+                                    .listRowInsets(EdgeInsets(top: BrandSpace.sm, leading: BrandSpace.md, bottom: BrandSpace.sm, trailing: BrandSpace.md))
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
                             } else {
                                 identityMissingRow(card)
+                                    .listRowBackground(BrandColor.card)
                             }
                         }
                     } else {
@@ -87,23 +94,30 @@ struct CredentialListView: View {
                     }
                 }
                 Section {
-                    Button {
-                        path.append(ToolbarRoute.scan)
-                    } label: {
-                        HStack(spacing: BrandSpace.sm) {
-                            Image(systemName: "qrcode.viewfinder")
-                                .accessibilityHidden(true)
-                            Text("Scan a code")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(BrandPrimaryButtonStyle())
-                    .listRowInsets(EdgeInsets(top: BrandSpace.sm, leading: BrandSpace.md, bottom: BrandSpace.sm, trailing: BrandSpace.md))
-                    .listRowBackground(Color.clear)
-                    .accessibilityIdentifier("home.scan")
+                    actionTiles
+                        .listRowInsets(EdgeInsets(top: BrandSpace.xs, leading: BrandSpace.md, bottom: BrandSpace.xs, trailing: BrandSpace.md))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 } footer: {
                     Text("Sign in on a computer, or prove something to someone.")
                         .font(BrandFont.footnote)
+                }
+                if let only = singleIdentityBatch {
+                    let claims = model.identityClaims(in: only)
+                    if !claims.isEmpty {
+                        Section {
+                            ForEach(claims) { claim in
+                                IdentityClaimRow(claim: claim)
+                                    .accessibilityIdentifier("home.claim.\(claim.name)")
+                            }
+                            .listRowBackground(BrandColor.card)
+                        } header: {
+                            Text("What Last1 ID confirmed")
+                        } footer: {
+                            Text("You choose which of these to share each time. Nothing is shared until you show a QR code.")
+                                .font(BrandFont.footnote)
+                        }
+                    }
                 }
                 if let notice = model.notice {
                     Section {
@@ -113,14 +127,15 @@ struct CredentialListView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("credential.notice")
                     }
+                    .listRowBackground(BrandColor.card)
                 }
             }
             .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(BrandColor.background)
+            .listSectionSpacing(BrandSpace.md)
+            .brandList()
             .accessibilityIdentifier("credentials.list")
             .navigationTitle("ID")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             // NavigationLink in the toolbar does not push on the CI Mac (iOS 26).
             // A Button that appends to the stack path does.
             .toolbar {
@@ -153,6 +168,8 @@ struct CredentialListView: View {
                     VerifyView(model: model)
                 case .present(let raw):
                     PresentView(model: model, source: .identity, initialRequest: raw)
+                case .prove:
+                    PresentView(model: model, source: .identity)
                 }
             }
             .fileExporter(
@@ -175,52 +192,77 @@ struct CredentialListView: View {
         identityCards.contains { $0.batch != nil }
     }
 
-    private func identitySummary(_ batch: CredentialBatch) -> String {
-        let claims = model.identityClaims(in: batch).count
-        let unused = model.identityCopiesUnused(in: batch)
-        return "\(claims) \(claims == 1 ? "proof" : "proofs") · \(unused) unused \(unused == 1 ? "copy" : "copies")"
-    }
-
     /// A Last1 ID with a credential on this iPhone. One account reads
     /// "Last1 ID" as before; more than one shows whose each is.
     private func identityRow(_ card: IdentityCard, batch: CredentialBatch) -> some View {
-        Button {
+        let claims = model.identityClaims(in: batch).count
+        let unused = model.identityCopiesUnused(in: batch)
+        let status: (String, Bool) = !card.signedIn ? ("Signed out", false) : unused == 0 ? ("No copies left", false) : ("Active", true)
+        let several = identityCards.count > 1
+        return Button {
             model.selectIdentity(card)
             path.append(ToolbarRoute.identity)
         } label: {
-            HStack(spacing: BrandSpace.md) {
-                BrandMark(side: 40, decorative: true)
-                VStack(alignment: .leading, spacing: BrandSpace.xs) {
-                    Text(identityCards.count > 1 ? card.label : "Last1 ID")
-                        .font(BrandFont.headline)
-                        .foregroundStyle(BrandColor.foreground)
-                    Text(identitySummary(batch))
-                        .font(BrandFont.caption)
-                        .foregroundStyle(BrandColor.mutedForeground)
-                    if !card.signedIn {
-                        Text("Signed out on this iPhone")
-                            .font(BrandFont.caption)
-                            .foregroundStyle(BrandColor.mutedForeground)
-                    }
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(BrandFont.footnote.weight(.semibold))
-                    .foregroundStyle(BrandColor.mutedForeground)
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, BrandSpace.xs)
+            BrandIdentityCard(
+                title: several ? card.label : "Last1 ID",
+                account: several || card.label == "Last1 ID" ? nil : card.label,
+                status: status.0,
+                statusIsGood: status.1,
+                proofs: "\(claims) \(claims == 1 ? "proof" : "proofs")",
+                copies: "\(unused) unused \(unused == 1 ? "copy" : "copies")"
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens what this Last1 ID confirmed")
         .accessibilityIdentifier("identity.row")
+    }
+
+    /// The one Last1 ID credential on this iPhone, when there is exactly one.
+    private var singleIdentityBatch: CredentialBatch? {
+        let withBatch = identityCards.compactMap(\.batch)
+        return identityCards.count == 1 && withBatch.count == 1 ? withBatch[0] : nil
+    }
+
+    /// Scan, and prove (with a Last1 ID) or check someone (without one).
+    private var actionTiles: some View {
+        GlassEffectContainer(spacing: BrandSpace.md) {
+            HStack(spacing: BrandSpace.sm + 4) {
+                Button {
+                    path.append(ToolbarRoute.scan)
+                } label: {
+                    BrandTileLabel(title: "Scan a code", systemImage: "qrcode.viewfinder", iconTint: BrandColor.onPrimary)
+                }
+                .buttonStyle(BrandTileButtonStyle(prominent: true))
+                .accessibilityIdentifier("home.scan")
+                if let card = identityCards.first(where: { $0.batch != nil }) {
+                    Button {
+                        model.selectIdentity(card)
+                        path.append(ToolbarRoute.prove)
+                    } label: {
+                        BrandTileLabel(title: "Prove something", systemImage: "qrcode", iconTint: BrandColor.primaryText)
+                    }
+                    .buttonStyle(BrandTileButtonStyle())
+                    .accessibilityIdentifier("home.prove")
+                } else {
+                    Button {
+                        path.append(ToolbarRoute.verify)
+                    } label: {
+                        BrandTileLabel(title: "Check someone", systemImage: "person.crop.circle.badge.checkmark", iconTint: BrandColor.primaryText)
+                    }
+                    .buttonStyle(BrandTileButtonStyle())
+                    .accessibilityIdentifier("home.verify")
+                }
+            }
+        }
     }
 
     /// A signed-in account whose credential is not on this iPhone yet.
     private func identityMissingRow(_ card: IdentityCard) -> some View {
         VStack(alignment: .leading, spacing: BrandSpace.sm) {
             HStack(spacing: BrandSpace.md) {
-                BrandMark(side: 40, decorative: true)
+                BrandMark(side: 44, decorative: true)
                     .opacity(0.5)
                 VStack(alignment: .leading, spacing: BrandSpace.xs) {
                     Text(card.label)
@@ -240,10 +282,8 @@ struct CredentialListView: View {
 
     private var identityGetCard: some View {
         VStack(alignment: .leading, spacing: BrandSpace.sm) {
-            Image(systemName: "person.badge.shield.checkmark")
-                .font(.title2)
-                .foregroundStyle(BrandColor.primaryText)
-                .accessibilityHidden(true)
+            BrandMark(side: 56, decorative: true)
+                .padding(.bottom, BrandSpace.xs)
             Text("Add your Last1 ID")
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.foreground)
@@ -264,10 +304,7 @@ struct CredentialListView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: BrandSpace.sm) {
-            Image(systemName: "person.text.rectangle")
-                .font(.title2)
-                .foregroundStyle(BrandColor.primaryText)
-                .accessibilityHidden(true)
+            BrandIconChip(systemName: "person.text.rectangle", fill: BrandColor.secondary)
             Text("No credentials yet")
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.foreground)
@@ -340,7 +377,7 @@ struct SecuritySettingsView: View {
                 NavigationLink {
                     AutofillProfilesView(model: model)
                 } label: {
-                    Label("AutoFill profiles", systemImage: "person.text.rectangle")
+                    Label("AutoFill profiles", systemImage: "person.text.rectangle.fill")
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.foreground)
                         .frame(minHeight: BrandSpace.tap)
@@ -352,6 +389,7 @@ struct SecuritySettingsView: View {
                 Text("Keep your name, username, email, phone and address here once, then fill them into any signup form with AutoFill. Add a second profile, such as Work, if you need one.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
             Section {
                 Button {
                     beginBackupExport(model, document: $document, exporting: $exporting, errorText: $backupError)
@@ -373,16 +411,21 @@ struct SecuritySettingsView: View {
                 Text("The file holds your credentials and the passwords you saved, encrypted. Keep it and the 24-word phrase; the phrase opens the file. Last1 does not keep a copy.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
             Section {
-                Button(model.faceIDUnlockEnabled ? "Check Face ID unlock" : "Unlock with Face ID on this iPhone") {
+                Button {
                     Task { await model.useFaceIDUnlock() }
+                } label: {
+                    Label(model.faceIDUnlockEnabled ? "Check Face ID unlock" : "Unlock with Face ID on this iPhone", systemImage: "faceid")
                 }
                 .disabled(model.unlockInFlight)
                 .frame(minHeight: BrandSpace.tap)
                 .accessibilityIdentifier("unlock.faceid")
                 if model.faceIDUnlockEnabled {
-                    Button("Remove Face ID unlock") {
+                    Button {
                         model.removeFaceIDUnlock()
+                    } label: {
+                        Label("Remove Face ID unlock", systemImage: "minus.circle")
                     }
                     .disabled(model.unlockInFlight)
                     .frame(minHeight: BrandSpace.tap)
@@ -405,6 +448,7 @@ struct SecuritySettingsView: View {
                 Text("Face ID opens this wallet on this iPhone. The key never leaves this phone. It does not replace the 24-word phrase, and it does not move to a new phone.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
             Section {
                 Picker(selection: $appearance) {
                     ForEach(AppAppearance.allCases) { option in
@@ -422,11 +466,14 @@ struct SecuritySettingsView: View {
                 Text("System follows this device's Light or Dark setting.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
             Section {
-                LabeledContent("Signing key") {
+                LabeledContent {
                     Text(model.keyBackendLabel)
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.mutedForeground)
+                } label: {
+                    Label("Signing key", systemImage: "cpu")
                 }
                 .frame(minHeight: BrandSpace.tap)
                 .accessibilityIdentifier("credential.keyBackend")
@@ -436,13 +483,14 @@ struct SecuritySettingsView: View {
                 Text("This key signs what you share from this device. It is not in the backup.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
             AccountSections(model: model)
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(BrandColor.background)
+        .labelStyle(BrandChipLabelStyle())
+        .brandList()
         .navigationTitle("Me")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .accessibilityIdentifier("settings.security")
         .fileExporter(
             isPresented: $exporting,
@@ -475,11 +523,13 @@ struct CredentialDetailView: View {
                 }
                 .accessibilityIdentifier("present.open")
             }
+            .listRowBackground(BrandColor.card)
             Section("Signing") {
                 Text(visibleHolderBinding(credential))
                     .font(BrandFont.body)
                     .accessibilityIdentifier("credential.holderBinding")
             }
+            .listRowBackground(BrandColor.card)
             Section("Status") {
                 Text(displayStatus(credential.status))
                     .font(BrandFont.body)
@@ -502,6 +552,7 @@ struct CredentialDetailView: View {
                         .accessibilityIdentifier("credential.statusMessage")
                 }
             }
+            .listRowBackground(BrandColor.card)
             Section("Claims") {
                 if claims.isEmpty {
                     Text("No disclosed claims.")
@@ -514,10 +565,10 @@ struct CredentialDetailView: View {
                     }
                 }
             }
+            .listRowBackground(BrandColor.card)
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(BrandColor.background)
+        .brandList()
         .navigationTitle("Credential")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("credential.detail")

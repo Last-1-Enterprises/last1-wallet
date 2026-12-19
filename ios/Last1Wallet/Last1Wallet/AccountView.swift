@@ -55,6 +55,7 @@ struct AccountSections: View {
                 Text("Fill logins in Chrome on your computer. Each one is approved here with Face ID.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
         }
         Section {
             Button(role: .destructive) {
@@ -71,6 +72,7 @@ struct AccountSections: View {
             Text("Deleting your Last1 ID revokes every credential issued to it and every app you shared with. You confirm on auth.last1.id in Safari. When you come back, you can erase this wallet too.")
                 .font(BrandFont.footnote)
         }
+        .listRowBackground(BrandColor.card)
         .confirmationDialog(
             "Delete your Last1 ID account?",
             isPresented: $confirmDeleteAccount,
@@ -101,6 +103,7 @@ struct AccountSections: View {
             Text("Removes credentials, keys, and saved passkeys from this device. A backup you saved to Files stays there. Your Last1 ID account is not deleted.")
                 .font(BrandFont.footnote)
         }
+        .listRowBackground(BrandColor.card)
         .confirmationDialog(
             "Erase this wallet?",
             isPresented: $confirmErase,
@@ -153,6 +156,7 @@ struct AccountSections: View {
         } header: {
             Text("About")
         }
+        .listRowBackground(BrandColor.card)
         // Privacy, terms, and support stay in the app. Safari is used only
         // for Last1 ID account deletion (guideline 5.1.1(v)).
         .onChange(of: scenePhase) { _, phase in

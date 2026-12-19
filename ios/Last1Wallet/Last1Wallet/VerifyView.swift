@@ -25,6 +25,7 @@ struct VerifyView: View {
                             .accessibilityIdentifier("verifier.holderBinding")
                     }
                 }
+                .listRowBackground(BrandColor.card)
                 if result.status != "revoked" {
                     Section("Disclosed claims") {
                         if result.disclosed.isEmpty {
@@ -39,6 +40,7 @@ struct VerifyView: View {
                             }
                         }
                     }
+                    .listRowBackground(BrandColor.card)
                 }
             } else {
                 Section {
@@ -60,17 +62,20 @@ struct VerifyView: View {
                     Text("After they scan your code, their wallet shows a QR code. Scan that one.")
                         .font(BrandFont.footnote)
                 }
+                .listRowBackground(BrandColor.card)
                 if scanning {
                     Section {
                         QRScanner(onFrame: accept, onUnavailable: cameraUnavailable)
                             .frame(height: 240)
                             .accessibilityIdentifier("verifier.camera")
                     }
+                    .listRowBackground(BrandColor.card)
                 }
                 if QRDebugFeed.showsPasteField {
                     Section {
                         QRDebugPasteField(identifier: "verifier.pasteQR", onSubmit: accept)
                     }
+                    .listRowBackground(BrandColor.card)
                 }
                 Section {
                     Button(showAdvanced ? "Hide advanced" : "Advanced") { showAdvanced.toggle() }
@@ -98,17 +103,18 @@ struct VerifyView: View {
                     }
                     #endif
                 }
+                .listRowBackground(BrandColor.card)
             }
             if let message {
                 Section {
                     Text(message)
                         .accessibilityIdentifier("verifier.message")
                 }
+                .listRowBackground(BrandColor.card)
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(BrandColor.background)
+        .brandList()
         .navigationTitle("Verify")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("verifier.root")
@@ -420,6 +426,7 @@ struct ScanView: View {
                 Text("Point the camera at a Sign in with Last1 Wallet code on a computer, or at a request to prove something.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
             if let message {
                 Section {
                     Text(message)
@@ -427,6 +434,7 @@ struct ScanView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("scan.message")
                 }
+                .listRowBackground(BrandColor.card)
             }
             Section {
                 Button {
@@ -440,10 +448,10 @@ struct ScanView: View {
                 Text("To check someone's Last1 ID, show them your request code first, then scan the code their wallet makes.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(BrandColor.background)
+        .brandList()
         .navigationTitle("Scan")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("scan.root")

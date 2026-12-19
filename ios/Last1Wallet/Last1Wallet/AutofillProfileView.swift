@@ -52,6 +52,7 @@ struct AutofillProfilesView: View {
                 Text("Keep one profile, or one for each part of your life, such as Personal and Work. When you fill a form, AutoFill lists every profile by name. Any profile can copy its name and email from any Last1 ID you are signed in to.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
         }
         .brandScreen()
         .navigationTitle("AutoFill profiles")
@@ -123,6 +124,7 @@ struct AutofillProfileView: View {
                     .frame(minHeight: BrandSpace.tap)
                     .accessibilityIdentifier("autofill.profileName")
             }
+            .listRowBackground(BrandColor.card)
             Section {
                 Text("Fill signups on any site or app from one profile. Long-press a text field, tap AutoFill, then Passwords, and choose Last1 Wallet.")
                     .font(BrandFont.body)
@@ -149,6 +151,7 @@ struct AutofillProfileView: View {
                 Text("This profile stays on this iPhone. Last1 does not receive it, and sites only get what you choose to fill. Phone, address and birthday ask for Face ID before they are filled.")
                     .font(BrandFont.footnote)
             }
+            .listRowBackground(BrandColor.card)
 
             Section("Name") {
                 field(.fullName)
@@ -156,16 +159,20 @@ struct AutofillProfileView: View {
                 field(.familyName)
                 field(.username)
             }
+            .listRowBackground(BrandColor.card)
             Section("Contact") {
                 field(.email)
                 field(.phone)
             }
+            .listRowBackground(BrandColor.card)
             Section("Address") {
                 ForEach(AutofillField.addressFields) { field($0) }
             }
+            .listRowBackground(BrandColor.card)
             Section("Other") {
                 field(.birthday)
             }
+            .listRowBackground(BrandColor.card)
             Section {
                 Button(role: .destructive) {
                     confirmClear = true
@@ -176,7 +183,9 @@ struct AutofillProfileView: View {
                 .disabled(profile.isEmpty)
                 .accessibilityIdentifier("autofill.clear")
             }
+            .listRowBackground(BrandColor.card)
         }
+        .brandList()
         .navigationTitle(name.isEmpty ? "AutoFill profile" : name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
