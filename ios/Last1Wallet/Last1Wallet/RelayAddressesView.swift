@@ -147,6 +147,10 @@ struct RelayAddressesView: View {
         .onAppear {
             model.reloadLast1Accounts()
             aliases = account.map { cache.load(account: $0.identityId) } ?? []
+            #if DEBUG
+            // Screenshot demo: show the saved addresses without Face ID or Last1 ID.
+            if DebugDemoData.isOn, account != nil, context == nil { context = LAContext() }
+            #endif
         }
     }
 
@@ -258,6 +262,12 @@ struct RelayAddressesView: View {
     }
 
     private func reload() async {
+        #if DEBUG
+        if DebugDemoData.isOn {
+            aliases = account.map { cache.load(account: $0.identityId) } ?? []
+            return
+        }
+        #endif
         let showing = account?.identityId
         await run { client in
             let fresh = try await client.list()
