@@ -812,7 +812,10 @@ final class WalletModel: ObservableObject {
         guard !request.aud.isEmpty, !request.aud.contains(" "), !request.nonce.isEmpty, !request.nonce.contains(" ") else {
             throw WalletError(code: "malformed", message: "The verifier request could not be read.")
         }
-        let pinnedTrust = try trust ?? TrustStore.bundled()
+        var pinnedTrust = try trust ?? TrustStore.bundled()
+        #if DEBUG
+        pinnedTrust = DebugDemoData.trust(pinnedTrust)
+        #endif
         let holderKeys = SecureEnclaveKeyStore(service: environment.holderService)
         var batches = identityBatches
         var chosen: (index: Int, copy: BatchCopy, needsRefill: Bool)?
@@ -1397,6 +1400,9 @@ final class WalletModel: ObservableObject {
         reloadSavedPasskeys()
         stage = .ready
         refreshBackupNudge()
+        #if DEBUG
+        DebugDemoData.seedIfNeeded(self)
+        #endif
     }
 
     private func restorePortableBackup(data: Data, seed: Data) throws {

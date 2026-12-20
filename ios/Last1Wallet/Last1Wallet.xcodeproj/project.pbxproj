@@ -40,6 +40,7 @@
 		A10000000000000000000045 /* WalletStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000035 /* WalletStore.swift */; };
 		A10000000000000000000046 /* CredentialCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000036 /* CredentialCodec.swift */; };
 		A10000000000000000000047 /* DebugTestCredential.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000037 /* DebugTestCredential.swift */; };
+		A100000000000000000001A1 /* DebugDemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000001A0 /* DebugDemoData.swift */; };
 		A10000000000000000000081 /* PresentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000071 /* PresentView.swift */; };
 		A10000000000000000000082 /* VerifyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000072 /* VerifyView.swift */; };
 		A10000000000000000000083 /* QRImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000073 /* QRImage.swift */; };
@@ -82,6 +83,7 @@
 		A100000000000000000000A4 /* PasskeyUnlockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A3 /* PasskeyUnlockTests.swift */; };
 		B100000000000000000000B2 /* M24BackupStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000B1 /* M24BackupStatusTests.swift */; };
 		A10000000000000000000048 /* OnboardingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003A /* OnboardingUITests.swift */; };
+		A100000000000000000001A3 /* StoreScreenshotUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000001A2 /* StoreScreenshotUITests.swift */; };
 		A10000000000000000000063 /* WalletProtectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061 /* WalletProtectionTests.swift */; };
 		A10000000000000000000092 /* BatchIssuanceAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000091 /* BatchIssuanceAppTests.swift */; };
 		A100000000000000000000F4 /* WalletQRTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F3 /* WalletQRTests.swift */; };
@@ -187,6 +189,7 @@
 		A10000000000000000000035 /* WalletStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletStore.swift; sourceTree = "<group>"; };
 		A10000000000000000000036 /* CredentialCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialCodec.swift; sourceTree = "<group>"; };
 		A10000000000000000000037 /* DebugTestCredential.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugTestCredential.swift; sourceTree = "<group>"; };
+		A100000000000000000001A0 /* DebugDemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugDemoData.swift; sourceTree = "<group>"; };
 		A10000000000000000000071 /* PresentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentView.swift; sourceTree = "<group>"; };
 		A10000000000000000000072 /* VerifyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerifyView.swift; sourceTree = "<group>"; };
 		A10000000000000000000073 /* QRImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRImage.swift; sourceTree = "<group>"; };
@@ -229,6 +232,7 @@
 		A10000000000000000000038 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000039 /* Last1Wallet.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Last1Wallet.entitlements; sourceTree = "<group>"; };
 		A1000000000000000000003A /* OnboardingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingUITests.swift; sourceTree = "<group>"; };
+		A100000000000000000001A2 /* StoreScreenshotUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreScreenshotUITests.swift; sourceTree = "<group>"; };
 		A10000000000000000000061 /* WalletProtectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletProtectionTests.swift; sourceTree = "<group>"; };
 		A10000000000000000000091 /* BatchIssuanceAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchIssuanceAppTests.swift; sourceTree = "<group>"; };
 		A1000000000000000000003B /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
@@ -331,6 +335,7 @@
 				A10000000000000000000035 /* WalletStore.swift */,
 				A10000000000000000000036 /* CredentialCodec.swift */,
 				A10000000000000000000037 /* DebugTestCredential.swift */,
+				A100000000000000000001A0 /* DebugDemoData.swift */,
 				A10000000000000000000071 /* PresentView.swift */,
 				A10000000000000000000072 /* VerifyView.swift */,
 				A10000000000000000000073 /* QRImage.swift */,
@@ -367,6 +372,7 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000003A /* OnboardingUITests.swift */,
+				A100000000000000000001A2 /* StoreScreenshotUITests.swift */,
 			);
 			path = Last1WalletUITests;
 			sourceTree = "<group>";
@@ -637,6 +643,7 @@
 				A10000000000000000000045 /* WalletStore.swift in Sources */,
 				A10000000000000000000046 /* CredentialCodec.swift in Sources */,
 				A10000000000000000000047 /* DebugTestCredential.swift in Sources */,
+				A100000000000000000001A1 /* DebugDemoData.swift in Sources */,
 				A10000000000000000000081 /* PresentView.swift in Sources */,
 				A10000000000000000000082 /* VerifyView.swift in Sources */,
 				A10000000000000000000083 /* QRImage.swift in Sources */,
@@ -683,6 +690,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000048 /* OnboardingUITests.swift in Sources */,
+				A100000000000000000001A3 /* StoreScreenshotUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
