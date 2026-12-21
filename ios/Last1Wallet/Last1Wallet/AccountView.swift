@@ -12,6 +12,10 @@ enum WalletLinks {
     static let termsMetadata = URL(string: "https://last1.id/terms")!
     static let supportMetadata = URL(string: "https://last1.id/support")!
     static let supportMail = URL(string: "mailto:support@last1.id")!
+    /// Last1 for Chrome on the Chrome Web Store (free). The wallet never opens
+    /// it on the phone, where it can't be installed: the Computers screen
+    /// shares it so the person can open it on their computer.
+    static let chromeExtension = URL(string: "https://chromewebstore.google.com/detail/aecblbpmnjljhoacajkkkofenmkneapc")!
 
     /// Every http(s) URL the wallet opens. Keep this the source of truth for
     /// App Review: it must not include a storefront.

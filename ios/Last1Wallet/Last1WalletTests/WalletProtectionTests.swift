@@ -34,6 +34,9 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(WalletLinks.privacyMetadata.absoluteString, "https://last1.id/privacy#wallet")
         XCTAssertEqual(WalletLinks.termsMetadata.absoluteString, "https://last1.id/terms")
         XCTAssertEqual(WalletLinks.supportMetadata.absoluteString, "https://last1.id/support")
+        // Shared to the person's computer, never opened on the phone.
+        XCTAssertEqual(WalletLinks.chromeExtension.absoluteString, "https://chromewebstore.google.com/detail/aecblbpmnjljhoacajkkkofenmkneapc")
+        XCTAssertFalse(urls.contains(WalletLinks.chromeExtension))
         for url in urls {
             let text = url.absoluteString.lowercased()
             XCTAssertFalse(text.contains("pricing"), url.absoluteString)

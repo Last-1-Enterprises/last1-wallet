@@ -70,6 +70,9 @@ and pick `browser/chrome/dist`.
 
 ## Chrome Web Store
 
+Live listing (public since 2026-12-21, version 1.0.0):
+https://chromewebstore.google.com/detail/aecblbpmnjljhoacajkkkofenmkneapc
+
 Ready-made files in project files `wallet/chrome-web-store/`: the upload zip
 (built from `main` with `npm run build:chrome`, then zip the contents of
 `browser/chrome/dist`), two 1280x800 screenshots and the 440x280 small promo

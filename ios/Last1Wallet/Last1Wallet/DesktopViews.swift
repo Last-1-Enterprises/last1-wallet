@@ -358,12 +358,25 @@ struct DesktopComputersView: View {
     var body: some View {
         List {
             Section {
-                Text("Install the Last1 extension in Chrome on your computer, click its icon and choose Pair with my iPhone. Scan the code with the iPhone Camera. Chrome then asks this iPhone for each login, and fills it after Face ID here.")
+                Text("Install the free Last1 extension from the Chrome Web Store in Chrome on your computer, click its icon and choose Pair with my iPhone. Scan the code with the iPhone Camera. Chrome then asks this iPhone for each login, and fills it after Face ID here.")
                     .font(BrandFont.footnote)
                     .foregroundStyle(BrandColor.mutedForeground)
                     .fixedSize(horizontal: false, vertical: true)
                     .listRowBackground(Color.clear)
             }
+            Section {
+                ShareLink(item: WalletLinks.chromeExtension) {
+                    Label("Send the Chrome extension link to your computer", systemImage: "square.and.arrow.up")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("computers.chromeStoreLink")
+            } footer: {
+                Text("Or search for Last1 in the Chrome Web Store: chromewebstore.google.com")
+                    .font(BrandFont.footnote)
+            }
+            .listRowBackground(BrandColor.card)
             Section {
                 if local.isEmpty {
                     Text("No computer is paired.")
