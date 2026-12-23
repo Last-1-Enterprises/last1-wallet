@@ -9,6 +9,7 @@ struct CredentialListView: View {
         case verify
         case present(String)
         case prove
+        case received
     }
 
     @ObservedObject var model: WalletModel
@@ -119,6 +120,26 @@ struct CredentialListView: View {
                         }
                     }
                 }
+                if !model.last1Accounts.isEmpty {
+                    Section {
+                        NavigationLink(value: ToolbarRoute.received) {
+                            HStack(spacing: BrandSpace.sm + 4) {
+                                BrandIconChip(systemName: "tray.and.arrow.down")
+                                VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                                    Text("Received")
+                                        .font(BrandFont.body)
+                                        .foregroundStyle(BrandColor.foreground)
+                                    Text("What apps confirmed about you")
+                                        .font(BrandFont.caption)
+                                        .foregroundStyle(BrandColor.mutedForeground)
+                                }
+                            }
+                            .frame(minHeight: BrandSpace.tap)
+                        }
+                        .accessibilityIdentifier("home.received")
+                    }
+                    .listRowBackground(BrandColor.card)
+                }
                 if let notice = model.notice {
                     Section {
                         Text(notice)
@@ -170,6 +191,8 @@ struct CredentialListView: View {
                     PresentView(model: model, source: .identity, initialRequest: raw)
                 case .prove:
                     PresentView(model: model, source: .identity)
+                case .received:
+                    ReceivedEventsView(model: model)
                 }
             }
             .fileExporter(

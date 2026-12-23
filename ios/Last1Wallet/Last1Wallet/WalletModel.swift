@@ -17,6 +17,8 @@ final class WalletModel: ObservableObject {
     @Published private(set) var identityBatches: [CredentialBatch] = []
     /// Which Last1 ID account each identity batch belongs to, by batch id.
     @Published private(set) var batchOwners: [String: IdentityBatchOwner] = [:]
+    /// Received trust events as last fetched, by Last1 ID identity id.
+    @Published private(set) var receivedEvents: [String: SavedReceivedEvents] = [:]
     /// The account whose Last1 ID credential is shown and presented. Nil
     /// means any account, which is what a wallet with one account gets.
     @Published var selectedIdentityAccount: String?
@@ -1386,6 +1388,7 @@ final class WalletModel: ObservableObject {
         credentials = try store.load()
         identityBatches = try store.loadBatches()
         batchOwners = store.loadBatchOwners()
+        receivedEvents = store.loadReceivedEvents()
         records = store
         keyBackend = KeyBackend(rawValue: record.keyBackend) ?? SecureEnclaveKeyStore.backend
         if !Self.batchIssuanceInFlight(service: environment.holderService) {
@@ -1506,6 +1509,7 @@ final class WalletModel: ObservableObject {
             credentials = loaded
             identityBatches = batches
             batchOwners = store.loadBatchOwners()
+            receivedEvents = store.loadReceivedEvents()
             return true
         } catch {
             records = nil
@@ -1556,6 +1560,22 @@ final class WalletModel: ObservableObject {
             }
             throw error
         }
+    }
+
+    /// Keeps one account's received events in the encrypted store.
+    func saveReceivedEvents(_ saved: SavedReceivedEvents, account: String) throws {
+        guard let records else {
+            throw WalletError(code: "store_unreadable", message: "Unlock the wallet first.")
+        }
+        var all = receivedEvents
+        all[account] = saved
+        try records.saveReceivedEvents(all)
+        receivedEvents = all
+    }
+
+    func removeReceivedEvents(account: String) {
+        guard receivedEvents.removeValue(forKey: account) != nil else { return }
+        try? records?.saveReceivedEvents(receivedEvents)
     }
 
     private func refreshBackupNudge() {
@@ -1610,6 +1630,7 @@ final class WalletModel: ObservableObject {
         credentials = []
         identityBatches = []
         batchOwners = [:]
+        receivedEvents = [:]
         selectedIdentityAccount = nil
         savedPasskeys = []
         faceIDUnlockEnabled = false

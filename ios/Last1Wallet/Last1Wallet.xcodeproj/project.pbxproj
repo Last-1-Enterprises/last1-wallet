@@ -71,7 +71,10 @@
 		C90000000000000000000015 /* AccountsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000005 /* AccountsTests.swift */; };
 		C80000000000000000000011 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80000000000000000000001 /* MainTabView.swift */; };
 		C70000000000000000000013 /* RelayAddressesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000003 /* RelayAddressesView.swift */; };
+		D9A000000000000000000011 /* ReceivedEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A000000000000000000001 /* ReceivedEvents.swift */; };
+		D9A000000000000000000012 /* ReceivedEventsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A000000000000000000002 /* ReceivedEventsView.swift */; };
 		C70000000000000000000014 /* RelayAddressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000004 /* RelayAddressTests.swift */; };
+		D9A000000000000000000013 /* ReceivedEventsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A000000000000000000003 /* ReceivedEventsTests.swift */; };
 		C40000000000000000000011 /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
 		C40000000000000000000021 /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
 		C40000000000000000000012 /* AutofillProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000002 /* AutofillProfileView.swift */; };
@@ -218,7 +221,10 @@
 		C90000000000000000000005 /* AccountsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsTests.swift; sourceTree = "<group>"; };
 		C80000000000000000000001 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		C70000000000000000000003 /* RelayAddressesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAddressesView.swift; sourceTree = "<group>"; };
+		D9A000000000000000000001 /* ReceivedEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceivedEvents.swift; sourceTree = "<group>"; };
+		D9A000000000000000000002 /* ReceivedEventsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceivedEventsView.swift; sourceTree = "<group>"; };
 		C70000000000000000000004 /* RelayAddressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAddressTests.swift; sourceTree = "<group>"; };
+		D9A000000000000000000003 /* ReceivedEventsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceivedEventsTests.swift; sourceTree = "<group>"; };
 		C40000000000000000000001 /* AutofillProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillProfile.swift; sourceTree = "<group>"; };
 		C40000000000000000000002 /* AutofillProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillProfileView.swift; sourceTree = "<group>"; };
 		C40000000000000000000003 /* AutofillTextViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutofillTextViews.swift; sourceTree = "<group>"; };
@@ -357,6 +363,8 @@
 				C90000000000000000000003 /* SiteAccounts.swift */,
 				C90000000000000000000004 /* AccountsView.swift */,
 				C70000000000000000000003 /* RelayAddressesView.swift */,
+				D9A000000000000000000001 /* ReceivedEvents.swift */,
+				D9A000000000000000000002 /* ReceivedEventsView.swift */,
 				C80000000000000000000001 /* MainTabView.swift */,
 				A100000000000000000000A1 /* PasskeyAuthorization.swift */,
 				C1000000000000000000000B /* PasskeysView.swift */,
@@ -389,6 +397,7 @@
 				C50000000000000000000004 /* PasswordVaultTests.swift */,
 				C60000000000000000000004 /* PasswordImportTests.swift */,
 				C70000000000000000000004 /* RelayAddressTests.swift */,
+				D9A000000000000000000003 /* ReceivedEventsTests.swift */,
 				CB0000000000000000000009 /* DesktopApprovalTests.swift */,
 				C90000000000000000000005 /* AccountsTests.swift */,
 				CA0000000000000000000007 /* SafariBridgeTests.swift */,
@@ -681,6 +690,8 @@
 				C90000000000000000000013 /* SiteAccounts.swift in Sources */,
 				C90000000000000000000014 /* AccountsView.swift in Sources */,
 				C70000000000000000000013 /* RelayAddressesView.swift in Sources */,
+				D9A000000000000000000011 /* ReceivedEvents.swift in Sources */,
+				D9A000000000000000000012 /* ReceivedEventsView.swift in Sources */,
 				C80000000000000000000011 /* MainTabView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -707,6 +718,7 @@
 				C50000000000000000000014 /* PasswordVaultTests.swift in Sources */,
 				C60000000000000000000014 /* PasswordImportTests.swift in Sources */,
 				C70000000000000000000014 /* RelayAddressTests.swift in Sources */,
+				D9A000000000000000000013 /* ReceivedEventsTests.swift in Sources */,
 				CB0000000000000000000019 /* DesktopApprovalTests.swift in Sources */,
 				C90000000000000000000015 /* AccountsTests.swift in Sources */,
 				CA0000000000000000000016 /* SafariBridgeTests.swift in Sources */,
