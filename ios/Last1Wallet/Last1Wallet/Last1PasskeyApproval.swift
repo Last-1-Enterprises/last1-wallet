@@ -62,6 +62,7 @@ extension WalletModel {
         } else {
             relayCache.remove(account: account.identityId)
         }
+        removeReceivedEvents(account: account.identityId)
         if approvalAccountID == account.identityId { approvalAccountID = nil }
         reloadSavedPasskeys()
         last1PasskeyMessage = "Signed out of \(account.label) on this iPhone. To stop this passkey on last1.id too, remove Last1 Wallet in Account security there."

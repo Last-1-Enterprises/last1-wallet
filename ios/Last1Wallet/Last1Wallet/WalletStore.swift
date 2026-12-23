@@ -626,6 +626,22 @@ final class CredentialRecordStore {
     func saveBatchOwners(_ owners: [String: IdentityBatchOwner]) throws {
         try encrypted.put(id: Self.batchOwnersRecordID, plaintext: try JSONEncoder().encode(owners))
     }
+
+    static let receivedEventsRecordID = "received-events"
+
+    /// Received trust events by Last1 ID identity id. A copy of what Last1 ID
+    /// holds, so an unreadable one is treated as not fetched yet.
+    func loadReceivedEvents() -> [String: SavedReceivedEvents] {
+        guard let data = try? encrypted.get(id: Self.receivedEventsRecordID),
+              let saved = try? JSONDecoder().decode([String: SavedReceivedEvents].self, from: data) else {
+            return [:]
+        }
+        return saved
+    }
+
+    func saveReceivedEvents(_ saved: [String: SavedReceivedEvents]) throws {
+        try encrypted.put(id: Self.receivedEventsRecordID, plaintext: try JSONEncoder().encode(saved))
+    }
 }
 
 /// The Last1 ID account an identity credential belongs to. The label is kept

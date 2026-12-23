@@ -33,6 +33,7 @@ enum DebugDemoData {
         seedDeletionDirectory()
         model.reloadLast1Accounts()
         model.reloadSavedPasskeys()
+        try? model.saveReceivedEvents(receivedEvents, account: identityId)
         // The demo wallet counts as backed up, so the backup banner stays away.
         model.notePortableBackupSaved()
         Task { await seedIdentity(model) }
@@ -134,6 +135,17 @@ enum DebugDemoData {
         var book = AutofillProfileBook.starter
         book.profiles[0].profile = profile
         try? store.saveBook(book)
+    }
+
+    private static var receivedEvents: SavedReceivedEvents {
+        func event(_ app: String, _ label: String, _ kind: String, _ age: Double) -> ReceivedEvent {
+            ReceivedEvent(id: UUID().uuidString, appId: app, appName: app, label: label, kind: kind, occurredAt: daysAgo(age))
+        }
+        return SavedReceivedEvents(events: [
+            event("Circles Example", "Positive peer feedback", "peer", 2),
+            event("Circles Example", "Completed conversation", "activity", 2),
+            event("Volunteer Example", "Community contribution", "activity", 11),
+        ], truncated: false, fetchedAt: daysAgo(0.05))
     }
 
     static var relayAliases: [RelayAlias] {
