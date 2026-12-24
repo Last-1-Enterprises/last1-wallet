@@ -83,6 +83,8 @@ test("fills a saved login for this site after picking it", async ({ page }) => {
   await open(page, LOGIN);
   await page.click("#pass");
   await expect(button(page)).toBeVisible();
+  await expect(button(page).locator("svg path")).toBeVisible();
+  await expect(button(page)).toHaveAccessibleName("Last1 Wallet");
   await button(page).click();
   await menuItem(page, "me@example.com").click();
   await expect(page.locator("#user")).toHaveValue("me@example.com");

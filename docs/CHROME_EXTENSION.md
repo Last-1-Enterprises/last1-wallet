@@ -11,7 +11,7 @@ along and can't read them. Protocol: `docs/DESKTOP_APPROVAL.md` in last1.id.
   The iPhone Camera opens Last1 Wallet, which checks the code with Last1 and
   asks for Face ID. The code is a hash of the browser's ML-KEM-768 key, so it
   carries nothing secret; the phone refuses a key that doesn't match it.
-- **Fill.** On an https login page, the L1 button offers "Ask my iPhone for
+- **Fill.** On an https login page, the Last1 logo in the field offers "Ask my iPhone for
   this site's login". The phone shows the site (taken from the tab's address,
   never from the page) and, after Face ID, sends back the saved login for that
   site only.
@@ -102,7 +102,7 @@ status (EU Digital Services Act) with the company's address and phone.
 > HOW IT WORKS
 > 1. Install Last1 Wallet on your iPhone from the App Store and save your logins there.
 > 2. Click the Last1 icon in Chrome and choose Pair with my iPhone. Scan the code with your iPhone Camera and confirm with Face ID.
-> 3. On a login page, click the L1 button in the password field. Your iPhone shows the site and asks for Face ID, then the login fills in Chrome.
+> 3. On a login page, click the Last1 logo in the password field. Your iPhone shows the site and asks for Face ID, then the login fills in Chrome.
 >
 > PASSWORDS STAY ON YOUR PHONE
 > Each request and reply is sealed end to end with a post-quantum key (ML-KEM-768) that only your computer and your iPhone hold. Last1 passes the sealed message along and cannot read the site, the username or the password.
@@ -126,7 +126,7 @@ status (EU Digital Services Act) with the company's address and phone.
 - **Single purpose**: Fill and save website logins in Chrome using the logins stored in the Last1 Wallet iPhone app, with each fill approved on the phone.
 - **storage**: Keeps the pairing key and token for the paired iPhone, and the pending pairing offer, in the extension's own storage.
 - **Host permission `https://auth.last1.id/*`**: The extension's only server: it sends sealed pairing and login requests through Last1 ID to the user's iPhone and reads the sealed replies.
-- **Content scripts on `https://*/*`**: Login forms can be on any https site. The content script finds username and password fields, shows the L1 button, fills the login the user approved on their phone, and offers to save a new login after sign-in. It reads only form fields and the tab's host name.
+- **Content scripts on `https://*/*`**: Login forms can be on any https site. The content script finds username and password fields, shows the Last1 logo button, fills the login the user approved on their phone, and offers to save a new login after sign-in. It reads only form fields and the tab's host name.
 - **Remote code**: No. All code ships in the package; the CSP allows scripts only from the extension.
 - **Data usage**: check **Authentication information** (logins filled or saved, sealed end to end) and **Personally identifiable information** (the Last1 ID the browser is paired with). Leave everything else unchecked. Tick all three certifications (no sale, no unrelated use, no creditworthiness).
 - **Privacy policy URL**: `https://last1.id/privacy#chrome`
