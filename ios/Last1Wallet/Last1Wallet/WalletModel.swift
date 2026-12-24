@@ -46,7 +46,7 @@ final class WalletModel: ObservableObject {
     @Published var last1Accounts: [Last1Account] = []
     /// The account chosen in the approval sheet when more than one is signed in.
     @Published var approvalAccountID: String?
-    /// True while a sign-in started from Settings (no credential download) is open.
+    /// True while a sign-in started from Me or Relay is open.
     @Published var accountSignInInFlight = false
     /// Accounts a restored backup was signed in to that are not signed in here yet.
     @Published var accountsToRestore: [RestoredAccount] = []
@@ -131,10 +131,11 @@ final class WalletModel: ObservableObject {
         authorizationMessage = nil
         issuanceInFlight = true
         issuanceRequested = true
-        startIssuerAuthorization()
+        startIssuerAuthorization(privateWindow: usesPrivateSignInWindow(addingAccount: false))
     }
 
-    /// Signs in to Last1 ID from Settings, without downloading a credential.
+    /// Signs in to Last1 ID from Me or Relay. The credential is downloaded too
+    /// when this iPhone has none for that account.
     func signInToLast1ID() {
         guard !accountSignInInFlight, !issuanceInFlight else { return }
         guard stage == .ready else {
@@ -145,12 +146,34 @@ final class WalletModel: ObservableObject {
         authorizationMessage = nil
         issuanceRequested = false
         accountSignInInFlight = true
-        startIssuerAuthorization()
+        startIssuerAuthorization(privateWindow: usesPrivateSignInWindow(addingAccount: true))
+    }
+
+    /// Sign-in shares Safari's cookies, so someone already signed in to Google
+    /// there does not have to sign in to it again. That session can only be one
+    /// account, so adding a second account, or getting a credential when there
+    /// are several, opens a private window where the person picks the account.
+    func usesPrivateSignInWindow(addingAccount: Bool) -> Bool {
+        addingAccount ? !last1Accounts.isEmpty : last1Accounts.count > 1
+    }
+
+    /// Whether a finished sign-in should download the credential: always when
+    /// the person asked for it, otherwise when this iPhone has none for the
+    /// account. A batch with no known owner belongs to the first account signed
+    /// in to (see `identityOwnerID`), so it counts for that account here too.
+    func shouldDownloadCredential(requested: Bool, identityId: String?) -> Bool {
+        if requested { return true }
+        guard let identityId else { return false }
+        return !identityBatches.contains { batch in
+            guard !batch.revoked else { return false }
+            guard let owner = identityOwnerID(batch) else { return true }
+            return owner == identityId
+        }
     }
 
     /// Starts the Last1 ID authorization in `ASWebAuthenticationSession` with the https callback.
-    /// The sheet is always ephemeral so it does not reuse Safari cookies.
-    func startIssuerAuthorization() {
+    /// A private window does not reuse Safari cookies.
+    func startIssuerAuthorization(privateWindow: Bool) {
         let pending = authorization.begin(clientID: oauthClientID)
         let box = IssuerAuthBox()
         box.model = self
@@ -160,7 +183,7 @@ final class WalletModel: ObservableObject {
             }
         }
         self.webAuth = webAuth
-        guard webAuth.start(pending.authorizeURL) else {
+        guard webAuth.start(pending.authorizeURL, privateWindow: privateWindow) else {
             authorization.clear()
             authorizationReturned = false
             authorizationMessage = "Sign-in could not be completed."
@@ -296,13 +319,14 @@ final class WalletModel: ObservableObject {
             )
             authorizationReturned = true
             authorizationMessage = nil
-            let wanted = issuanceRequested
+            let requested = issuanceRequested
             issuanceRequested = false
-            if wanted {
+            // Ask Last1 ID which account signed in, so the credential is kept
+            // under that account. Without an answer, one the person asked for
+            // is still saved.
+            let identityId = try? await Self.fetchPasskeyConfig(bearer: tokens.accessToken).identityId
+            if shouldDownloadCredential(requested: requested, identityId: identityId) {
                 issuanceInFlight = true
-                // Ask Last1 ID which account signed in, so the credential is
-                // kept under that account. Without an answer it is still saved.
-                let identityId = try? await Self.fetchPasskeyConfig(bearer: tokens.accessToken).identityId
                 let owner = identityId.map {
                     IdentityBatchOwner(identityId: $0, label: verified.email ?? verified.name ?? "Last1 ID")
                 }
@@ -1864,8 +1888,8 @@ final class IssuerWebAuth: NSObject, ASWebAuthenticationPresentationContextProvi
         self.onFinish = onFinish
     }
 
-    /// Always ephemeral: sign-in does not share Safari cookies.
-    func start(_ url: URL) -> Bool {
+    /// A private window does not share Safari cookies.
+    func start(_ url: URL, privateWindow: Bool) -> Bool {
         let onFinish = self.onFinish
         let session = ASWebAuthenticationSession(
             url: url,
@@ -1875,7 +1899,7 @@ final class IssuerWebAuth: NSObject, ASWebAuthenticationPresentationContextProvi
             }
         )
         session.presentationContextProvider = self
-        session.prefersEphemeralWebBrowserSession = true
+        session.prefersEphemeralWebBrowserSession = privateWindow
         self.session = session
         return session.start()
     }

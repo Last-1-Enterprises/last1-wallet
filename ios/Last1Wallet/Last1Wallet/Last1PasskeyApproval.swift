@@ -605,7 +605,7 @@ struct Last1AccountsSection: View {
         } header: {
             Text("Last1 ID accounts")
         } footer: {
-            Text("Signing in makes this wallet your post-quantum passkey for that account, so you can sign in to last1.id by scanning a code. Add another account to use more than one. To sign in on a computer, choose Sign in with Last1 Wallet there and scan the code.")
+            Text("Signing in makes this wallet your post-quantum passkey for that account, so you can sign in to last1.id by scanning a code. It also gets that account's ID credential if this iPhone has none. Add another account to use more than one. To sign in on a computer, choose Sign in with Last1 Wallet there and scan the code.")
                 .font(BrandFont.footnote)
         }
         .confirmationDialog(
