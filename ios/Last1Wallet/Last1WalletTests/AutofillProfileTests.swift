@@ -1,3 +1,4 @@
+import Contacts
 import XCTest
 @testable import Last1Wallet
 
@@ -51,6 +52,53 @@ final class AutofillProfileTests: XCTestCase {
         XCTAssertEqual(profile.filled(.familyName), "Smith")
         XCTAssertTrue(profile.isFromLast1(.fullName))
         XCTAssertEqual(profile.fillEmpty(fromLast1Name: "Mary Ann Smith", email: "last1@example.com"), 0)
+    }
+
+    func testAContactBecomesAProfile() {
+        let contact = CNMutableContact()
+        contact.givenName = "Mary Ann"
+        contact.familyName = "Smith"
+        contact.emailAddresses = [
+            CNLabeledValue(label: CNLabelHome, value: "mary@example.com"),
+            CNLabeledValue(label: CNLabelWork, value: "mary@work.example"),
+        ]
+        contact.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: "555-0100"))]
+        let address = CNMutablePostalAddress()
+        address.street = "1 Main St\nApt 2"
+        address.city = "Austin"
+        address.state = "TX"
+        address.postalCode = "78701"
+        address.country = "United States"
+        contact.postalAddresses = [CNLabeledValue(label: CNLabelHome, value: address)]
+        contact.birthday = DateComponents(year: 1990, month: 1, day: 2)
+
+        let profile = AutofillProfile(contact: contact)
+        XCTAssertEqual(profile.filled(.fullName), "Mary Ann Smith")
+        XCTAssertEqual(profile.filled(.givenName), "Mary Ann")
+        XCTAssertEqual(profile.filled(.email), "mary@example.com")
+        XCTAssertEqual(profile.filled(.phone), "555-0100")
+        XCTAssertEqual(profile.joinedAddress, "1 Main St Apt 2, Austin, TX 78701, United States")
+        XCTAssertEqual(profile.filled(.birthday), "01/02/1990")
+
+        contact.birthday = DateComponents(month: 1, day: 2)
+        XCTAssertEqual(AutofillProfile(contact: contact).filled(.birthday), "")
+        XCTAssertTrue(AutofillProfile(contact: CNContact()).isEmpty)
+
+        var typed = AutofillProfile()
+        typed.set(.email, "mine@example.com")
+        XCTAssertGreaterThan(typed.fillEmpty(from: profile), 0)
+        XCTAssertEqual(typed.filled(.email), "mine@example.com")
+        XCTAssertEqual(typed.filled(.city), "Austin")
+    }
+
+    func testAddingAContactUsesTheEmptyStarterFirst() {
+        var details = AutofillProfile()
+        details.set(.email, "pat@example.com")
+        var book = AutofillProfileBook.starter
+        book.add(details, named: "Pat Doe")
+        XCTAssertEqual(book.profiles.map(\.name), ["Pat Doe"])
+        book.add(details, named: "Sam Doe")
+        XCTAssertEqual(book.profiles.map(\.name), ["Pat Doe", "Sam Doe"])
     }
 
     func testEditingALast1ValueDropsTheMark() {

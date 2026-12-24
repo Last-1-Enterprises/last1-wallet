@@ -39,6 +39,60 @@ final class M24BackupStatusTests: XCTestCase {
         )
     }
 
+    func testBackupNudgeCoversAutofillProfiles() {
+        func nudge(changed: Int?, missing: Bool) -> String? {
+            BackupHealth.nudge(savedAt: 100, savedCredentialIDs: [], currentCredentialIDs: [], profilesChangedAt: changed, profilesMissing: missing, now: 300)
+        }
+        XCTAssertEqual(nudge(changed: 50, missing: true), "Your AutoFill profiles are not in the saved backup. Save a new one to add them.")
+        XCTAssertEqual(nudge(changed: 200, missing: false), "AutoFill details changed since your last backup are not in it.")
+        XCTAssertNil(nudge(changed: 50, missing: false))
+    }
+
+    func testRestoreBringsBackAutofillProfilesAndDeletionRequests() throws {
+        let phrase = try generateRecoveryPhrase()
+        let source = WalletModel(environment: environment)
+        try source.completeRecovery(phrase: phrase)
+        var personal = AutofillProfile()
+        personal.set(.email, "pat@example.com")
+        personal.set(.city, "Austin")
+        personal.updatedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let book = AutofillProfileBook(profiles: [
+            NamedAutofillProfile(id: "p1", name: "Home", profile: personal),
+            NamedAutofillProfile(id: "p2", name: "Empty"),
+        ])
+        try AutofillProfileStore(directory: source.passkeyStore.environment.directory).saveBook(book)
+        let request = SentDeletionRequest(
+            id: "r1", site: "example.com", law: "ccpa", sentFrom: "pat@example.com", to: "privacy@example.com",
+            sentAt: Date(timeIntervalSince1970: 1_700_000_000), dueAt: Date(timeIntervalSince1970: 1_703_888_000)
+        )
+        try source.deletionRequests.add(request)
+        let data = try source.portableBackupData()
+
+        let restored = WalletModel(environment: makeEnvironment())
+        try restored.restorePortableBackup(data: data, phrase: phrase)
+        let back = AutofillProfileStore(directory: restored.passkeyStore.environment.directory).loadBook()
+        // The empty profile is not saved, and no blank starter is left behind.
+        XCTAssertEqual(back.profiles, [book.profiles[0]])
+        XCTAssertEqual(restored.deletionRequests.all(), [request])
+        XCTAssertEqual(restored.notice?.contains("1 AutoFill profile was restored."), true)
+    }
+
+    func testEraseRemovesDeletionRequests() throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        // Outside the wallet folder, as in the live app, so only erase itself can remove it.
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)/requests.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        model.deletionRequests = DeletionRequestLog(url: url)
+        try model.deletionRequests.add(SentDeletionRequest(
+            id: "r1", site: "example.com", law: "ccpa", sentFrom: "pat@example.com", to: "privacy@example.com",
+            sentAt: Date(), dueAt: Date()
+        ))
+        model.eraseWallet()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(model.stage, .onboarding)
+    }
+
     func testOfflineStatusRefreshKeepsTheCachedList() async throws {
         let model = try openWallet()
         let credential = try sampleCredential()

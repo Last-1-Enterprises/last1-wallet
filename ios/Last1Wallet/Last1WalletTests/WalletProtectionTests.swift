@@ -26,6 +26,17 @@ final class WalletProtectionTests: XCTestCase {
         environment = nil
     }
 
+    func testPastedRecoveryPhraseMatchesTheOriginal() throws {
+        let phrase = try generateRecoveryPhrase()
+        let words = phrase.split(separator: " ").map(String.init)
+        XCTAssertEqual(plainRecoveryPhrase(phrase), phrase)
+        let numbered = words.enumerated().map { "\($0.offset + 1). \($0.element.capitalized)" }.joined(separator: "\n")
+        XCTAssertEqual(plainRecoveryPhrase(numbered), phrase)
+        XCTAssertEqual(plainRecoveryPhrase("  " + words.joined(separator: "\n") + "\n"), phrase)
+        XCTAssertEqual(try bip39BackupSeed(phrase: plainRecoveryPhrase(numbered)), try bip39BackupSeed(phrase: phrase))
+        XCTAssertEqual(plainRecoveryPhrase("1. 2. 3."), "")
+    }
+
     func testSafariLinksAreNotStorefronts() {
         let urls = WalletLinks.safariPages
         XCTAssertEqual(urls.map(\.absoluteString), [

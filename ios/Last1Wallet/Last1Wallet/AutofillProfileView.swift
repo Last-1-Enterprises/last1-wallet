@@ -1,5 +1,78 @@
+import Contacts
+import ContactsUI
 import SwiftUI
 import UIKit
+
+extension AutofillProfile {
+    /// The details of one contact card. The first email, phone and address on
+    /// the card are used. A birthday with no year is left out.
+    init(contact: CNContact) {
+        self.init()
+        func put(_ field: AutofillField, _ text: String?) {
+            set(field, (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        put(.fullName, [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " "))
+        put(.givenName, contact.givenName)
+        put(.familyName, contact.familyName)
+        put(.email, contact.emailAddresses.first.map { $0.value as String })
+        put(.phone, contact.phoneNumbers.first?.value.stringValue)
+        if let address = contact.postalAddresses.first?.value {
+            // A card keeps the street and the apartment as lines of one field.
+            let lines = address.street.split(whereSeparator: \.isNewline).map(String.init)
+            put(.streetAddress, lines.first)
+            put(.addressLine2, lines.dropFirst().joined(separator: ", "))
+            put(.city, address.city)
+            put(.region, address.state)
+            put(.postalCode, address.postalCode)
+            put(.country, address.country)
+        }
+        if let birthday = contact.birthday, let year = birthday.year, let month = birthday.month, let day = birthday.day {
+            put(.birthday, String(format: "%02d/%02d/%04d", month, day, year))
+        }
+    }
+}
+
+/// Presents the system contact picker. iOS runs it outside the app, so there
+/// is no Contacts permission: the wallet sees only the card the person picks.
+private struct ContactPicker: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    let onPick: (AutofillProfile) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        UIViewController()
+    }
+
+    func updateUIViewController(_ host: UIViewController, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.onPick = onPick
+        guard isPresented else { return }
+        Task { @MainActor in
+            isPresented = false
+            guard host.presentedViewController == nil else { return }
+            let picker = CNContactPickerViewController()
+            picker.delegate = coordinator
+            host.present(picker, animated: true)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, CNContactPickerDelegate {
+        var onPick: (AutofillProfile) -> Void = { _ in }
+
+        /// UIKit calls this on the main thread. Only the copied details cross
+        /// over, not the contact card.
+        nonisolated func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+            let profile = AutofillProfile(contact: contact)
+            MainActor.assumeIsolated {
+                onPick(profile)
+            }
+        }
+    }
+}
 
 /// Me tab > AutoFill profiles: named sets of details (Personal, Work…) the
 /// person types into signup forms, kept on this iPhone and offered by
@@ -10,6 +83,7 @@ struct AutofillProfilesView: View {
     @State private var book = AutofillProfileBook.starter
     @State private var message: String?
     @State private var deleting: NamedAutofillProfile?
+    @State private var pickingContact = false
 
     var body: some View {
         List {
@@ -43,13 +117,20 @@ struct AutofillProfilesView: View {
                         .frame(minHeight: BrandSpace.tap)
                 }
                 .accessibilityIdentifier("autofill.addProfile")
+                Button {
+                    pickingContact = true
+                } label: {
+                    Label("Add from a contact", systemImage: "person.crop.circle.badge.plus")
+                        .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("autofill.addFromContact")
                 if let message {
                     Text(message)
                         .font(BrandFont.footnote)
                         .foregroundStyle(BrandColor.danger)
                 }
             } footer: {
-                Text("Keep one profile, or one for each part of your life, such as Personal and Work. When you fill a form, AutoFill lists every profile by name. Any profile can copy its name and email from any Last1 ID you are signed in to.")
+                Text("Keep one profile, or one for each part of your life, such as Personal and Work. When you fill a form, AutoFill lists every profile by name. Any profile can copy its name and email from any Last1 ID you are signed in to. Add from a contact copies one card you pick, such as your own. The wallet does not see your other contacts.")
                     .font(BrandFont.footnote)
             }
             .listRowBackground(BrandColor.card)
@@ -58,6 +139,7 @@ struct AutofillProfilesView: View {
         .navigationTitle("AutoFill profiles")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("autofill.profiles")
+        .background(ContactPicker(isPresented: $pickingContact) { addFromContact($0) })
         .onAppear { book = store.loadBook() }
         .confirmationDialog(
             "Delete \(deleting?.title ?? "this profile")?",
@@ -82,6 +164,16 @@ struct AutofillProfilesView: View {
     private func addProfile() {
         var updated = store.loadBook()
         updated.profiles.append(NamedAutofillProfile(name: updated.suggestedNewName))
+        save(updated)
+    }
+
+    private func addFromContact(_ profile: AutofillProfile) {
+        guard !profile.isEmpty else {
+            message = "That contact has no details to copy."
+            return
+        }
+        var updated = store.loadBook()
+        updated.add(profile, named: profile.filled(.fullName))
         save(updated)
     }
 
@@ -115,6 +207,7 @@ struct AutofillProfileView: View {
     @State private var loaded = false
     @State private var message: String?
     @State private var confirmClear = false
+    @State private var pickingContact = false
 
     var body: some View {
         Form {
@@ -141,6 +234,13 @@ struct AutofillProfileView: View {
                     }
                     .accessibilityIdentifier("autofill.fromLast1")
                 }
+                Button {
+                    pickingContact = true
+                } label: {
+                    Label("Fill from a contact", systemImage: "person.crop.circle")
+                        .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("autofill.fromContact")
                 if let message {
                     Text(message)
                         .font(BrandFont.footnote)
@@ -148,7 +248,7 @@ struct AutofillProfileView: View {
                         .accessibilityIdentifier("autofill.message")
                 }
             } footer: {
-                Text("This profile stays on this iPhone. Last1 does not receive it, and sites only get what you choose to fill. Phone, address and birthday ask for Face ID before they are filled.")
+                Text("This profile stays on this iPhone and in the encrypted backup you save. Last1 does not receive it, and sites only get what you choose to fill. Phone, address and birthday ask for Face ID before they are filled.")
                     .font(BrandFont.footnote)
             }
             .listRowBackground(BrandColor.card)
@@ -186,6 +286,7 @@ struct AutofillProfileView: View {
             .listRowBackground(BrandColor.card)
         }
         .brandList()
+        .background(ContactPicker(isPresented: $pickingContact) { fillFromContact($0) })
         .navigationTitle(name.isEmpty ? "AutoFill profile" : name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -243,6 +344,16 @@ struct AutofillProfileView: View {
             message = "Nothing to add. Name and email are already filled in. Clear a field first to replace it."
         } else {
             message = "Added \(changed) \(changed == 1 ? "detail" : "details") from \(account.label)."
+            persist()
+        }
+    }
+
+    private func fillFromContact(_ details: AutofillProfile) {
+        let changed = profile.fillEmpty(from: details)
+        if changed == 0 {
+            message = "Nothing to add. Clear a field first to replace it."
+        } else {
+            message = "Added \(changed) \(changed == 1 ? "detail" : "details") from the contact."
             persist()
         }
     }

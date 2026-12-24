@@ -6,6 +6,12 @@ func coversRecoveryPhrase(sceneIsActive: Bool, showingPhraseOrConfirmation: Bool
     !sceneIsActive && showingPhraseOrConfirmation
 }
 
+/// The words on one line with single spaces, in order. Drops list numbers and
+/// punctuation, so a copied phrase and a numbered list both read the same.
+func plainRecoveryPhrase(_ text: String) -> String {
+    text.lowercased().split(whereSeparator: { !$0.isLetter }).joined(separator: " ")
+}
+
 struct OnboardingView: View {
     @ObservedObject var model: WalletModel
     @Environment(\.scenePhase) private var scenePhase
@@ -16,6 +22,7 @@ struct OnboardingView: View {
     @State private var message: String?
     @State private var isFinishing = false
     @State private var showFaceIDInfo = false
+    @State private var copied = false
 
     private enum Step {
         case choose
@@ -40,6 +47,19 @@ struct OnboardingView: View {
             .navigationTitle(screenTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(hidesWelcomeBar ? .hidden : .visible, for: .navigationBar)
+            .toolbar {
+                if step != .choose {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            goBack()
+                        } label: {
+                            Label("Back", systemImage: "chevron.backward")
+                        }
+                        .disabled(isFinishing)
+                        .accessibilityIdentifier("setup.back")
+                    }
+                }
+            }
             .overlay {
                 if hidesPhrase {
                     ZStack {
@@ -164,7 +184,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: BrandSpace.md) {
                 BrandMark(side: 56, decorative: true)
                     .frame(maxWidth: .infinity)
-                Text("Write these 24 words on paper, in order. They restore a backup of this wallet. Last1 does not keep a copy. Anyone with these words can restore that backup.")
+                Text("Save these 24 words, in order. Write them on paper, or copy them somewhere only you can open. They restore a backup of this wallet. Last1 does not keep a copy. Anyone with these words can restore that backup.")
                     .font(BrandFont.subheadline)
                     .foregroundStyle(BrandColor.foreground)
                     .fixedSize(horizontal: false, vertical: true)
@@ -191,11 +211,26 @@ struct OnboardingView: View {
                     RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
                         .stroke(BrandColor.border, lineWidth: 1)
                 )
+                Button {
+                    copyPhrase()
+                } label: {
+                    Label(copied ? "Copied" : "Copy all 24 words", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(BrandSecondaryButtonStyle())
+                .accessibilityIdentifier("recovery.copy")
+                .disabled(phraseWords.count != 24)
+                if copied {
+                    Text("Paste the words somewhere safe now. They clear from the clipboard in 5 minutes.")
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("recovery.copied")
+                }
             }
             .padding(BrandSpace.lg)
         }
         .safeAreaInset(edge: .bottom) {
-            Button("I wrote these words down") {
+            Button("I saved these words") {
                 let words = phraseWords
                 positions = Array(0..<words.count).shuffled().prefix(3).sorted()
                 answers = ["", "", ""]
@@ -231,7 +266,7 @@ struct OnboardingView: View {
         let spokenPositions = spokenConfirmation(positions)
         return ScrollView {
             VStack(alignment: .leading, spacing: BrandSpace.md) {
-                Text("Type the requested words. This screen does not show the phrase again.")
+                Text("Type the requested words. To see the phrase again, go back.")
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.foreground)
                     .fixedSize(horizontal: false, vertical: true)
@@ -306,12 +341,41 @@ struct OnboardingView: View {
         do {
             phrase = try generateRecoveryPhrase()
             message = nil
+            copied = false
             step = .showPhrase
         } catch {
             phrase = ""
             message = "Could not create a recovery phrase."
             step = .choose
         }
+    }
+
+    /// Confirm returns to the same words. Leaving the words discards them, and
+    /// the next "Create wallet" makes a new phrase.
+    private func goBack() {
+        guard !isFinishing else { return }
+        message = nil
+        answers = ["", "", ""]
+        positions = []
+        copied = false
+        switch step {
+        case .confirm:
+            step = .showPhrase
+        case .showPhrase, .choose:
+            phrase = ""
+            step = .choose
+        }
+    }
+
+    /// This device only, so the words don't reach other devices through
+    /// Universal Clipboard, and cleared after 5 minutes.
+    private func copyPhrase() {
+        UIPasteboard.general.setItems(
+            [[UIPasteboard.typeAutomatic: plainRecoveryPhrase(phrase)]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)]
+        )
+        copied = true
+        UIAccessibility.post(notification: .announcement, argument: "Recovery words copied")
     }
 
     private func prefillConfirmationForUITest() {

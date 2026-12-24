@@ -214,6 +214,32 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(opened.logins, [])
     }
 
+    func testPortableBackupCarriesProfilesAndDeletionRequestsInsideTheCiphertext() throws {
+        let phrase = try generateRecoveryPhrase()
+        let profiles = [
+            BackupAutofillProfile(id: "p1", name: "Personal", values: ["email": "pat@example.com", "city": "Austin"], fromLast1: ["email"], updatedAt: 5),
+            BackupAutofillProfile(id: "p2", name: "Work", values: ["phone": "555-0100"]),
+        ]
+        let requests = [
+            BackupDeletionRequest(id: "r1", site: "example.com", law: "ccpa", sentFrom: "pat@example.com", to: "privacy@example.com", sentAt: 10, dueAt: 20),
+        ]
+        let exported = try exportPortableBackup(
+            credentials: [sampleBackupCredential()],
+            autofillProfiles: profiles,
+            deletionRequests: requests,
+            exportedAt: 1_700_000_000,
+            walletID: "wallet-a",
+            key: .bip39(phrase: phrase)
+        )
+        let file = String(decoding: try jsonData(portableBackupObject(exported)), as: UTF8.self)
+        XCTAssertFalse(file.contains("pat@example.com"))
+        XCTAssertFalse(file.contains("Austin"))
+        let opened = try openPortableBackup(bundle: exported, key: .bip39(phrase: phrase), walletID: "wallet-a")
+        XCTAssertEqual(opened.autofillProfiles, profiles)
+        XCTAssertEqual(opened.deletionRequests, requests)
+        XCTAssertEqual(opened.logins, [])
+    }
+
     func testPasskeyUnwrapsTheBackupSeedAndRejectsTheWrongWallet() throws {
         let seed = Data(repeating: 0x11, count: 64)
         let prf = Data(repeating: 0x22, count: 32)
