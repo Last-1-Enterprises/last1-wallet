@@ -75,6 +75,13 @@ struct AutofillProfile: Codable, Equatable, Sendable {
 
     init() {}
 
+    /// A profile as a backup file kept it.
+    init(values: [String: String], fromLast1: Set<String>, updatedAt: Date?) {
+        self.values = values
+        self.fromLast1 = fromLast1.intersection(values.keys)
+        self.updatedAt = updatedAt
+    }
+
     func value(_ field: AutofillField) -> String {
         values[field.rawValue] ?? ""
     }
@@ -122,6 +129,18 @@ struct AutofillProfile: Codable, Equatable, Sendable {
         let parts = Self.splitName(name)
         put(.givenName, parts.given)
         put(.familyName, parts.family)
+        return changed
+    }
+
+    /// Copies details into empty fields only, so nothing the person typed is
+    /// overwritten. Returns how many fields changed.
+    @discardableResult
+    mutating func fillEmpty(from other: AutofillProfile) -> Int {
+        var changed = 0
+        for field in AutofillField.allCases where filled(field).isEmpty && !other.filled(field).isEmpty {
+            set(field, other.filled(field))
+            changed += 1
+        }
         return changed
     }
 
@@ -222,6 +241,28 @@ struct AutofillProfileBook: Codable, Equatable, Sendable {
         var number = profiles.count + 1
         while taken.contains("profile \(number)") { number += 1 }
         return "Profile \(number)"
+    }
+
+    /// Adds a profile made from a contact. A book with only an untouched empty
+    /// profile uses that one, so no blank profile is left behind.
+    mutating func add(_ profile: AutofillProfile, named name: String) {
+        var stamped = profile
+        stamped.updatedAt = Date()
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmed.isEmpty ? suggestedNewName : trimmed
+        if profiles.count == 1, profiles[0].profile.isEmpty {
+            if profiles[0].title == Self.firstProfileName, !trimmed.isEmpty { profiles[0].name = trimmed }
+            profiles[0].profile = stamped
+        } else {
+            profiles.append(NamedAutofillProfile(name: title, profile: stamped))
+        }
+    }
+
+    /// Puts profiles from a backup file back. Filled profiles already here stay.
+    mutating func restore(_ restored: [NamedAutofillProfile]) {
+        let kept = profiles.filter { !$0.profile.isEmpty }
+        let ids = Set(kept.map(\.id))
+        profiles = kept + restored.filter { !ids.contains($0.id) }
     }
 
     /// What the AutoFill picker lists. With one filled profile the lines read

@@ -12,7 +12,7 @@ const TYPED = ["typed", "here"].join("-");
 const resources = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../Resources");
 
 // Stand-in for background.js + Last1 Wallet. Records what was asked.
-function fakeBrowser({ filled, made }) {
+function fakeBrowser({ filled, made, phone }) {
   globalThis.__last1Test = true;
   const asked = [];
   const saved = [];
@@ -29,8 +29,13 @@ function fakeBrowser({ filled, made }) {
           case "profile": return { ok: true, profiles: [{ id: "P", name: "Personal", fields: { givenName: "Ana", familyName: "Lee", email: "ana@example.com", phone: "5551234" } }] };
           case "aliases": return { ok: true, aliases: [{ address: "k7f2q9x3bc@last1mail.com", title: "shop.example" }] };
           case "generate": return { ok: true, password: made };
-          case "exists": return { ok: true, state: "new" };
-          case "save": saved.push({ username: message.username, password: message.password }); return { ok: true, state: "saved" };
+          case "exists": return { ok: true, state: "new", phone };
+          case "save":
+            if (phone) {
+              const answer = await new Promise((resolve) => { globalThis.__answerPhone = resolve; });
+              if (answer !== "saved") return { ok: false, message: "Your iPhone didn't answer in time." };
+            }
+            saved.push({ username: message.username, password: message.password }); return { ok: true, state: "saved" };
           case "remember": pending = { username: message.username, password: message.password }; return { ok: true };
           case "pending": { const login = pending; pending = null; return { ok: true, login }; }
           case "forget": pending = null; return { ok: true };
@@ -41,8 +46,8 @@ function fakeBrowser({ filled, made }) {
   };
 }
 
-async function open(page, body) {
-  await page.addInitScript(fakeBrowser, { filled: FILLED, made: MADE });
+async function open(page, body, { phone = false } = {}) {
+  await page.addInitScript(fakeBrowser, { filled: FILLED, made: MADE, phone });
   await page.route("https://shop.example/**", (route) =>
     route.fulfill({ contentType: "text/html", body: `<!DOCTYPE html><html><body>${body}</body></html>` }),
   );
@@ -138,6 +143,26 @@ test("offers to save a login after sign in, and saves it on tap", async ({ page 
   await expect(banner).toContainText("Save this login for bob", { timeout: 5000 });
   await banner.locator(".primary").click();
   await expect.poll(() => page.evaluate(() => globalThis.__saved)).toEqual([{ username: "bob", password: TYPED }]);
+});
+
+test("Chrome: says it waits for the iPhone, offers another try, then confirms", async ({ page }) => {
+  await open(page, LOGIN, { phone: true });
+  await page.fill("#user", "bob");
+  await page.fill("#pass", TYPED);
+  await page.click("#go");
+  const banner = page.locator("last1-wallet .banner");
+  await expect(banner).toContainText("Save this login for bob", { timeout: 5000 });
+  await banner.locator(".primary").click();
+  await expect(banner).toContainText("isn't saved until you do");
+  await page.evaluate(() => globalThis.__answerPhone("expired"));
+  await expect(banner).toContainText("didn't answer in time");
+  expect(await page.evaluate(() => globalThis.__saved)).toEqual([]);
+
+  await banner.locator(".primary", { hasText: "Try again" }).click();
+  await expect(banner).toContainText("isn't saved until you do");
+  await page.evaluate(() => globalThis.__answerPhone("saved"));
+  await expect(banner).toContainText("Saved in Last1 Wallet on your iPhone");
+  expect(await page.evaluate(() => globalThis.__saved)).toEqual([{ username: "bob", password: TYPED }]);
 });
 
 test("page scripts can't press the save button", async ({ page }) => {

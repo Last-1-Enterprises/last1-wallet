@@ -114,7 +114,7 @@ async function askPhone(request) {
       return reply;
     }
   }
-  throw new Error("Your iPhone didn't answer in time. Open Last1 Wallet and try again.");
+  throw new Error("Your iPhone didn't answer in time. Try again, then open Last1 Wallet and go to Me > Computers > Check login requests.");
 }
 
 // ---- Content script requests ----------------------------------------------
@@ -165,14 +165,14 @@ async function handle(message, sender) {
       const { filled } = await session.get("filled");
       const same = filled && filled.host === host && filled.username === (message.username || "")
         && filled.hash === (await digest(message.password || ""));
-      return { ok: true, state: same ? "same" : "new" };
+      return { ok: true, state: same ? "same" : "new", phone: true };
     }
     case "save": {
       const username = typeof message.username === "string" ? message.username.trim().slice(0, 256) : "";
       const password = typeof message.password === "string" ? message.password.slice(0, 1024) : "";
       if (!password) return { ok: false, message: "Nothing to save." };
       const reply = await askPhone({ type: "save", host, username, password });
-      if (reply.status !== "saved") return { ok: false, message: "Not saved: declined on your iPhone." };
+      if (reply.status !== "saved") return { ok: false, message: "Not saved. It was declined on your iPhone." };
       await rememberFilled(host, username, password);
       return { ok: true, state: "saved" };
     }

@@ -53,6 +53,7 @@ final class WalletModel: ObservableObject {
 
     let environment: WalletEnvironment
     let passkeyStore: PasskeyStore
+    var deletionRequests: DeletionRequestLog
     /// Slug sent as OAuth `client_id`. From Info.plist `Last1OAuthClientID`, or `last1-wallet` when that value is empty.
     let oauthClientID: String
     /// True only after the id_token verifies. A callback alone does not set this.
@@ -89,7 +90,9 @@ final class WalletModel: ObservableObject {
         self.environment = environment
         if environment == .live {
             self.passkeyStore = PasskeyStore(environment: .live)
+            self.deletionRequests = .live
         } else {
+            self.deletionRequests = DeletionRequestLog(url: environment.root.appendingPathComponent("deletion-requests.json"))
             self.passkeyStore = PasskeyStore(environment: PasskeyEnvironment(
                 directory: environment.root.appendingPathComponent("passkeys", isDirectory: true),
                 secItemService: "last1.wallet.test.passkeys.\(environment.root.lastPathComponent)",
@@ -1183,10 +1186,32 @@ final class WalletModel: ObservableObject {
         // each again. Passkeys never leave this iPhone, so only who is kept.
         let accounts = last1Accounts.map { BackupAccount(identityId: $0.identityId, email: $0.email, name: $0.name) }
             + accountsToRestore.map { BackupAccount(identityId: $0.identityId, email: $0.email, name: $0.name) }
+        let profiles = autofillStore.loadBook().profiles.filter { !$0.profile.isEmpty }.map { item in
+            BackupAutofillProfile(
+                id: item.id,
+                name: item.name,
+                values: item.profile.values,
+                fromLast1: item.profile.fromLast1.sorted(),
+                updatedAt: item.profile.updatedAt.map { Int($0.timeIntervalSince1970) }
+            )
+        }
+        let requests = deletionRequests.all().map { request in
+            BackupDeletionRequest(
+                id: request.id,
+                site: request.site,
+                law: request.law,
+                sentFrom: request.sentFrom,
+                to: request.to,
+                sentAt: Int(request.sentAt.timeIntervalSince1970),
+                dueAt: Int(request.dueAt.timeIntervalSince1970)
+            )
+        }
         let bundle = try exportPortableBackup(
             credentials: rows,
             logins: logins,
             accounts: accounts,
+            autofillProfiles: profiles,
+            deletionRequests: requests,
             exportedAt: Int(Date().timeIntervalSince1970),
             walletID: walletID,
             key: .bip39Seed(seed)
@@ -1197,7 +1222,8 @@ final class WalletModel: ObservableObject {
     func notePortableBackupSaved() {
         let record = BackupHealthRecord(
             savedAt: Int(Date().timeIntervalSince1970),
-            credentialIDs: credentials.map(\.credentialId)
+            credentialIDs: credentials.map(\.credentialId),
+            includesProfiles: true
         )
         try? WalletFiles.saveBackupHealth(record, environment: environment)
         refreshBackupNudge()
@@ -1464,13 +1490,16 @@ final class WalletModel: ObservableObject {
         }
         try installRestoredWallet(seed: seed, walletID: expected, credentials: restored)
         let restoredLogins = restoreLogins(opened.logins)
+        let restoredProfiles = restoreProfiles(opened.autofillProfiles)
+        restoreDeletionRequests(opened.deletionRequests)
         rememberAccountsToRestore(opened.accounts.map { RestoredAccount(identityId: $0.identityId, email: $0.email, name: $0.name) })
         let accountCount = accountsToRestore.count
-        let health = BackupHealthRecord(savedAt: opened.exportedAt, credentialIDs: restored.map(\.credentialId))
+        let health = BackupHealthRecord(savedAt: opened.exportedAt, credentialIDs: restored.map(\.credentialId), includesProfiles: true)
         try? WalletFiles.saveBackupHealth(health, environment: environment)
         refreshBackupNudge()
         notice = "Backup restored. These credentials need a new signing key before they can be presented. The Secure Enclave key was not in the backup."
             + (restoredLogins > 0 ? " \(restoredLogins) saved \(restoredLogins == 1 ? "password was" : "passwords were") restored." : "")
+            + (restoredProfiles > 0 ? " \(restoredProfiles) AutoFill \(restoredProfiles == 1 ? "profile was" : "profiles were") restored." : "")
             + (accountCount > 0 ? " Sign back in to your \(accountCount == 1 ? "Last1 ID" : "\(accountCount) Last1 IDs") on the Me tab." : "")
     }
 
@@ -1491,6 +1520,48 @@ final class WalletModel: ObservableObject {
             count += 1
         }
         return count
+    }
+
+    private var autofillStore: AutofillProfileStore {
+        AutofillProfileStore(directory: passkeyStore.environment.directory)
+    }
+
+    /// Puts AutoFill profiles from a backup file back. Returns how many.
+    private func restoreProfiles(_ profiles: [BackupAutofillProfile]) -> Int {
+        guard !profiles.isEmpty else { return 0 }
+        var book = autofillStore.loadBook()
+        book.restore(profiles.map { item in
+            NamedAutofillProfile(
+                id: item.id,
+                name: item.name,
+                profile: AutofillProfile(
+                    values: item.values,
+                    fromLast1: Set(item.fromLast1),
+                    updatedAt: item.updatedAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+                )
+            )
+        })
+        do {
+            try autofillStore.saveBook(book)
+            return profiles.count
+        } catch {
+            return 0
+        }
+    }
+
+    private func restoreDeletionRequests(_ requests: [BackupDeletionRequest]) {
+        let known = Set(deletionRequests.all().map(\.id))
+        for request in requests where !known.contains(request.id) {
+            try? deletionRequests.add(SentDeletionRequest(
+                id: request.id,
+                site: request.site,
+                law: request.law,
+                sentFrom: request.sentFrom,
+                to: request.to,
+                sentAt: Date(timeIntervalSince1970: TimeInterval(request.sentAt)),
+                dueAt: Date(timeIntervalSince1970: TimeInterval(request.dueAt))
+            ))
+        }
     }
 
     /// Restore installs a wallet only when this device does not already have one.
@@ -1604,18 +1675,22 @@ final class WalletModel: ObservableObject {
 
     private func refreshBackupNudge() {
         let health = WalletFiles.loadBackupHealth(environment)
+        let filledProfiles = autofillStore.loadBook().profiles.filter { !$0.profile.isEmpty }
         backupNudge = BackupHealth.nudge(
             savedAt: health?.savedAt,
             savedCredentialIDs: Set(health?.credentialIDs ?? []),
             currentCredentialIDs: Set(credentials.map(\.credentialId)),
             passwordsChangedAt: PasswordVault(environment: passkeyStore.environment).list()
                 .map { Int($0.updatedAt.timeIntervalSince1970) }.max(),
+            profilesChangedAt: filledProfiles.compactMap { $0.profile.updatedAt.map { Int($0.timeIntervalSince1970) } }.max(),
+            profilesMissing: !filledProfiles.isEmpty && health?.includesProfiles != true,
             now: Int(Date().timeIntervalSince1970)
         )
     }
 
     /// Erases this wallet from this iPhone: credentials, holder keys, the store
-    /// key, Face ID unlock, saved passkeys, and the backup bundle inside the app.
+    /// key, Face ID unlock, saved passkeys, sent account deletion requests, and the
+    /// backup bundle inside the app.
     /// A backup the person saved to Files stays where they put it. Used after
     /// Last1 ID account deletion (App Store guideline 5.1.1(v)) and on its own.
     func eraseWallet() {
@@ -1640,6 +1715,7 @@ final class WalletModel: ObservableObject {
             LoginIdentitySync.remove(login)
         }
         passkeyStore.reset()
+        deletionRequests.removeAll()
         DesktopPairingStore.live.removeAll()
         DesktopCenter.shared.forgetPushTokens()
         last1Accounts = []
@@ -1809,6 +1885,8 @@ enum BackupHealth {
         savedCredentialIDs: Set<String>,
         currentCredentialIDs: Set<String>,
         passwordsChangedAt: Int? = nil,
+        profilesChangedAt: Int? = nil,
+        profilesMissing: Bool = false,
         now: Int
     ) -> String? {
         guard let savedAt else {
@@ -1819,6 +1897,12 @@ enum BackupHealth {
         }
         if let passwordsChangedAt, passwordsChangedAt > savedAt {
             return "Passwords saved or changed since your last backup are not in it."
+        }
+        if profilesMissing {
+            return "Your AutoFill profiles are not in the saved backup. Save a new one to add them."
+        }
+        if let profilesChangedAt, profilesChangedAt > savedAt {
+            return "AutoFill details changed since your last backup are not in it."
         }
         if now - savedAt >= staleAfterSeconds {
             return "The saved backup is more than 30 days old."

@@ -673,6 +673,10 @@ struct BackupActions: View {
         }
     }
 
+    private var phraseWordCount: Int {
+        plainRecoveryPhrase(phrase).split(separator: " ").count
+    }
+
     private var restoreSheet: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpace.md) {
@@ -689,10 +693,21 @@ struct BackupActions: View {
                     .font(BrandFont.body)
                     .frame(minHeight: BrandSpace.tap)
                     .accessibilityIdentifier("backup.phrase")
+                HStack(spacing: BrandSpace.md) {
+                    PasteButton(payloadType: String.self) { strings in
+                        phrase = plainRecoveryPhrase(strings.first ?? "")
+                        backupError = nil
+                    }
+                    .accessibilityIdentifier("backup.phrase.paste")
+                    Text("\(phraseWordCount) of 24 words")
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .accessibilityIdentifier("backup.phrase.count")
+                }
                 Button("Restore with phrase") {
                     guard let restoreData else { return }
                     do {
-                        try model.restorePortableBackup(data: restoreData, phrase: phrase)
+                        try model.restorePortableBackup(data: restoreData, phrase: plainRecoveryPhrase(phrase))
                         self.restoreData = nil
                         phrase = ""
                         backupError = nil

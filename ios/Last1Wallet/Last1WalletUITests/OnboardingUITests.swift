@@ -37,6 +37,37 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertFalse(element(app, "credentials.list").exists)
     }
 
+    func testRecoveryPhraseCanBeCopiedAndLeft() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.word.1").waitForExistence(timeout: 5))
+        let first = recoveryWords(app)
+
+        let copy = app.buttons["recovery.copy"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        reveal(copy, in: app)
+        copy.tap()
+        XCTAssertTrue(element(app, "recovery.copied").waitForExistence(timeout: 5))
+
+        // Back from the confirm step returns to the same words.
+        app.buttons["recovery.acknowledge"].tap()
+        XCTAssertTrue(element(app, "recovery.confirm").waitForExistence(timeout: 5))
+        app.buttons["setup.back"].tap()
+        XCTAssertTrue(element(app, "recovery.word.1").waitForExistence(timeout: 5))
+        XCTAssertEqual(recoveryWords(app), first)
+
+        // Back from the words returns to the welcome screen with no wallet.
+        app.buttons["setup.back"].tap()
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["backup.restore"].exists)
+        XCTAssertFalse(element(app, "credentials.list").exists)
+
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.word.1").waitForExistence(timeout: 5))
+        XCTAssertNotEqual(recoveryWords(app), first)
+    }
+
     func testWrongWordsDoNotFinishSetup() {
         let app = launch()
         XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
@@ -253,6 +284,10 @@ final class OnboardingUITests: XCTestCase {
             XCTAssertFalse(app.staticTexts[phrase].exists, phrase)
             XCTAssertFalse(app.buttons[phrase].exists, phrase)
         }
+    }
+
+    private func recoveryWords(_ app: XCUIApplication) -> [String] {
+        (1...24).map { element(app, "recovery.word.\($0)").label }
     }
 
     private func assertConfirmationPositions(_ app: XCUIApplication) {
