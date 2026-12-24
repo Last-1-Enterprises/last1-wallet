@@ -97,7 +97,7 @@ async function pair(context, id) {
   await page.close();
 }
 
-// The L1 button sits inside the field's right edge, in a closed shadow root
+// The Last1 logo button sits inside the field's right edge, in a closed shadow root
 // the test can't query, so it taps by position until the phone is asked.
 async function askFromField(page, selector, last1) {
   const before = last1.state.requests.size;

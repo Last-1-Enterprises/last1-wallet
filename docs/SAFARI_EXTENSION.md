@@ -1,6 +1,6 @@
 # Last1 Wallet Safari extension (iPhone)
 
-The wallet app carries a Safari web extension, `Last1SafariExtension` (`app.last1.wallet.safari`). In Safari it puts a small L1 button in login and signup fields:
+The wallet app carries a Safari web extension, `Last1SafariExtension` (`app.last1.wallet.safari`). In Safari it puts a small Last1 logo button in login and signup fields:
 
 - **Login forms:** lists the logins saved for this site and fills the one picked, after Face ID.
 - **Signup forms:** fills the person's details from their AutoFill profile (after Face ID), offers a relay email address, and suggests a strong password.
