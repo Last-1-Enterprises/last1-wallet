@@ -94,6 +94,59 @@ final class BatchIssuanceAppTests: XCTestCase {
         XCTAssertEqual(model.identityCopiesUnused, batch.copies.count - 1)
     }
 
+    func testSignInDownloadsTheCredentialOnlyWhenTheAccountHasNone() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        XCTAssertTrue(model.shouldDownloadCredential(requested: false, identityId: "account-a"))
+        XCTAssertFalse(model.shouldDownloadCredential(requested: false, identityId: nil))
+        XCTAssertTrue(model.shouldDownloadCredential(requested: true, identityId: nil))
+
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareMLDSA65Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+        await model.downloadIdentityCredential(
+            bearer: "session-token",
+            owner: IdentityBatchOwner(identityId: "account-a", label: "a@example.test"),
+            trust: TrustStore(keysByIssuer: [origin: [issuerJWK]]),
+            transport: IssuingTransport(issuer: issuer, origin: origin)
+        )
+        XCTAssertNotNil(model.activeIdentityBatch)
+        XCTAssertFalse(model.shouldDownloadCredential(requested: false, identityId: "account-a"))
+        XCTAssertTrue(model.shouldDownloadCredential(requested: false, identityId: "account-b"))
+        XCTAssertTrue(model.shouldDownloadCredential(requested: true, identityId: "account-a"))
+    }
+
+    func testSignInDoesNotDuplicateACredentialSavedBeforeAccounts() async throws {
+        let model = WalletModel(environment: environment)
+        try model.completeRecovery(phrase: try generateRecoveryPhrase())
+        let origin = "https://auth.last1.id"
+        let issuer = SoftwareMLDSA65Key()
+        var issuerJWK = issuer.publicJWK
+        issuerJWK.kid = jwkThumbprint(issuerJWK)
+        await model.downloadIdentityCredential(
+            bearer: "session-token",
+            trust: TrustStore(keysByIssuer: [origin: [issuerJWK]]),
+            transport: IssuingTransport(issuer: issuer, origin: origin)
+        )
+        XCTAssertNotNil(model.activeIdentityBatch)
+        XCTAssertFalse(model.shouldDownloadCredential(requested: false, identityId: "account-a"))
+    }
+
+    func testOnlyMultipleAccountsUseAPrivateSignInWindow() {
+        let model = WalletModel(environment: environment)
+        func account(_ id: String) -> Last1Account {
+            Last1Account(identityId: id, email: nil, name: nil, rpID: "auth.last1.id", credentialID: Data(id.utf8), linkedAt: Date())
+        }
+        XCTAssertFalse(model.usesPrivateSignInWindow(addingAccount: true))
+        XCTAssertFalse(model.usesPrivateSignInWindow(addingAccount: false))
+        model.last1Accounts = [account("a")]
+        XCTAssertTrue(model.usesPrivateSignInWindow(addingAccount: true))
+        XCTAssertFalse(model.usesPrivateSignInWindow(addingAccount: false))
+        model.last1Accounts = [account("a"), account("b")]
+        XCTAssertTrue(model.usesPrivateSignInWindow(addingAccount: false))
+    }
+
     func testIdentityClaimsOmitPaidDigitalContent() async throws {
         let model = WalletModel(environment: environment)
         try model.completeRecovery(phrase: try generateRecoveryPhrase())
