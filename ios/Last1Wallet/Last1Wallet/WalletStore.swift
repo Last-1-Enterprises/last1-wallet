@@ -504,6 +504,8 @@ struct StatusCacheRecord: Codable {
 struct BackupHealthRecord: Codable, Equatable {
     var savedAt: Int
     var credentialIDs: [String]
+    /// Missing in records written before backups carried AutoFill profiles.
+    var includesProfiles: Bool?
 }
 
 enum BackupKeyStore {

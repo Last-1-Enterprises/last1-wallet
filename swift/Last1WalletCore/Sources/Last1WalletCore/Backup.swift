@@ -225,12 +225,56 @@ public struct BackupAccount: Equatable, Sendable {
     }
 }
 
+/// One named AutoFill profile (name, contact and address details).
+/// Older apps that open a file with profiles ignore them.
+public struct BackupAutofillProfile: Equatable, Sendable {
+    public var id: String
+    public var name: String
+    /// Keyed by the app's field name, so new fields need no format change.
+    public var values: [String: String]
+    /// Field names whose value came from the Last1 ID sign-in.
+    public var fromLast1: [String]
+    public var updatedAt: Int?
+
+    public init(id: String, name: String, values: [String: String], fromLast1: [String] = [], updatedAt: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.values = values
+        self.fromLast1 = fromLast1
+        self.updatedAt = updatedAt
+    }
+}
+
+/// An account deletion request the person sent to a site.
+/// Older apps that open a file with requests ignore them.
+public struct BackupDeletionRequest: Equatable, Sendable {
+    public var id: String
+    public var site: String
+    public var law: String
+    public var sentFrom: String
+    public var to: String
+    public var sentAt: Int
+    public var dueAt: Int
+
+    public init(id: String, site: String, law: String, sentFrom: String, to: String, sentAt: Int, dueAt: Int) {
+        self.id = id
+        self.site = site
+        self.law = law
+        self.sentFrom = sentFrom
+        self.to = to
+        self.sentAt = sentAt
+        self.dueAt = dueAt
+    }
+}
+
 /// Everything a version 2 file holds once it is opened.
 public struct PortableBackupContents: Equatable, Sendable {
     public var exportedAt: Int
     public var credentials: [BackupCredential]
     public var logins: [BackupLogin]
     public var accounts: [BackupAccount] = []
+    public var autofillProfiles: [BackupAutofillProfile] = []
+    public var deletionRequests: [BackupDeletionRequest] = []
 }
 
 public let portableBackupVersion = 2
@@ -252,6 +296,8 @@ public func exportPortableBackup(
     credentials: [BackupCredential],
     logins: [BackupLogin] = [],
     accounts: [BackupAccount] = [],
+    autofillProfiles: [BackupAutofillProfile] = [],
+    deletionRequests: [BackupDeletionRequest] = [],
     exportedAt: Int,
     walletID: String,
     key: BackupKey,
@@ -269,7 +315,15 @@ public func exportPortableBackup(
     if let passkeyWrap, passkeyWrap.walletID != walletID {
         throw WalletError(code: "malformed", message: "The passkey wrap is for a different wallet.")
     }
-    let plaintext = try portablePlaintext(credentials: credentials, logins: logins, accounts: accounts, exportedAt: exportedAt, walletID: walletID)
+    let plaintext = try portablePlaintext(
+        credentials: credentials,
+        logins: logins,
+        accounts: accounts,
+        autofillProfiles: autofillProfiles,
+        deletionRequests: deletionRequests,
+        exportedAt: exportedAt,
+        walletID: walletID
+    )
     if containsPrivateKey(plaintext) {
         throw WalletError(code: "export_forbidden", message: "backup plaintext contained a private key")
     }
@@ -337,11 +391,27 @@ public func openPortableBackup(bundle: PortableBackup, key: BackupKey, walletID:
         }
         accounts = try rows.map(parseBackupAccount)
     }
+    var autofillProfiles: [BackupAutofillProfile] = []
+    if let raw = parsed["autofillProfiles"] {
+        guard let rows = raw as? [Any] else {
+            throw WalletError(code: "malformed", message: "backup payload is invalid")
+        }
+        autofillProfiles = try rows.map(parseBackupAutofillProfile)
+    }
+    var deletionRequests: [BackupDeletionRequest] = []
+    if let raw = parsed["deletionRequests"] {
+        guard let rows = raw as? [Any] else {
+            throw WalletError(code: "malformed", message: "backup payload is invalid")
+        }
+        deletionRequests = try rows.map(parseBackupDeletionRequest)
+    }
     return PortableBackupContents(
         exportedAt: exportedAt,
         credentials: try rows.map(parseBackupCredential),
         logins: logins,
-        accounts: accounts
+        accounts: accounts,
+        autofillProfiles: autofillProfiles,
+        deletionRequests: deletionRequests
     )
 }
 
@@ -457,7 +527,15 @@ private func backupPlaintext(credentials: [BackupCredential], exportedAt: Int) t
     ]
 }
 
-private func portablePlaintext(credentials: [BackupCredential], logins: [BackupLogin], accounts: [BackupAccount], exportedAt: Int, walletID: String) throws -> [String: Any] {
+private func portablePlaintext(
+    credentials: [BackupCredential],
+    logins: [BackupLogin],
+    accounts: [BackupAccount],
+    autofillProfiles: [BackupAutofillProfile],
+    deletionRequests: [BackupDeletionRequest],
+    exportedAt: Int,
+    walletID: String
+) throws -> [String: Any] {
     var object: [String: Any] = [
         "v": portableBackupVersion,
         "exportedAt": exportedAt,
@@ -471,7 +549,66 @@ private func portablePlaintext(credentials: [BackupCredential], logins: [BackupL
     if !accounts.isEmpty {
         object["accounts"] = accounts.map(accountObject)
     }
+    if !autofillProfiles.isEmpty {
+        object["autofillProfiles"] = autofillProfiles.map(autofillProfileObject)
+    }
+    if !deletionRequests.isEmpty {
+        object["deletionRequests"] = deletionRequests.map(deletionRequestObject)
+    }
     return object
+}
+
+private func autofillProfileObject(_ profile: BackupAutofillProfile) -> [String: Any] {
+    var object: [String: Any] = [
+        "id": profile.id,
+        "name": profile.name,
+        "values": profile.values,
+        "fromLast1": profile.fromLast1,
+    ]
+    if let updatedAt = profile.updatedAt { object["updatedAt"] = updatedAt }
+    return object
+}
+
+private func parseBackupAutofillProfile(_ value: Any) throws -> BackupAutofillProfile {
+    guard let object = value as? [String: Any],
+          let id = object["id"] as? String, !id.isEmpty,
+          let name = object["name"] as? String,
+          let values = object["values"] as? [String: String] else {
+        throw WalletError(code: "malformed", message: "backup payload is invalid")
+    }
+    return BackupAutofillProfile(
+        id: id,
+        name: name,
+        values: values,
+        fromLast1: object["fromLast1"] as? [String] ?? [],
+        updatedAt: intValue(object["updatedAt"])
+    )
+}
+
+private func deletionRequestObject(_ request: BackupDeletionRequest) -> [String: Any] {
+    [
+        "id": request.id,
+        "site": request.site,
+        "law": request.law,
+        "sentFrom": request.sentFrom,
+        "to": request.to,
+        "sentAt": request.sentAt,
+        "dueAt": request.dueAt,
+    ]
+}
+
+private func parseBackupDeletionRequest(_ value: Any) throws -> BackupDeletionRequest {
+    guard let object = value as? [String: Any],
+          let id = object["id"] as? String, !id.isEmpty,
+          let site = object["site"] as? String, !site.isEmpty,
+          let law = object["law"] as? String,
+          let sentFrom = object["sentFrom"] as? String,
+          let to = object["to"] as? String,
+          let sentAt = intValue(object["sentAt"]),
+          let dueAt = intValue(object["dueAt"]) else {
+        throw WalletError(code: "malformed", message: "backup payload is invalid")
+    }
+    return BackupDeletionRequest(id: id, site: site, law: law, sentFrom: sentFrom, to: to, sentAt: sentAt, dueAt: dueAt)
 }
 
 private func accountObject(_ account: BackupAccount) -> [String: Any] {

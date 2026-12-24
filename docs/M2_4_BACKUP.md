@@ -6,7 +6,7 @@ The 24-word phrase is still the primary recovery method. Face ID unlock on this 
 
 Save backup to Files writes a version 2 bundle through the system file exporter. The user picks the folder, including a folder in iCloud Drive. The app does not write to CloudKit on its own.
 
-The file holds the credential records, the export time, and any passwords the person saved for other sites (`logins`: site, username, password, created and updated times). Logins are inside the sealed plaintext, never in the outer JSON, and the field is left out when there are none. An older app that opens a file with `logins` ignores them. Restore puts them back in the password vault and the QuickType bar. It also lists the Last1 ID accounts the wallet was signed in to (`accounts`: identity id, and email and name when known), with the same rules: inside the sealed plaintext, left out when empty, ignored by older apps. Account passkeys stay on the old iPhone, so a restore shows each account on the Me tab with a Sign in button until it is signed in again. It does not hold a Secure Enclave private key. Those keys cannot be exported. A restored credential is marked `needs re-issue` and `present` fails until a new credential is issued to a new holder key.
+The file holds the credential records, the export time, and any passwords the person saved for other sites (`logins`: site, username, password, created and updated times). Logins are inside the sealed plaintext, never in the outer JSON, and the field is left out when there are none. An older app that opens a file with `logins` ignores them. Restore puts them back in the password vault and the QuickType bar. It also lists the Last1 ID accounts the wallet was signed in to (`accounts`: identity id, and email and name when known), with the same rules: inside the sealed plaintext, left out when empty, ignored by older apps. Account passkeys stay on the old iPhone, so a restore shows each account on the Me tab with a Sign in button until it is signed in again. It also holds the filled AutoFill profiles (`autofillProfiles`) and the account deletion requests the person sent (`deletionRequests`), with the same rules. Restore keeps any filled profile already on the device. It does not hold a Secure Enclave private key. Those keys cannot be exported. A restored credential is marked `needs re-issue` and `present` fails until a new credential is issued to a new holder key.
 
 The file is sealed with the backup key from the recovery phrase (the 64-byte BIP-39 seed). HKDF-SHA256 info for this file is `last1-wallet-backup-v2`. The version 1 on-device bundle still uses `last1-wallet-backup-v1`. AES-GCM additional data is the format name `last1-wallet-backup`, the version `2` as a big-endian integer, and the wallet id. Opening the file for a different wallet id fails authentication. A changed ciphertext fails the same way.
 
@@ -20,7 +20,7 @@ The phrase opens the file. A backup saved with an older passkey wrap still opens
 
 ## Backup nudge
 
-The credential list says when no file has been saved, when a stored credential was added after the last save, or when the last save is 30 days old or older. `BackupHealth.staleAfterSeconds` is that threshold.
+The credential list says when no file has been saved, when a stored credential was added after the last save, when passwords or AutoFill profiles changed after it, when the saved file is from a version that left AutoFill profiles out, or when the last save is 30 days old or older. `BackupHealth.staleAfterSeconds` is that threshold.
 
 ## Status refresh
 

@@ -91,6 +91,10 @@ struct DeletionRequestLog: Sendable {
         try write(all().filter { $0.site != site })
     }
 
+    func removeAll() {
+        try? FileManager.default.removeItem(at: url)
+    }
+
     private func write(_ requests: [SentDeletionRequest]) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Self.encoder.encode(requests).write(to: url, options: [.atomic, .completeFileProtection])
