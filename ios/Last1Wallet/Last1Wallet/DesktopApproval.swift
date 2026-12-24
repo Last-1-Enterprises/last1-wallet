@@ -311,13 +311,30 @@ final class DesktopCenter: NSObject, ObservableObject {
         deviceToken = data.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Asks once for notifications, after the first pairing.
-    func askForNotifications() {
+    /// Asks for notifications (iOS shows the question once). False when they're off.
+    private func askForNotifications() async -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
-            Task { @MainActor in UIApplication.shared.registerForRemoteNotifications() }
+        let granted = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { @Sendable granted, _ in
+                done.resume(returning: granted)
+            }
         }
+        if granted { UIApplication.shared.registerForRemoteNotifications() }
+        return granted
+    }
+
+    /// After pairing: asks for notifications, waits for iOS to hand over the
+    /// push token, and sends it to Last1 ID. The token arrives a moment after
+    /// the person allows notifications, so sending it straight away would find
+    /// none and the phone would never be told about a login request.
+    /// False when notifications are off.
+    func turnOnNotifications(_ client: DesktopClient, account: Last1Account) async -> Bool {
+        guard await askForNotifications() else { return false }
+        for _ in 0..<40 where deviceToken == nil {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        await sendPushTokenIfNeeded(client, account: account)
+        return true
     }
 
     /// Registers again on launch when notifications were allowed before.
@@ -329,10 +346,18 @@ final class DesktopCenter: NSObject, ObservableObject {
         }
     }
 
-    /// Sends the push token for this account if it changed. Needs a signed request.
+    /// What was last sent for an account. Last1 ID keeps the token on each
+    /// pairing, so a newly paired computer needs it sent again.
+    static func pushMarker(identityId: String, token: String, pairingIDs: [String]) -> String {
+        "\(identityId):\(token):\(pushEnvironment):\(pairingIDs.sorted().joined(separator: ","))"
+    }
+
+    /// Sends the push token for this account if it, or the paired computers,
+    /// changed. Needs a signed request.
     func sendPushTokenIfNeeded(_ client: DesktopClient, account: Last1Account) async {
         guard let token = deviceToken else { return }
-        let marker = "\(account.identityId):\(token):\(Self.pushEnvironment)"
+        let paired = DesktopPairingStore.live.all().filter { $0.identityId == account.identityId }.map(\.id)
+        let marker = Self.pushMarker(identityId: account.identityId, token: token, pairingIDs: paired)
         var sent = UserDefaults.standard.stringArray(forKey: sentTokenKey) ?? []
         guard !sent.contains(marker) else { return }
         do {

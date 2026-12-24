@@ -14,6 +14,7 @@ struct DesktopPairSheet: View {
     @State private var working = false
     @State private var message: String?
     @State private var done = false
+    @State private var notificationsOff = false
 
     private var account: Last1Account? {
         if model.last1Accounts.count == 1 { return model.last1Accounts.first }
@@ -34,6 +35,13 @@ struct DesktopPairSheet: View {
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.mutedForeground)
                     .fixedSize(horizontal: false, vertical: true)
+                if notificationsOff {
+                    Text("Notifications are off, so this iPhone won't tell you when the computer asks. Turn them on in Settings > Apps > Last1 Wallet, or open Me > Computers > Check login requests within two minutes.")
+                        .font(BrandFont.subheadline)
+                        .foregroundStyle(BrandColor.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("desktop.pair.notificationsOff")
+                }
                 if model.last1Accounts.isEmpty {
                     Text("Sign in to Last1 ID on the Me tab first.")
                         .font(BrandFont.subheadline)
@@ -87,8 +95,7 @@ struct DesktopPairSheet: View {
             _ = try await DesktopPairingFlow.pair(link: link, account: account, client: client)
             message = nil
             done = true
-            DesktopCenter.shared.askForNotifications()
-            await DesktopCenter.shared.sendPushTokenIfNeeded(client, account: account)
+            notificationsOff = !(await DesktopCenter.shared.turnOnNotifications(client, account: account))
         } catch {
             message = passkeyFlowMessage(error, fallback: "This computer could not be paired. Show a new QR on it and scan again.")
         }

@@ -114,6 +114,19 @@ final class DesktopApprovalTests: XCTestCase {
         XCTAssertEqual(DesktopRequest.open(save, pairing: pairing(key), now: now)?.kind, .save(username: "bob", password: "pw-from-test"))
     }
 
+    @MainActor
+    func testANewlyPairedComputerNeedsThePushTokenAgain() {
+        let one = DesktopCenter.pushMarker(identityId: "me", token: "ab", pairingIDs: ["p1"])
+        XCTAssertEqual(DesktopCenter.pushMarker(identityId: "me", token: "ab", pairingIDs: ["p1"]), one)
+        XCTAssertNotEqual(DesktopCenter.pushMarker(identityId: "me", token: "ab", pairingIDs: ["p1", "p2"]), one)
+        XCTAssertNotEqual(DesktopCenter.pushMarker(identityId: "me", token: "cd", pairingIDs: ["p1"]), one)
+        XCTAssertEqual(
+            DesktopCenter.pushMarker(identityId: "me", token: "ab", pairingIDs: ["p2", "p1"]),
+            DesktopCenter.pushMarker(identityId: "me", token: "ab", pairingIDs: ["p1", "p2"])
+        )
+        XCTAssertTrue(one.hasPrefix("me:"))
+    }
+
     func testRepliesAreBoundToTheirRequest() throws {
         let key = SymmetricKey(size: .bits256)
         let at = Date().timeIntervalSince1970 * 1000

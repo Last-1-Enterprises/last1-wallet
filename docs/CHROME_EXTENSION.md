@@ -16,7 +16,8 @@ along and can't read them. Protocol: `docs/DESKTOP_APPROVAL.md` in last1.id.
   never from the page) and, after Face ID, sends back the saved login for that
   site only.
 - **Save.** After signing in with a login the phone doesn't have, Chrome offers
-  to save it; the phone asks for Face ID before storing it.
+  to save it; the phone asks for Face ID before storing it. Chrome says it is
+  waiting for the iPhone, then that the login is saved, or offers Try again.
 - **Strong passwords** are made in the browser.
 - Signup details and relay addresses stay iPhone-only for now.
 
@@ -60,6 +61,8 @@ and pick `browser/chrome/dist`.
   backup. Erase this wallet removes them.
 - Push: `aps-environment` is in the app's entitlements. Last1 ID sends
   "Login request" with the team APNs key when `APNS_*` is set on the server.
+  The wallet sends its push token after pairing, once iOS hands it over, and
+  again when another computer is paired (the server keeps it per pairing).
 
 ## Limits
 

@@ -11,6 +11,7 @@ struct PasswordsView: View {
     @State private var choosingCSV = false
     @State private var csvImport: IdentifiedBatch?
     @State private var csvError: String?
+    @ObservedObject private var desktop = DesktopCenter.shared
 
     private var shown: [LoginRecord] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -111,6 +112,11 @@ struct PasswordsView: View {
             }
         }
         .onAppear(perform: reload)
+        // A login saved from Chrome is approved in a sheet over this screen,
+        // and closing a sheet doesn't call onAppear.
+        .onChange(of: desktop.showRequests) { _, showing in
+            if !showing { reload() }
+        }
     }
 
     private func reload() {

@@ -66,6 +66,8 @@
   let banner = null;
   let current = null; // { field, info }
 
+  const WAITING = "Approve this on your iPhone within 2 minutes. No alert? Open Last1 Wallet, then Me > Computers > Check login requests.";
+
   function place(node, field, below) {
     const rect = field.getBoundingClientRect();
     const top = window.scrollY + (below ? rect.bottom + 4 : rect.top + (rect.height - 26) / 2);
@@ -174,7 +176,10 @@
 
   async function fillLogin(info, id) {
     closeMenu();
+    // Chrome asks the iPhone, which can take a while; Safari has Face ID right here.
+    if (id === "phone") showBanner(WAITING, []);
     const reply = await ask({ action: "password", id });
+    if (id === "phone") closeBanner();
     const fields = F.describe(current.field).fields;
     const user = F.usernameField(fields);
     if (user && reply.username) F.setValue(user.el, reply.username);
@@ -234,7 +239,7 @@
 
   async function offerSave(login) {
     if (!login || !login.password) return;
-    const state = (await ask({ action: "exists", username: login.username, password: login.password })).state;
+    const { state, phone } = await ask({ action: "exists", username: login.username, password: login.password });
     if (state === "same") return;
     const who = login.username ? ` for ${login.username}` : "";
     const text = state === "changed"
@@ -245,13 +250,32 @@
       {
         label: state === "changed" ? "Update" : "Save",
         primary: true,
-        action: async () => {
-          await ask({ action: "save", username: login.username, password: login.password });
-          send({ action: "forget" });
-        },
+        action: () => (phone ? saveOnPhone(login) : save(login)),
       },
     ]);
   }
+
+  async function save(login) {
+    await ask({ action: "save", username: login.username, password: login.password });
+    send({ action: "forget" });
+  }
+
+  // Chrome: nothing is saved until the person approves it on their iPhone.
+  async function saveOnPhone(login) {
+    showBanner(`${WAITING} The login isn't saved until you do.`, []);
+    try {
+      await save(login);
+    } catch (error) {
+      showBanner((error && error.message) || "Last1 Wallet couldn't save that.", [
+        { label: "Not now", action: () => send({ action: "forget" }) },
+        { label: "Try again", primary: true, action: () => saveOnPhone(login) },
+      ]);
+      return;
+    }
+    showBanner("Saved in Last1 Wallet on your iPhone.", [{ label: "OK", primary: true }]);
+  }
+
+  function closeBanner() { if (banner) { banner.remove(); banner = null; } }
 
   function showBanner(text, buttons) {
     ensureHost();
@@ -263,8 +287,7 @@
     for (const spec of buttons) {
       const node = el("button", spec.primary ? "primary" : "secondary", spec.label);
       onTap(node, async () => {
-        banner.remove();
-        banner = null;
+        closeBanner();
         try { if (spec.action) await spec.action(); } catch (error) { showError(error); }
       });
       row.appendChild(node);
