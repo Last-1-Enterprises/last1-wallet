@@ -51,6 +51,15 @@ final class WalletModel: ObservableObject {
     /// Accounts a restored backup was signed in to that are not signed in here yet.
     @Published var accountsToRestore: [RestoredAccount] = []
 
+    /// Daily encrypted backup to the person's own iCloud. See AutomaticBackup.swift.
+    @Published var automaticBackup: AutomaticBackupRecord?
+    @Published var automaticBackupProblem: AutomaticBackupProblem?
+    @Published var automaticBackupInFlight = false
+    /// Recovery pieces: this wallet's own key, and pieces kept for others. See Recovery.swift.
+    @Published private(set) var recovery = RecoveryState()
+    var backupFolder: any BackupFolder = ICloudBackupFolder()
+    var backupDefaults: UserDefaults = .standard
+
     let environment: WalletEnvironment
     let passkeyStore: PasskeyStore
     var deletionRequests: DeletionRequestLog
@@ -72,6 +81,9 @@ final class WalletModel: ObservableObject {
     /// sign-in finished from the emailed link (which returns through the
     /// universal link, not the sheet) still downloads the credential.
     private var issuanceRequested = false
+    /// Set while a restore signs in only to fetch Last1 ID's recovery piece.
+    /// That sign-in links nothing and downloads no credential.
+    private var recoverySignIn: (@MainActor (Result<String, Error>) async -> Void)?
     /// Tests replace the token exchange. The default verifies the id_token against the pinned ML-DSA key.
     var redeemAuthorization: (@MainActor (String, OAuthPending) async -> Void)?
     private var records: CredentialRecordStore?
@@ -134,6 +146,7 @@ final class WalletModel: ObservableObject {
         authorizationMessage = nil
         issuanceInFlight = true
         issuanceRequested = true
+        recoverySignIn = nil
         startIssuerAuthorization(privateWindow: usesPrivateSignInWindow(addingAccount: false))
     }
 
@@ -148,8 +161,33 @@ final class WalletModel: ObservableObject {
         last1PasskeyMessage = nil
         authorizationMessage = nil
         issuanceRequested = false
+        recoverySignIn = nil
         accountSignInInFlight = true
         startIssuerAuthorization(privateWindow: usesPrivateSignInWindow(addingAccount: true))
+    }
+
+    /// Signs in during a restore, before there is a wallet, and hands back
+    /// Last1 ID's piece for this backup. The bearer is used once, not stored.
+    func signInForRecoveryPiece(setName: String, done: @escaping @MainActor (Result<String, Error>) -> Void) {
+        authorizationMessage = nil
+        issuanceRequested = false
+        recoverySignIn = { result in
+            do {
+                done(.success(try await RecoveryClient.release(setName: setName, bearer: try result.get())))
+            } catch {
+                done(.failure(error))
+            }
+        }
+        startIssuerAuthorization(privateWindow: false)
+    }
+
+    /// Leaving the restore screen drops the sign-in, so an emailed link opened
+    /// later can't finish it as a normal sign-in and link a passkey.
+    func cancelRecoverySignIn() {
+        guard recoverySignIn != nil else { return }
+        recoverySignIn = nil
+        authorization.clear()
+        closeIssuerSheet()
     }
 
     /// Sign-in shares Safari's cookies, so someone already signed in to Google
@@ -244,11 +282,12 @@ final class WalletModel: ObservableObject {
                 issuanceInFlight = true
             }
             let hook = redeemAuthorization
+            let forRecovery = recoverySignIn != nil
             Task { @MainActor in
                 if let hook {
                     await hook(code, pending)
                 } else {
-                    await self.redeemLive(code: code, pending: pending)
+                    await self.redeemLive(code: code, pending: pending, forRecovery: forRecovery)
                 }
             }
         }
@@ -302,7 +341,7 @@ final class WalletModel: ObservableObject {
         open?.cancel()
     }
 
-    private func redeemLive(code: String, pending: OAuthPending) async {
+    private func redeemLive(code: String, pending: OAuthPending, forRecovery: Bool) async {
         do {
             let pins = try TrustStore.bundled().oauthKeys
             let tokens = try await fetchOAuthTokens(
@@ -320,8 +359,15 @@ final class WalletModel: ObservableObject {
                 nonce: pending.nonce,
                 now: Int(Date().timeIntervalSince1970)
             )
-            authorizationReturned = true
             authorizationMessage = nil
+            if forRecovery {
+                // Nil when the person left the restore screen meanwhile.
+                let handler = recoverySignIn
+                recoverySignIn = nil
+                await handler?(.success(tokens.accessToken))
+                return
+            }
+            authorizationReturned = true
             let requested = issuanceRequested
             issuanceRequested = false
             // Ask Last1 ID which account signed in, so the credential is kept
@@ -1169,11 +1215,14 @@ final class WalletModel: ObservableObject {
         guard let walletID = currentWalletID() else {
             throw WalletError(code: "not_found", message: "The wallet is not open.")
         }
+        // Every file carries the recovery wrap, so pieces set up later, or a
+        // move from this iPhone, can open it.
+        try ownRecovery()
         let seed = try BackupKeyStore.load(service: environment.backupService)
         let rows = try credentials.map(backupCredential(from:))
         // Saved passwords go inside the same sealed file, so the 24-word
         // phrase brings them back on a new iPhone.
-        let logins = PasswordVault(environment: passkeyStore.environment).allWithPasswords().map { item in
+        let logins = try PasswordVault(environment: passkeyStore.environment).allWithPasswords().map { item in
             BackupLogin(
                 site: item.record.site,
                 username: item.record.username,
@@ -1212,6 +1261,7 @@ final class WalletModel: ObservableObject {
             accounts: accounts,
             autofillProfiles: profiles,
             deletionRequests: requests,
+            recovery: recovery,
             exportedAt: Int(Date().timeIntervalSince1970),
             walletID: walletID,
             key: .bip39Seed(seed)
@@ -1439,6 +1489,7 @@ final class WalletModel: ObservableObject {
         identityBatches = try store.loadBatches()
         batchOwners = store.loadBatchOwners()
         receivedEvents = store.loadReceivedEvents()
+        recovery = try store.loadRecovery()
         records = store
         keyBackend = KeyBackend(rawValue: record.keyBackend) ?? SecureEnclaveKeyStore.backend
         if !Self.batchIssuanceInFlight(service: environment.holderService) {
@@ -1452,13 +1503,15 @@ final class WalletModel: ObservableObject {
         faceIDUnlockEnabled = WalletFiles.deviceUnlockWrapExists(environment)
         reloadSavedPasskeys()
         stage = .ready
+        loadAutomaticBackupRecord()
         refreshBackupNudge()
         #if DEBUG
         DebugDemoData.seedIfNeeded(self)
         #endif
     }
 
-    private func restorePortableBackup(data: Data, seed: Data) throws {
+    /// The seed comes from the 24 words or from two recovery pieces.
+    func restorePortableBackup(data: Data, seed: Data) throws {
         try refuseRestoreOverExistingWallet()
         guard seed.count == 64 else {
             throw WalletError(code: "malformed", message: "backup seed must be 64 bytes")
@@ -1489,6 +1542,11 @@ final class WalletModel: ObservableObject {
             )
         }
         try installRestoredWallet(seed: seed, walletID: expected, credentials: restored)
+        // Keeps the same recovery key, so pieces already given out stay good.
+        var lostPieces = false
+        if let recovery = opened.recovery {
+            do { try saveRecovery(recovery) } catch { lostPieces = true }
+        }
         let restoredLogins = restoreLogins(opened.logins)
         let restoredProfiles = restoreProfiles(opened.autofillProfiles)
         restoreDeletionRequests(opened.deletionRequests)
@@ -1501,6 +1559,9 @@ final class WalletModel: ObservableObject {
             + (restoredLogins > 0 ? " \(restoredLogins) saved \(restoredLogins == 1 ? "password was" : "passwords were") restored." : "")
             + (restoredProfiles > 0 ? " \(restoredProfiles) AutoFill \(restoredProfiles == 1 ? "profile was" : "profiles were") restored." : "")
             + (accountCount > 0 ? " Sign back in to your \(accountCount == 1 ? "Last1 ID" : "\(accountCount) Last1 IDs") on the Me tab." : "")
+        if lostPieces {
+            notice?.append(" Your recovery pieces could not be kept. Set them up again on the Me tab, under Recovery.")
+        }
     }
 
     /// Puts saved passwords from a backup file back in the vault and the
@@ -1600,6 +1661,7 @@ final class WalletModel: ObservableObject {
             let store = try CredentialRecordStore(environment: environment)
             let loaded = try store.load()
             let batches = try store.loadBatches()
+            recovery = try store.loadRecovery()
             records = store
             credentials = loaded
             identityBatches = batches
@@ -1657,6 +1719,14 @@ final class WalletModel: ObservableObject {
         }
     }
 
+    func saveRecovery(_ state: RecoveryState) throws {
+        guard let records else {
+            throw WalletError(code: "store_unreadable", message: "Unlock the wallet first.")
+        }
+        try records.saveRecovery(state)
+        recovery = state
+    }
+
     /// Keeps one account's received events in the encrypted store.
     func saveReceivedEvents(_ saved: SavedReceivedEvents, account: String) throws {
         guard let records else {
@@ -1673,7 +1743,11 @@ final class WalletModel: ObservableObject {
         try? records?.saveReceivedEvents(receivedEvents)
     }
 
-    private func refreshBackupNudge() {
+    func refreshBackupNudge() {
+        if automaticBackupEnabled, automaticBackup?.coversReminder(now: Date()) == true {
+            backupNudge = nil
+            return
+        }
         let health = WalletFiles.loadBackupHealth(environment)
         let filledProfiles = autofillStore.loadBook().profiles.filter { !$0.profile.isEmpty }
         backupNudge = BackupHealth.nudge(
@@ -1691,7 +1765,7 @@ final class WalletModel: ObservableObject {
     /// Erases this wallet from this iPhone: credentials, holder keys, the store
     /// key, Face ID unlock, saved passkeys, sent account deletion requests, and the
     /// backup bundle inside the app.
-    /// A backup the person saved to Files stays where they put it. Used after
+    /// Backups in Files and iCloud stay where they are. Used after
     /// Last1 ID account deletion (App Store guideline 5.1.1(v)) and on its own.
     func eraseWallet() {
         records = nil
@@ -1703,6 +1777,7 @@ final class WalletModel: ObservableObject {
         authorization = OAuthAuthorization()
         webAuth = nil
         issuanceRequested = false
+        recoverySignIn = nil
         issuanceInFlight = false
         authorizationReturned = false
 
@@ -1731,11 +1806,14 @@ final class WalletModel: ObservableObject {
         identityBatches = []
         batchOwners = [:]
         receivedEvents = [:]
+        recovery = RecoveryState()
         selectedIdentityAccount = nil
         savedPasskeys = []
         faceIDUnlockEnabled = false
         unlockMessage = nil
         backupNudge = nil
+        automaticBackup = nil
+        automaticBackupProblem = nil
         statusMessage = nil
         passkeyListMessage = nil
         authorizationMessage = nil
@@ -1745,6 +1823,34 @@ final class WalletModel: ObservableObject {
         verifierRequestQR = ""
         verifierRequestCode = ""
         verifierRequestExpiresAt = nil
+        notice = nil
+        stage = .onboarding
+    }
+
+    /// True when iOS copied this app from another iPhone: the in-app bundle came
+    /// along, but the store and every key stayed on the old iPhone. There is
+    /// nothing here to open, so restoring over it loses nothing.
+    var movedFromAnotherIPhone: Bool {
+        stage == .needsRecovery
+            && WalletFiles.readSetup(environment) == .missing
+            && !WalletFiles.databaseExists(environment)
+            && WalletFiles.backupExists(environment)
+            && !WalletFiles.recordKeyExists(environment)
+            && !WalletFiles.deviceUnlockWrapExists(environment)
+            && !BackupKeyStore.exists(service: environment.backupService)
+            && holderKeyCount(service: environment.holderService) == 0
+    }
+
+    /// Goes to the welcome screen on a moved iPhone, where a backup can be
+    /// restored. The bundle that came along is renamed, not deleted.
+    func setUpMovedIPhone() throws {
+        guard movedFromAnotherIPhone else {
+            throw WalletError(code: "wallet_exists", message: "A wallet is already on this device. Setup will not replace it.")
+        }
+        try FileManager.default.moveItem(
+            at: environment.backupURL,
+            to: environment.exportDirectory.appendingPathComponent("moved-\(UUID().uuidString).json")
+        )
         notice = nil
         stage = .onboarding
     }

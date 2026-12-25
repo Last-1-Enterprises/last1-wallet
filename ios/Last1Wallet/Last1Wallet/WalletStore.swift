@@ -629,6 +629,22 @@ final class CredentialRecordStore {
         try encrypted.put(id: Self.batchOwnersRecordID, plaintext: try JSONEncoder().encode(owners))
     }
 
+    static let recoveryRecordID = "recovery"
+
+    /// Unlike received events, this has no other copy on the iPhone. An
+    /// unreadable record is an error, never an empty one.
+    func loadRecovery() throws -> RecoveryState {
+        guard let data = try encrypted.get(id: Self.recoveryRecordID) else { return RecoveryState() }
+        guard let state = try? JSONDecoder().decode(RecoveryState.self, from: data) else {
+            throw WalletError(code: "store_unreadable", message: "The credential store could not be read.")
+        }
+        return state
+    }
+
+    func saveRecovery(_ state: RecoveryState) throws {
+        try encrypted.put(id: Self.recoveryRecordID, plaintext: try JSONEncoder().encode(state))
+    }
+
     static let receivedEventsRecordID = "received-events"
 
     /// Received trust events by Last1 ID identity id. A copy of what Last1 ID

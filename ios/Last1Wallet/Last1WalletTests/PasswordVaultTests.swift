@@ -72,7 +72,7 @@ final class PasswordVaultTests: XCTestCase {
         defer { PasskeyStore(environment: vault.environment).reset() }
         try vault.save(site: "a.com", username: "pat", password: "one")
         try vault.save(site: "b.com", username: "sam", password: "two", createdAt: Date(timeIntervalSince1970: 5))
-        let items = vault.allWithPasswords()
+        let items = try vault.allWithPasswords()
         XCTAssertEqual(items.map(\.record.site), ["a.com", "b.com"])
         XCTAssertEqual(items.map(\.password), ["one", "two"])
         XCTAssertEqual(items[1].record.createdAt, Date(timeIntervalSince1970: 5))

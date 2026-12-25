@@ -44,6 +44,20 @@
 	<array>
 		<string>app.last1.wallet.status-refresh</string>
 	</array>
+	<!-- Same id as WALLET_ICLOUD_CONTAINER in Signing.xcconfig. Shows the
+	     backups as a Last1 Wallet folder in the Files app. -->
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>iCloud.app.last1.wallet</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<true/>
+			<key>NSUbiquitousContainerName</key>
+			<string>Last1 Wallet</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>None</string>
+		</dict>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

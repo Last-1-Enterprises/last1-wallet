@@ -22,6 +22,19 @@
 	     when it exports for TestFlight or the App Store. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Automatic backup: sealed files in the person's own iCloud Drive. -->
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>$(WALLET_ICLOUD_CONTAINER)</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudDocuments</string>
+	</array>
+	<key>com.apple.developer.ubiquity-container-identifiers</key>
+	<array>
+		<string>$(WALLET_ICLOUD_CONTAINER)</string>
+	</array>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:$(WALLET_PASSKEY_RP_ID)</string>

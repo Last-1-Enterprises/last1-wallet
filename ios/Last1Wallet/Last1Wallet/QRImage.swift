@@ -25,7 +25,7 @@ struct QRImage: View {
     }
 }
 
-private func qrImage(_ text: String) -> UIImage? {
+func qrImage(_ text: String) -> UIImage? {
     let filter = CIFilter.qrCodeGenerator()
     filter.message = Data(text.utf8)
     filter.correctionLevel = "M"

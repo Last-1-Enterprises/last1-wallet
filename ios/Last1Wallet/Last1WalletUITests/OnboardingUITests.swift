@@ -387,13 +387,21 @@ final class BrandScreenshotUITests: XCTestCase {
         openTab(app, "Me")
         XCTAssertTrue(app.navigationBars["Me"].waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "settings.security").waitForExistence(timeout: 5))
-        XCTAssertTrue(element(app, "settings.appearance").waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "autofill.open").waitForExistence(timeout: 5))
-        XCTAssertTrue(element(app, "unlock.faceid").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "backup.auto.open").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "recovery.open").waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "passkey.unlock").exists)
         XCTAssertFalse(element(app, "backup.passkey").exists)
         settle()
         try saveShot("settings-security-\(style)")
+        // The list only builds rows near the screen, and these are below it.
+        scrollTo("unlock.faceid", in: app)
+        scrollTo("settings.appearance", in: app)
+        XCTAssertFalse(element(app, "passkey.unlock").exists)
+        XCTAssertFalse(element(app, "backup.passkey").exists)
+        // Back up, so the tab bar is full size again.
+        app.swipeDown()
+        app.swipeDown()
 
         openTab(app, "Logins")
         XCTAssertTrue(element(app, "logins.kind").waitForExistence(timeout: 5))
@@ -414,6 +422,14 @@ final class BrandScreenshotUITests: XCTestCase {
         settle()
         try saveShot("verify-\(style)")
         app.terminate()
+    }
+
+    private func scrollTo(_ identifier: String, in app: XCUIApplication) {
+        let target = element(app, identifier)
+        for _ in 0..<4 where !target.waitForExistence(timeout: 1) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(target.waitForExistence(timeout: 2), identifier)
     }
 
     private func captureExpiredRequest() throws {

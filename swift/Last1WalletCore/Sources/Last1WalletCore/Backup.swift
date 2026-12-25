@@ -167,6 +167,8 @@ public struct PortableBackup: Equatable, Sendable {
     public var iv: String
     public var ciphertext: String
     public var passkeyWrap: PasskeyWrappedBackupKey?
+    /// The seed sealed under the recovery key that two pieces rebuild.
+    public var recoveryWrap: RecoveryWrap?
 
     public init(
         v: Int,
@@ -177,7 +179,8 @@ public struct PortableBackup: Equatable, Sendable {
         salt: String,
         iv: String,
         ciphertext: String,
-        passkeyWrap: PasskeyWrappedBackupKey? = nil
+        passkeyWrap: PasskeyWrappedBackupKey? = nil,
+        recoveryWrap: RecoveryWrap? = nil
     ) {
         self.v = v
         self.format = format
@@ -188,6 +191,7 @@ public struct PortableBackup: Equatable, Sendable {
         self.iv = iv
         self.ciphertext = ciphertext
         self.passkeyWrap = passkeyWrap
+        self.recoveryWrap = recoveryWrap
     }
 }
 
@@ -275,6 +279,8 @@ public struct PortableBackupContents: Equatable, Sendable {
     public var accounts: [BackupAccount] = []
     public var autofillProfiles: [BackupAutofillProfile] = []
     public var deletionRequests: [BackupDeletionRequest] = []
+    /// Nil in files saved before recovery pieces.
+    public var recovery: RecoveryState?
 }
 
 public let portableBackupVersion = 2
@@ -298,6 +304,7 @@ public func exportPortableBackup(
     accounts: [BackupAccount] = [],
     autofillProfiles: [BackupAutofillProfile] = [],
     deletionRequests: [BackupDeletionRequest] = [],
+    recovery: RecoveryState? = nil,
     exportedAt: Int,
     walletID: String,
     key: BackupKey,
@@ -306,9 +313,12 @@ public func exportPortableBackup(
     guard !walletID.isEmpty else {
         throw WalletError(code: "malformed", message: "The wallet id is missing.")
     }
+    let seed: Data
     switch key {
-    case .bip39, .bip39Seed:
-        break
+    case .bip39(let phrase):
+        seed = try bip39BackupSeed(phrase: phrase)
+    case .bip39Seed(let bytes):
+        seed = bytes
     case .prf:
         throw WalletError(code: "malformed", message: "A portable backup is sealed with the recovery phrase.")
     }
@@ -321,6 +331,7 @@ public func exportPortableBackup(
         accounts: accounts,
         autofillProfiles: autofillProfiles,
         deletionRequests: deletionRequests,
+        recovery: recovery,
         exportedAt: exportedAt,
         walletID: walletID
     )
@@ -341,7 +352,8 @@ public func exportPortableBackup(
         salt: salt.base64URLEncodedString(),
         iv: iv.base64URLEncodedString(),
         ciphertext: ciphertext.base64URLEncodedString(),
-        passkeyWrap: passkeyWrap
+        passkeyWrap: passkeyWrap,
+        recoveryWrap: try recovery?.own.map { try RecoveryWrap(seed: seed, secret: $0.secret(), walletID: walletID) }
     )
 }
 
@@ -411,7 +423,11 @@ public func openPortableBackup(bundle: PortableBackup, key: BackupKey, walletID:
         logins: logins,
         accounts: accounts,
         autofillProfiles: autofillProfiles,
-        deletionRequests: deletionRequests
+        deletionRequests: deletionRequests,
+        // A damaged entry must not stop the rest from being restored.
+        recovery: (parsed["recovery"] as? String)
+            .flatMap { Data(base64URLEncoded: $0) }
+            .flatMap { try? JSONDecoder().decode(RecoveryState.self, from: $0) }
     )
 }
 
@@ -434,6 +450,9 @@ public func portableBackupObject(_ bundle: PortableBackup) -> [String: Any] {
             "nonce": wrap.nonce.base64URLEncodedString(),
             "ciphertext": wrap.ciphertext.base64URLEncodedString(),
         ]
+    }
+    if let recovery = bundle.recoveryWrap {
+        object["recoveryWrap"] = recovery.object
     }
     return object
 }
@@ -462,7 +481,8 @@ public func parsePortableBackup(_ object: [String: Any]) throws -> PortableBacku
         salt: salt,
         iv: iv,
         ciphertext: ciphertext,
-        passkeyWrap: wrap
+        passkeyWrap: wrap,
+        recoveryWrap: (object["recoveryWrap"] as? [String: Any]).flatMap { RecoveryWrap(object: $0) }
     )
 }
 
@@ -533,6 +553,7 @@ private func portablePlaintext(
     accounts: [BackupAccount],
     autofillProfiles: [BackupAutofillProfile],
     deletionRequests: [BackupDeletionRequest],
+    recovery: RecoveryState?,
     exportedAt: Int,
     walletID: String
 ) throws -> [String: Any] {
@@ -554,6 +575,9 @@ private func portablePlaintext(
     }
     if !deletionRequests.isEmpty {
         object["deletionRequests"] = deletionRequests.map(deletionRequestObject)
+    }
+    if let recovery {
+        object["recovery"] = try JSONEncoder().encode(recovery).base64URLEncodedString()
     }
     return object
 }

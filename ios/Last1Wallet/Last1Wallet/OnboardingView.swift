@@ -125,6 +125,7 @@ struct OnboardingView: View {
                     .foregroundStyle(BrandColor.mutedForeground)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                ICloudRestoreCard(model: model)
                 Button("Create wallet") {
                     startPhrase()
                 }
@@ -411,7 +412,8 @@ struct OnboardingView: View {
     }
 }
 
-private struct CaptureCover: ViewModifier {
+/// Covers a secret while the screen is recorded or mirrored.
+struct CaptureCover: ViewModifier {
     @State private var captured = false
 
     func body(content: Content) -> some View {

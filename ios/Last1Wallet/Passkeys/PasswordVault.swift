@@ -133,13 +133,36 @@ final class PasswordVault: @unchecked Sendable {
         return records[index]
     }
 
-    /// Every login with its password, for the backup file the person saves.
-    /// A login whose password can't be read is left out rather than failing the backup.
-    func allWithPasswords() -> [(record: LoginRecord, password: String)] {
-        list().compactMap { record in
-            guard let secret = try? self.password(id: record.id) else { return nil }
-            return (record, secret)
+    /// Every login with its password, for a backup. Throws when the list or a
+    /// password can't be read right now, such as while the iPhone is locked, so
+    /// a backup never goes out quietly missing passwords. A login whose password
+    /// is gone from the keychain is left out.
+    func allWithPasswords() throws -> [(record: LoginRecord, password: String)] {
+        lock.lock()
+        defer { lock.unlock() }
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        let records: [LoginRecord]
+        do {
+            records = try decoder.decode([LoginRecord].self, from: Data(contentsOf: url))
+        } catch {
+            throw PasskeyError(code: "store", message: "The login list could not be read.")
         }
+        return try records
+            .sorted { $0.site == $1.site ? $0.username < $1.username : $0.site < $1.site }
+            .compactMap { record -> (record: LoginRecord, password: String)? in
+                var query = baseQuery(account: Self.keychainAccount(record.id))
+                query[kSecReturnData as String] = true
+                query[kSecMatchLimit as String] = kSecMatchLimitOne
+                var item: CFTypeRef?
+                let status = SecItemCopyMatching(query as CFDictionary, &item)
+                if status == errSecItemNotFound { return nil }
+                guard status == errSecSuccess, let data = item as? Data, let secret = String(data: data, encoding: .utf8) else {
+                    throw PasskeyError(code: "keychain", message: "A saved password could not be read (\(status)).")
+                }
+                return (record, secret)
+            }
     }
 
     func markUsed(id: String, now: Date = Date()) {
