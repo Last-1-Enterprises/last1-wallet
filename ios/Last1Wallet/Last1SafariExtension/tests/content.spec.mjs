@@ -17,6 +17,7 @@ function fakeBrowser({ filled, made, phone }) {
   const asked = [];
   const saved = [];
   let pending = null;
+  let identifier = "";
   globalThis.__asked = asked;
   globalThis.__saved = saved;
   globalThis.browser = {
@@ -36,7 +37,9 @@ function fakeBrowser({ filled, made, phone }) {
               if (answer !== "saved") return { ok: false, message: "Your iPhone didn't answer in time." };
             }
             saved.push({ username: message.username, password: message.password }); return { ok: true, state: "saved" };
-          case "remember": pending = { username: message.username, password: message.password }; return { ok: true };
+          // As both background scripts do: a password step without a username uses the one from the step before.
+          case "identifier": identifier = message.username; return { ok: true };
+          case "remember": pending = { username: message.username || identifier, password: message.password }; return { ok: true };
           case "pending": { const login = pending; pending = null; return { ok: true, login }; }
           case "forget": pending = null; return { ok: true };
           default: return { ok: false, message: "unknown" };
@@ -142,7 +145,8 @@ test("offers to save a login after sign in, and saves it on tap", async ({ page 
   await page.fill("#pass", TYPED);
   await page.click("#go");
   const banner = page.locator("last1-wallet .banner");
-  await expect(banner).toContainText("Save this login for bob", { timeout: 5000 });
+  await expect(banner).toContainText("Save this login?", { timeout: 5000 });
+  await expect(banner).toContainText("bob");
   await banner.locator(".primary").click();
   await expect.poll(() => page.evaluate(() => globalThis.__saved)).toEqual([{ username: "bob", password: TYPED }]);
 });
@@ -153,18 +157,90 @@ test("Chrome: says it waits for the iPhone, offers another try, then confirms", 
   await page.fill("#pass", TYPED);
   await page.click("#go");
   const banner = page.locator("last1-wallet .banner");
-  await expect(banner).toContainText("Save this login for bob", { timeout: 5000 });
+  await expect(banner).toContainText("Save this login?", { timeout: 5000 });
+  await expect(banner).toContainText("bob");
   await banner.locator(".primary").click();
-  await expect(banner).toContainText("isn't saved until you do");
+  await expect(banner).toContainText("Approve on your iPhone to save");
   await page.evaluate(() => globalThis.__answerPhone("expired"));
   await expect(banner).toContainText("didn't answer in time");
   expect(await page.evaluate(() => globalThis.__saved)).toEqual([]);
 
   await banner.locator(".primary", { hasText: "Try again" }).click();
-  await expect(banner).toContainText("isn't saved until you do");
+  await expect(banner).toContainText("Approve on your iPhone to save");
   await page.evaluate(() => globalThis.__answerPhone("saved"));
-  await expect(banner).toContainText("Saved in Last1 Wallet on your iPhone");
+  await expect(banner).toContainText("Saved in Last1 Wallet");
   expect(await page.evaluate(() => globalThis.__saved)).toEqual([{ username: "bob", password: TYPED }]);
+});
+
+// The kinds of login page people meet. Each must save the username too.
+const PASSWORD = `<input id="pass" type="password">`;
+const TWO_STEP = (email) => `
+  <div id="one">${email}<button id="next" type="button" onclick="one.hidden = true; two.hidden = false">Next</button></div>
+  <div id="two" hidden><p>Signing in as you</p>${PASSWORD}<button id="go" type="button">Sign in</button></div>`;
+const PAGES = {
+  "labelled username": `<form onsubmit="event.preventDefault()"><input id="user" name="username">${PASSWORD}<button id="go">Go</button></form>`,
+  "email type": `<form onsubmit="event.preventDefault()"><input id="user" type="email">${PASSWORD}<button id="go">Go</button></form>`,
+  "phone number": `<form onsubmit="event.preventDefault()"><input id="user" type="tel" name="mobile">${PASSWORD}<button id="go">Go</button></form>`,
+  "member number": `<form onsubmit="event.preventDefault()"><label>Member number <input id="user" name="mbr"></label>${PASSWORD}<button id="go">Go</button></form>`,
+  "no name or label": `<form onsubmit="event.preventDefault()"><input id="user" name="f1">${PASSWORD}<button id="go">Go</button></form>`,
+  "no form, no name": `<div><input id="user">${PASSWORD}<button id="go" type="button">Go</button></div>`,
+  "two steps on one page": TWO_STEP(`<input id="user" type="email" name="identifier">`),
+  "two steps, each its own form": `
+    <form id="one" novalidate onsubmit="event.preventDefault(); one.hidden = true; two.hidden = false"><input id="user" type="email"><button id="next">Next</button></form>
+    <form id="two" hidden onsubmit="event.preventDefault()">${PASSWORD}<button id="go">Go</button></form>`,
+  "two steps, phone number": TWO_STEP(`<input id="user" type="tel" autocomplete="tel">`),
+};
+for (const [name, body] of Object.entries(PAGES)) {
+  test(`saves the username: ${name}`, async ({ page }) => {
+    await open(page, `<input type="search" name="q" value="shoes">${body}`);
+    await page.fill("#user", "5551234567");
+    if (body.includes('id="next"')) await page.click("#next");
+    await page.fill("#pass", TYPED);
+    await page.click("#go");
+    await expect(page.locator("last1-wallet .banner .detail")).toHaveText("5551234567", { timeout: 5000 });
+  });
+}
+
+// The password step carries the username in a field the person can't type in.
+for (const [name, field] of Object.entries({
+  "hidden input": `<input type="hidden" name="username" value="ana@example.com">`,
+  "read-only email": `<input type="email" value="ana@example.com" readonly>`,
+  "invisible username": `<input autocomplete="username" value="ana@example.com" style="display:none">`,
+})) {
+  test(`saves the username on a password step with a ${name}`, async ({ page }) => {
+    await open(page, `<form onsubmit="event.preventDefault()"><input type="hidden" name="login_challenge" value="abc123">${field}${PASSWORD}<button id="go">Go</button></form>`);
+    await page.fill("#pass", TYPED);
+    await page.click("#go");
+    await expect(page.locator("last1-wallet .banner .detail")).toHaveText("ana@example.com", { timeout: 5000 });
+  });
+}
+
+test("never saves a search, a code or a hidden token as the username", async ({ page }) => {
+  await open(page, `<form onsubmit="event.preventDefault()">
+    <input type="hidden" name="login_challenge" value="abc123"><input type="search" name="q" value="shoes">
+    <input name="otp" value="123456">${PASSWORD}<button id="go">Go</button></form>`);
+  await page.fill("#pass", TYPED);
+  await page.click("#go");
+  await expect(page.locator("last1-wallet .banner .detail")).toHaveText("shop.example", { timeout: 5000 });
+});
+
+test("the save popup is small, centered at the bottom, and fits a phone", async ({ page }) => {
+  await open(page, LOGIN);
+  await page.fill("#user", `${"long".repeat(20)}@example.com`);
+  await page.fill("#pass", TYPED);
+  await page.click("#go");
+  const banner = page.locator("last1-wallet .banner");
+  await expect(banner).toBeVisible({ timeout: 5000 });
+  for (const size of [{ width: 1280, height: 720 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(size);
+    // Read after the entrance animation.
+    await expect.poll(async () => {
+      const box = await banner.boundingBox();
+      return box.width <= 320 && box.height < 180 && box.x >= 0
+        && Math.abs(box.x + box.width / 2 - size.width / 2) <= 1
+        && Math.abs(size.height - (box.y + box.height) - 20) <= 1;
+    }).toBe(true);
+  }
 });
 
 test("page scripts can't press the save button", async ({ page }) => {

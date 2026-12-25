@@ -17,6 +17,7 @@ const API = "https://auth.last1.id";
 const POLL_MS = 1500;
 const ANSWER_WAIT_MS = 2 * 60 * 1000;
 const PENDING_MS = 2 * 60 * 1000;
+const IDENTIFIER_MS = 10 * 60 * 1000;
 
 const local = chrome.storage.local;
 const session = chrome.storage.session;
@@ -176,10 +177,19 @@ async function handle(message, sender) {
       await rememberFilled(host, username, password);
       return { ok: true, state: "saved" };
     }
+    case "identifier": {
+      // The email or username typed on the first step of a two-step login.
+      if (typeof message.username !== "string" || !message.username) return { ok: false };
+      await session.set({ [`identifier:${sender.tab.id}`]: { host, username: message.username.slice(0, 256), at: Date.now() } });
+      return { ok: true };
+    }
     case "remember": {
       if (typeof message.password !== "string" || !message.password) return { ok: false };
+      const k = `identifier:${sender.tab.id}`;
+      const step = (await session.get(k))[k];
+      const earlier = step && step.host === host && Date.now() - step.at <= IDENTIFIER_MS ? step.username : "";
       await session.set({
-        [`pending:${sender.tab.id}`]: { host, username: String(message.username || ""), password: message.password, at: Date.now() },
+        [`pending:${sender.tab.id}`]: { host, username: String(message.username || "") || earlier, password: message.password, at: Date.now() },
       });
       return { ok: true };
     }
@@ -226,7 +236,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   return true;
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => session.remove(`pending:${tabId}`));
+chrome.tabs.onRemoved.addListener((tabId) => session.remove([`pending:${tabId}`, `identifier:${tabId}`]));
 
 // Content scripts read the session area too in Chrome unless told not to.
 session.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });

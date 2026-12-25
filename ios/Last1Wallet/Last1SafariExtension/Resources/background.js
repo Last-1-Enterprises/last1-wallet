@@ -6,6 +6,7 @@
 const NATIVE_APP = "app.last1.wallet";
 const TO_WALLET = new Set(["logins", "password", "profile", "aliases", "generate", "exists", "save"]);
 const PENDING_MS = 2 * 60 * 1000;
+const IDENTIFIER_MS = 10 * 60 * 1000;
 
 function hostOf(sender) {
   if (!sender || sender.id !== browser.runtime.id || !sender.tab) return null;
@@ -21,6 +22,10 @@ function hostOf(sender) {
 
 function pendingKey(sender) {
   return `pending:${sender.tab.id}`;
+}
+
+function identifierKey(sender) {
+  return `identifier:${sender.tab.id}`;
 }
 
 async function handle(message, sender) {
@@ -39,12 +44,21 @@ async function handle(message, sender) {
   // A login the person just submitted, kept in memory-only session storage
   // for this tab and site, so the next page can offer to save it.
   const store = browser.storage.session;
+  if (action === "identifier") {
+    // The email or username typed on the first step of a two-step login.
+    if (typeof message.username !== "string" || !message.username) return { ok: false };
+    await store.set({ [identifierKey(sender)]: { host, username: message.username.slice(0, 256), at: Date.now() } });
+    return { ok: true };
+  }
   if (action === "remember") {
     if (typeof message.password !== "string" || !message.password) return { ok: false };
+    const key = identifierKey(sender);
+    const step = (await store.get(key))[key];
+    const earlier = step && step.host === host && Date.now() - step.at <= IDENTIFIER_MS ? step.username : "";
     await store.set({
       [pendingKey(sender)]: {
         host,
-        username: typeof message.username === "string" ? message.username : "",
+        username: (typeof message.username === "string" && message.username) || earlier,
         password: message.password,
         at: Date.now(),
       },

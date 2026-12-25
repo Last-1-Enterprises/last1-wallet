@@ -144,13 +144,48 @@ test.describe("Chrome extension", () => {
       // The save banner is in the closed shadow root; press its main button by keyboard-free click.
       const viewport = page.viewportSize();
       await expect.poll(async () => {
-        await page.mouse.click(viewport.width - 60, viewport.height - 32);
+        await page.mouse.click(viewport.width / 2 + 75, viewport.height - 52);
         return last1.state.requests.size;
       }, { timeout: 10_000 }).toBe(2);
       const asked = [...last1.state.requests.values()][1].asked;
       expect(asked).toMatchObject({ type: "save", host: "shop.example", username: "bob", password: TYPED });
       // Nothing secret ever travels in the clear.
       for (const line of last1.state.seen) expect(line).not.toContain(TYPED);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("saves the username from an email page followed by a password page", async () => {
+    const { context, id } = await launch();
+    const last1 = fakeLast1();
+    const form = (field, action) => `<!DOCTYPE html><html><body><form action="${action}">${field}<button id="go">Next</button></form></body></html>`;
+    await context.route("https://auth.last1.id/**", last1.handler);
+    await context.route("https://shop.example/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const body = path === "/email" ? form(`<input id="user" type="email" name="identifier">`, "/password")
+        : path === "/password" ? form(`<p>ana@example.test</p><input id="pass" type="password">`, "/account") : "<p>Signed in</p>";
+      return route.fulfill({ contentType: "text/html", body });
+    });
+    try {
+      await pair(context, id);
+      const page = await context.newPage();
+      await page.goto("https://shop.example/email");
+      await page.waitForTimeout(500);
+      await page.fill("#user", "ana@example.test");
+      await page.click("#go");
+      await page.waitForURL("**/password*");
+      await page.waitForTimeout(500);
+      await page.fill("#pass", TYPED);
+      await page.click("#go");
+      await page.waitForURL("**/account*");
+      const viewport = page.viewportSize();
+      await expect.poll(async () => {
+        await page.mouse.click(viewport.width / 2 + 75, viewport.height - 52);
+        return last1.state.requests.size;
+      }, { timeout: 10_000 }).toBe(1);
+      const asked = [...last1.state.requests.values()][0].asked;
+      expect(asked).toMatchObject({ type: "save", host: "shop.example", username: "ana@example.test", password: TYPED });
     } finally {
       await context.close();
     }
