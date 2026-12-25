@@ -36,7 +36,7 @@
     ["familyName", /last.?name|family.?name|surname|lname|nachname/i],
     ["fullName", /full.?name|your.?name|^name$|display.?name/i],
     ["email", /e.?mail/i],
-    ["username", /user.?name|login|user.?id|account.?name|handle/i],
+    ["username", /user.?name|login|user.?id|account.?(name|id)|(member|customer|client).?(id|no\b|num)|sign.?in|handle/i],
     ["phone", /phone|mobile|tel\b|cell/i],
     ["addressLine2", /address.?(line)?.?2|apt|apartment|suite|unit/i],
     ["streetAddress", /street|address.?(line)?.?1?$|^address/i],
@@ -47,6 +47,7 @@
     ["birthday", /birth|bday|dob/i],
   ];
 
+  const NOT_A_NAME = /search|captcha|coupon|promo|otp|one.?time|verification.?code/i;
   const TEXT_TYPES = new Set(["", "text", "email", "tel", "search", "url", "date"]);
 
   function isVisible(el) {
@@ -86,11 +87,9 @@
     if (!TEXT_TYPES.has(type)) return null;
     if (type === "email") return "email";
     if (type === "tel") return "phone";
-    const text = [el.name, el.id, el.getAttribute("placeholder"), el.getAttribute("aria-label"), labelText(el)]
-      .filter(Boolean)
-      .join(" ");
+    const text = describesAs(el);
     if (!text) return null;
-    if (/search|captcha|coupon|promo|otp|one.?time|verification.?code/i.test(text)) return null;
+    if (NOT_A_NAME.test(text)) return null;
     for (const [kind, pattern] of HINTS) {
       if (pattern.test(text)) return kind;
     }
@@ -141,14 +140,70 @@
     return { scope, fields, kind: classify(fields) };
   }
 
-  // The field a login's username goes in: username, then email, then the
-  // closest text field before the first password field.
+  // The field a login's username goes in: username, then email.
   function usernameField(fields) {
     return (
       fields.find((f) => f.kind === "username") ||
       fields.find((f) => f.kind === "email") ||
       null
     );
+  }
+
+  function describesAs(el) {
+    return [el.name, el.id, el.getAttribute("placeholder"), el.getAttribute("aria-label"), labelText(el)].filter(Boolean).join(" ");
+  }
+
+  // A text field with no useful name or label that sits just before the
+  // password is the username on most login pages.
+  function unnamedField(fields) {
+    const password = passwordFields(fields)[0];
+    if (!password) return null;
+    let found = null;
+    for (const el of scopeOf(password.el).querySelectorAll("input")) {
+      if (el === password.el) break;
+      if (scopeOf(el) !== scopeOf(password.el) || !isVisible(el) || fieldKind(el)) continue;
+      const type = (el.getAttribute("type") || "").toLowerCase();
+      if (type === "" || type === "text") found = NOT_A_NAME.test(describesAs(el)) ? found : el;
+    }
+    return found;
+  }
+
+  // A username the page carries along on its password step, in a field the
+  // person can't edit or see. Only fields that say they hold one count, so a
+  // hidden token is never taken for a username.
+  function carriedUsername(fields) {
+    const password = passwordFields(fields)[0];
+    if (!password) return "";
+    for (const el of scopeOf(password.el).querySelectorAll("input")) {
+      const value = (el.value || "").trim();
+      if (!value || value.length > 256 || scopeOf(el) !== scopeOf(password.el) || isVisible(el)) continue;
+      const type = (el.getAttribute("type") || "").toLowerCase();
+      if (!["", "text", "email", "tel", "hidden"].includes(type)) continue;
+      const tokens = (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
+      const says = tokens.includes("username") || tokens.includes("email")
+        || [el.name, el.id].some((name) => /^(user.?name|user.?id|e.?mail(.?address)?)$/i.test(name || ""));
+      // "login" and "identifier" also name flags and tokens, so those need an email address.
+      const email = value.includes("@") && (type === "email" || /^(login|identifier)$/i.test(el.name || el.id || ""));
+      if (says || email) return value;
+    }
+    return "";
+  }
+
+  // The username typed or shown with these password fields, or "".
+  function usernameValue(fields) {
+    const typed = ["username", "email", "phone"]
+      .map((kind) => fields.find((f) => f.kind === kind && f.el.value.trim()))
+      .find(Boolean);
+    if (typed) return typed.el.value.trim();
+    return unnamedField(fields)?.value.trim() || carriedUsername(fields);
+  }
+
+  // The first step of a login that asks for the password on the next one:
+  // what was typed there, or "".
+  function identifierValue(fields) {
+    if (passwordFields(fields).length > 0) return "";
+    const user = usernameField(fields) || (fields.length === 1 && fields[0].kind === "phone" ? fields[0] : null);
+    return user ? user.el.value.trim() : "";
   }
 
   function passwordFields(fields, { onlyNew = false } = {}) {
@@ -180,7 +235,7 @@
     return values[kind] || "";
   }
 
-  const api = { PROFILE_KINDS, fieldKind, isVisible, fieldsIn, classify, describe, usernameField, passwordFields, setValue, profileValue };
+  const api = { PROFILE_KINDS, fieldKind, isVisible, fieldsIn, classify, describe, usernameField, unnamedField, usernameValue, identifierValue, passwordFields, setValue, profileValue };
   root.Last1Form = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
