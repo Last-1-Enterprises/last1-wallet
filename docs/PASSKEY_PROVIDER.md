@@ -12,7 +12,7 @@ Test Debug builds on device. Team `A5TF9D2CT7`.
 
 1. Put `DEVELOPMENT_TEAM = A5TF9D2CT7` in gitignored `ios/Last1Wallet/Config/Signing.local.xcconfig`. Do not commit that file.
 2. In the Apple Developer portal, for team `A5TF9D2CT7`:
-   - App ID `app.last1.wallet`: AutoFill Credential Provider, App Groups, Keychain Sharing, Associated Domains (OAuth applinks).
+   - App ID `app.last1.wallet`: AutoFill Credential Provider, App Groups, Keychain Sharing, Associated Domains (OAuth applinks), iCloud Documents with container `iCloud.app.last1.wallet` (automatic backup).
    - App ID `app.last1.wallet.passkey`: AutoFill Credential Provider, App Groups, Keychain Sharing. iOS 26.
    - App Group `group.app.last1.wallet` on both IDs.
    - Keychain access group `$(AppIdentifierPrefix)app.last1.wallet` (the team prefix plus `app.last1.wallet`) on both IDs.

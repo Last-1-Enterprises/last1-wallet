@@ -120,6 +120,12 @@
 		C2000000000000000000001C /* CredentialProviderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* CredentialProviderViewController.swift */; };
 		C2000000000000000000001D /* PasskeyProviderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000003 /* PasskeyProviderViews.swift */; };
 		C20000000000000000000043 /* Last1PasskeyProvider.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C20000000000000000000001 /* Last1PasskeyProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DB0000000000000000000011 /* AutomaticBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB0000000000000000000001 /* AutomaticBackup.swift */; };
+		DB0000000000000000000014 /* Recovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB0000000000000000000004 /* Recovery.swift */; };
+		DB0000000000000000000012 /* AutomaticBackupViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB0000000000000000000002 /* AutomaticBackupViews.swift */; };
+		DB0000000000000000000015 /* RecoveryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB0000000000000000000005 /* RecoveryViews.swift */; };
+		DB0000000000000000000013 /* AutomaticBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB0000000000000000000003 /* AutomaticBackupTests.swift */; };
+		DB0000000000000000000016 /* RecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB0000000000000000000006 /* RecoveryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -261,6 +267,12 @@
 		C20000000000000000000003 /* PasskeyProviderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyProviderViews.swift; sourceTree = "<group>"; };
 		C20000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C20000000000000000000005 /* Last1PasskeyProvider.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Last1PasskeyProvider.entitlements; sourceTree = "<group>"; };
+		DB0000000000000000000001 /* AutomaticBackup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomaticBackup.swift; sourceTree = "<group>"; };
+		DB0000000000000000000004 /* Recovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recovery.swift; sourceTree = "<group>"; };
+		DB0000000000000000000002 /* AutomaticBackupViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomaticBackupViews.swift; sourceTree = "<group>"; };
+		DB0000000000000000000005 /* RecoveryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryViews.swift; sourceTree = "<group>"; };
+		DB0000000000000000000003 /* AutomaticBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomaticBackupTests.swift; sourceTree = "<group>"; };
+		DB0000000000000000000006 /* RecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -366,6 +378,10 @@
 				D9A000000000000000000001 /* ReceivedEvents.swift */,
 				D9A000000000000000000002 /* ReceivedEventsView.swift */,
 				C80000000000000000000001 /* MainTabView.swift */,
+				DB0000000000000000000002 /* AutomaticBackupViews.swift */,
+				DB0000000000000000000005 /* RecoveryViews.swift */,
+				DB0000000000000000000001 /* AutomaticBackup.swift */,
+				DB0000000000000000000004 /* Recovery.swift */,
 				A100000000000000000000A1 /* PasskeyAuthorization.swift */,
 				C1000000000000000000000B /* PasskeysView.swift */,
 				A10000000000000000000038 /* Info.plist */,
@@ -392,6 +408,8 @@
 				A10000000000000000000091 /* BatchIssuanceAppTests.swift */,
 				A100000000000000000000A3 /* PasskeyUnlockTests.swift */,
 				B100000000000000000000B1 /* M24BackupStatusTests.swift */,
+				DB0000000000000000000003 /* AutomaticBackupTests.swift */,
+				DB0000000000000000000006 /* RecoveryTests.swift */,
 				C1000000000000000000000C /* PasskeyProviderTests.swift */,
 				C40000000000000000000004 /* AutofillProfileTests.swift */,
 				C50000000000000000000004 /* PasswordVaultTests.swift */,
@@ -693,6 +711,10 @@
 				D9A000000000000000000011 /* ReceivedEvents.swift in Sources */,
 				D9A000000000000000000012 /* ReceivedEventsView.swift in Sources */,
 				C80000000000000000000011 /* MainTabView.swift in Sources */,
+				DB0000000000000000000012 /* AutomaticBackupViews.swift in Sources */,
+				DB0000000000000000000015 /* RecoveryViews.swift in Sources */,
+				DB0000000000000000000011 /* AutomaticBackup.swift in Sources */,
+				DB0000000000000000000014 /* Recovery.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -713,6 +735,8 @@
 				A10000000000000000000092 /* BatchIssuanceAppTests.swift in Sources */,
 				A100000000000000000000A4 /* PasskeyUnlockTests.swift in Sources */,
 				B100000000000000000000B2 /* M24BackupStatusTests.swift in Sources */,
+				DB0000000000000000000013 /* AutomaticBackupTests.swift in Sources */,
+				DB0000000000000000000016 /* RecoveryTests.swift in Sources */,
 				C30000000000000000000001 /* PasskeyProviderTests.swift in Sources */,
 				C40000000000000000000014 /* AutofillProfileTests.swift in Sources */,
 				C50000000000000000000014 /* PasswordVaultTests.swift in Sources */,

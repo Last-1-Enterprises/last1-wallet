@@ -81,6 +81,7 @@ final class StatusRefreshCoordinator: @unchecked Sendable {
         nonisolated(unsafe) let refresh = incoming
         let work = Task { @MainActor () -> Bool? in
             guard let model = self.model else { return nil }
+            await model.backUpInBackground()
             _ = await model.refreshStatusLists()
             return !Task.isCancelled
         }
@@ -102,10 +103,31 @@ private struct RootView: View {
     @ObservedObject var model: WalletModel
     @Binding var passwordExchange: CredentialExchangeRequest?
     @ObservedObject private var desktop = DesktopCenter.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var backupGrace = BackgroundGrace()
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
     var body: some View {
         screens
+            // A new, restored or just opened wallet.
+            .onChange(of: model.stage) { _, stage in
+                if stage == .ready { Task { await model.backUpAutomatically() } }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active:
+                    Task { await model.backUpAutomatically() }
+                case .background:
+                    // Catches anything changed while the wallet was open.
+                    backupGrace.begin()
+                    Task {
+                        await model.backUpAutomatically()
+                        backupGrace.end()
+                    }
+                default:
+                    break
+                }
+            }
             .sheet(item: passwordExchangeShown) { request in
                 PasswordImportSheet(source: .exchange(request.token)) {
                     passwordExchange = nil
@@ -175,6 +197,7 @@ private struct RootView: View {
 
 struct RecoveryRequiredView: View {
     @ObservedObject var model: WalletModel
+    @State private var setupError: String?
 
     var body: some View {
         NavigationStack {
@@ -186,7 +209,9 @@ struct RecoveryRequiredView: View {
                         .font(BrandFont.title)
                         .foregroundStyle(BrandColor.foreground)
                         .accessibilityAddTraits(.isHeader)
-                    Text(model.notice ?? "Starting setup again would erase it, so this screen does not create a new wallet.")
+                    Text(model.movedFromAnotherIPhone
+                        ? "This iPhone was set up from another one. Wallet keys never leave the iPhone they were made on, so your wallet has to be restored here from a backup and your 24 words. Nothing is lost on the old iPhone."
+                        : model.notice ?? "Starting setup again would erase it, so this screen does not create a new wallet.")
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.foreground)
                         .fixedSize(horizontal: false, vertical: true)
@@ -210,10 +235,28 @@ struct RecoveryRequiredView: View {
                                 .accessibilityIdentifier("unlock.message")
                         }
                     }
-                    Text("This screen does not restore a backup over the wallet already on this device. Restore a backup from the welcome screen on a device that does not already have a wallet. The 24-word phrase opens that file. Restored credentials need a new signing key.")
-                        .font(BrandFont.footnote)
-                        .foregroundStyle(BrandColor.mutedForeground)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if model.movedFromAnotherIPhone {
+                        Button("Set up this iPhone") {
+                            do {
+                                try model.setUpMovedIPhone()
+                            } catch {
+                                setupError = walletScreenMessage(error, fallback: "This iPhone could not be set up.")
+                            }
+                        }
+                        .buttonStyle(BrandPrimaryButtonStyle())
+                        .accessibilityIdentifier("recovery.moved.setup")
+                        if let setupError {
+                            Text(setupError)
+                                .font(BrandFont.footnote)
+                                .foregroundStyle(BrandColor.danger)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        Text("This screen does not restore a backup over the wallet already on this device. Restore a backup from the welcome screen on a device that does not already have a wallet. The 24-word phrase opens that file. Restored credentials need a new signing key.")
+                            .font(BrandFont.footnote)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(BrandSpace.lg)

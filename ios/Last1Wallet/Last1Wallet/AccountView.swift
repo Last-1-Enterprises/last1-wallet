@@ -104,7 +104,7 @@ struct AccountSections: View {
         } header: {
             Text("This wallet")
         } footer: {
-            Text("Removes credentials, keys, and saved passkeys from this device. A backup you saved to Files stays there. Your Last1 ID account is not deleted.")
+            Text("Removes credentials, keys, and saved passkeys from this device. Backups in Files and iCloud stay there. Your Last1 ID account is not deleted.")
                 .font(BrandFont.footnote)
         }
         .listRowBackground(BrandColor.card)
@@ -238,8 +238,8 @@ func walletLegalParagraphs(_ page: WalletLegalPage) -> [String] {
             "Sent to Last1 ID: when you sign in to get a credential, the app receives your Last1 ID email, name, and account identifier, and sends us the public half of a device key so the credential is bound to this device. To check whether a credential was revoked, the app downloads a public status list that carries nothing about you. We use this only to issue and check your credentials.",
             "Relay addresses: when you make one, Last1 ID stores the address, the site and note you give it, and counts of forwarded mail. Mail sent to it passes through Last1's mail service (run on Cloudflare) on its way to your Last1 ID email and is not kept. Delete an address to stop it for good.",
             "Shared with a verifier: only the claims you approve for that presentation, and only when you show a QR code or approve a request. Each verifier sees a different identifier.",
-            "Not in the app: no tracking, no advertising, no analytics, and no third-party SDKs that collect data. We do not sell data. Backups are encrypted files you save where you choose; we do not get a copy.",
-            "Deleting your data: tap Delete Last1 ID account on the Me tab to delete the account on Last1 ID. Erase this wallet removes everything the app keeps on this device. Questions: support@last1.id.",
+            "Not in the app: no tracking, no advertising, no analytics, and no third-party SDKs that collect data. We do not sell data. Backups are encrypted on this device before they are saved. Automatic backups go to your own iCloud Drive, and you can turn them off or delete them on the Me tab. Others are files you save where you choose. Your 24-word phrase opens them, or any two of the recovery pieces you set up. We do not get a copy. If you choose to, Last1 ID stores one recovery piece, which cannot open a backup by itself, and emails you when it is used.",
+            "Deleting your data: tap Delete Last1 ID account on the Me tab to delete the account on Last1 ID. Erase this wallet removes everything the app keeps on this device; backups in iCloud and Files stay until you delete them. Questions: support@last1.id.",
         ]
     case .terms:
         return [
@@ -251,7 +251,7 @@ func walletLegalParagraphs(_ page: WalletLegalPage) -> [String] {
         return [
             "Email support@last1.id. Tell us what you were doing, what you expected, and what happened. Include the version from the Me tab, under About. Never send us your 24-word recovery phrase. We will never ask for it.",
             "To delete your Last1 ID, tap Delete Last1 ID account on the Me tab. To remove the wallet from this device without deleting the account, tap Erase this wallet.",
-            "A lost device comes back from the backup file you saved and its 24-word phrase. Last1 does not keep a copy, so we cannot recover them for you.",
+            "A lost device comes back from your iCloud backup, or a backup file you saved, and your 24-word phrase or any two recovery pieces. Last1 does not keep a copy of your backup, so we cannot recover it for you.",
         ]
     }
 }

@@ -10,6 +10,7 @@ struct CredentialListView: View {
         case present(String)
         case prove
         case received
+        case automaticBackup
     }
 
     @ObservedObject var model: WalletModel
@@ -29,6 +30,12 @@ struct CredentialListView: View {
                             .listRowInsets(EdgeInsets(top: BrandSpace.sm, leading: BrandSpace.md, bottom: BrandSpace.sm, trailing: BrandSpace.md))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
+                    }
+                }
+                if model.showsAutomaticBackupNotice {
+                    Section {
+                        automaticBackupNotice
+                            .listRowBackground(BrandColor.card)
                     }
                 }
                 // Debug only, and above the Last1 ID card so UI tests find it without scrolling.
@@ -193,6 +200,8 @@ struct CredentialListView: View {
                     PresentView(model: model, source: .identity)
                 case .received:
                     ReceivedEventsView(model: model)
+                case .automaticBackup:
+                    AutomaticBackupView(model: model)
                 }
             }
             .fileExporter(
@@ -341,6 +350,28 @@ struct CredentialListView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var automaticBackupNotice: some View {
+        VStack(alignment: .leading, spacing: BrandSpace.sm) {
+            BrandTip(
+                systemImage: "icloud",
+                text: "Your wallet, passwords included, now backs up to your own iCloud Drive every day. It is encrypted on this iPhone, so Apple and Last1 can't read it."
+            )
+            .accessibilityIdentifier("backup.auto.notice")
+            HStack(spacing: BrandSpace.md) {
+                Button("OK") { model.dismissAutomaticBackupNotice() }
+                    .accessibilityIdentifier("backup.auto.notice.ok")
+                Button("Change or turn off") {
+                    model.dismissAutomaticBackupNotice()
+                    path.append(ToolbarRoute.automaticBackup)
+                }
+                .accessibilityIdentifier("backup.auto.notice.change")
+            }
+            .buttonStyle(.borderless)
+            .font(BrandFont.body)
+            .frame(minHeight: BrandSpace.tap)
+        }
+    }
+
     private func backupBanner(_ nudge: String) -> some View {
         VStack(alignment: .leading, spacing: BrandSpace.sm) {
             HStack(alignment: .center, spacing: BrandSpace.sm) {
@@ -414,6 +445,34 @@ struct SecuritySettingsView: View {
             }
             .listRowBackground(BrandColor.card)
             Section {
+                NavigationLink {
+                    AutomaticBackupView(model: model)
+                } label: {
+                    LabeledContent {
+                        Text(model.automaticBackupEnabled ? "On" : "Off")
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    } label: {
+                        Label("Automatic backup", systemImage: "icloud")
+                            .font(BrandFont.body)
+                    }
+                    .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("backup.auto.open")
+                NavigationLink {
+                    RecoveryView(model: model)
+                } label: {
+                    LabeledContent {
+                        Text("\(model.recovery.own?.piecesSetUp ?? 0) of 3")
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    } label: {
+                        Label("Recovery", systemImage: "lifepreserver")
+                            .font(BrandFont.body)
+                    }
+                    .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("recovery.open")
                 Button {
                     beginBackupExport(model, document: $document, exporting: $exporting, errorText: $backupError)
                 } label: {
@@ -431,7 +490,7 @@ struct SecuritySettingsView: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("The file holds your credentials and the passwords you saved, encrypted. Keep it and the 24-word phrase; the phrase opens the file. Last1 does not keep a copy.")
+                Text("Backups hold your credentials and the passwords you saved, encrypted. Your 24-word phrase opens them, or any two recovery pieces. Last1 does not keep a copy.")
                     .font(BrandFont.footnote)
             }
             .listRowBackground(BrandColor.card)
@@ -633,10 +692,8 @@ func beginBackupExport(
 
 struct BackupActions: View {
     @ObservedObject var model: WalletModel
-    @Environment(\.scenePhase) private var scenePhase
     @State private var importing = false
     @State private var restoreData: Data?
-    @State private var phrase = ""
     @State private var backupError: String?
 
     var body: some View {
@@ -662,67 +719,58 @@ struct BackupActions: View {
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 restoreData = try? Data(contentsOf: url)
-                phrase = ""
                 backupError = restoreData == nil ? "The backup file could not be read." : nil
             case .failure:
                 backupError = "The backup file could not be read."
             }
         }
-        .sheet(isPresented: Binding(get: { restoreData != nil }, set: { if !$0 { restoreData = nil; phrase = "" } })) {
-            restoreSheet
+        .sheet(isPresented: Binding(get: { restoreData != nil }, set: { if !$0 { restoreData = nil } })) {
+            if let restoreData {
+                RestoreBackupSheet(model: model, data: restoreData) { self.restoreData = nil }
+            }
         }
+    }
+}
+
+/// Asks for the 24 words that open a backup file, then restores it.
+struct RestoreBackupSheet: View {
+    @ObservedObject var model: WalletModel
+    let data: Data
+    let onDone: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var phrase = ""
+    @State private var backupError: String?
+    @State private var usingPieces = false
+
+    /// Nil when the file was saved before recovery pieces existed.
+    private var attempt: RecoveryAttempt? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let backup = try? parsePortableBackup(object) else { return nil }
+        return RecoveryAttempt(backup: backup)
     }
 
     private var phraseWordCount: Int {
         plainRecoveryPhrase(phrase).split(separator: " ").count
     }
 
-    private var restoreSheet: some View {
+    var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpace.md) {
                 Text("Restore backup")
                     .font(BrandFont.title)
                     .foregroundStyle(BrandColor.foreground)
                     .accessibilityAddTraits(.isHeader)
-                Text("The 24-word phrase opens this file. Restored credentials need a new signing key. This replaces nothing if a wallet is already on the device.")
-                    .font(BrandFont.footnote)
-                    .foregroundStyle(BrandColor.mutedForeground)
-                    .fixedSize(horizontal: false, vertical: true)
-                SecureField("24-word recovery phrase", text: $phrase)
-                    .textFieldStyle(.roundedBorder)
-                    .font(BrandFont.body)
-                    .frame(minHeight: BrandSpace.tap)
-                    .accessibilityIdentifier("backup.phrase")
-                HStack(spacing: BrandSpace.md) {
-                    PasteButton(payloadType: String.self) { strings in
-                        phrase = plainRecoveryPhrase(strings.first ?? "")
-                        backupError = nil
+                if usingPieces, let attempt {
+                    RestoreWithPiecesView(model: model, data: data, attempt: attempt, onDone: onDone)
+                    Button("Use my 24 words") { usingPieces = false }
+                        .frame(minHeight: BrandSpace.tap)
+                } else {
+                    phraseEntry
+                    if attempt != nil {
+                        Button("I don't have my words") { usingPieces = true }
+                            .frame(minHeight: BrandSpace.tap)
+                            .accessibilityIdentifier("backup.restore.pieces")
                     }
-                    .accessibilityIdentifier("backup.phrase.paste")
-                    Text("\(phraseWordCount) of 24 words")
-                        .font(BrandFont.footnote)
-                        .foregroundStyle(BrandColor.mutedForeground)
-                        .accessibilityIdentifier("backup.phrase.count")
-                }
-                Button("Restore with phrase") {
-                    guard let restoreData else { return }
-                    do {
-                        try model.restorePortableBackup(data: restoreData, phrase: plainRecoveryPhrase(phrase))
-                        self.restoreData = nil
-                        phrase = ""
-                        backupError = nil
-                    } catch {
-                        backupError = walletScreenMessage(error, fallback: "The backup could not be opened.")
-                    }
-                }
-                .buttonStyle(BrandPrimaryButtonStyle())
-                .accessibilityIdentifier("backup.restore.phrase")
-                if let backupError {
-                    Text(backupError)
-                        .font(BrandFont.footnote)
-                        .foregroundStyle(BrandColor.danger)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("backup.error")
                 }
             }
             .padding(BrandSpace.lg)
@@ -734,8 +782,48 @@ struct BackupActions: View {
             }
         }
     }
-}
 
+    @ViewBuilder private var phraseEntry: some View {
+        Text("The 24-word phrase opens this file. Restored credentials need a new signing key. This replaces nothing if a wallet is already on the device.")
+            .font(BrandFont.footnote)
+            .foregroundStyle(BrandColor.mutedForeground)
+            .fixedSize(horizontal: false, vertical: true)
+        SecureField("24-word recovery phrase", text: $phrase)
+            .textFieldStyle(.roundedBorder)
+            .font(BrandFont.body)
+            .frame(minHeight: BrandSpace.tap)
+            .accessibilityIdentifier("backup.phrase")
+        HStack(spacing: BrandSpace.md) {
+            PasteButton(payloadType: String.self) { strings in
+                phrase = plainRecoveryPhrase(strings.first ?? "")
+                backupError = nil
+            }
+            .accessibilityIdentifier("backup.phrase.paste")
+            Text("\(phraseWordCount) of 24 words")
+                .font(BrandFont.footnote)
+                .foregroundStyle(BrandColor.mutedForeground)
+                .accessibilityIdentifier("backup.phrase.count")
+        }
+        Button("Restore with phrase") {
+            do {
+                try model.restorePortableBackup(data: data, phrase: plainRecoveryPhrase(phrase))
+                phrase = ""
+                onDone()
+            } catch {
+                backupError = walletScreenMessage(error, fallback: "The backup could not be opened.")
+            }
+        }
+        .buttonStyle(BrandPrimaryButtonStyle())
+        .accessibilityIdentifier("backup.restore.phrase")
+        if let backupError {
+            Text(backupError)
+                .font(BrandFont.footnote)
+                .foregroundStyle(BrandColor.danger)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("backup.error")
+        }
+    }
+}
 
 /// Starts sign-in plus download, and shows progress and the last error.
 struct IdentityGetButton: View {

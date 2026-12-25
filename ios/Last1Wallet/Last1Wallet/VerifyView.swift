@@ -402,6 +402,7 @@ struct ScanView: View {
     @ObservedObject var model: WalletModel
     var open: (ScanDestination) -> Void
     @State private var scanning = true
+    @State private var recoveryPiece: String?
     @State private var message: String?
 
     var body: some View {
@@ -455,6 +456,9 @@ struct ScanView: View {
         .navigationTitle("Scan")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("scan.root")
+        .sheet(isPresented: Binding(get: { recoveryPiece != nil }, set: { if !$0 { recoveryPiece = nil } })) {
+            KeepPieceSheet(model: model, code: recoveryPiece) { recoveryPiece = nil }
+        }
     }
 
     private func accept(_ text: String) {
@@ -481,6 +485,10 @@ struct ScanView: View {
             scanning = false
             message = nil
             DesktopCenter.shared.pairLink = link
+        case .recoveryPiece(let text):
+            scanning = false
+            message = nil
+            recoveryPiece = text
         case .message(let text):
             message = text
         }

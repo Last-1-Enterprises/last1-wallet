@@ -27,12 +27,17 @@ enum WalletQR {
         case proof
         /// A computer's pairing code from the Last1 extension for Chrome.
         case pairComputer(DesktopPairLink)
+        /// A recovery piece someone asks this person to keep.
+        case recoveryPiece(String)
         case message(String)
     }
 
     static func scan(_ text: String) -> ScanResult {
         if let link = DesktopPairLink(text: text) {
             return .pairComputer(link)
+        }
+        if RecoveryCode.looksLike(text) {
+            return .recoveryPiece(text)
         }
         switch ScannedQRPayload.parse(text) {
         case .presentationFrame:

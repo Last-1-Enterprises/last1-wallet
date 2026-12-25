@@ -99,7 +99,7 @@ struct PasswordImportSheet: View {
             )
         }
         message(
-            "Save a fresh backup so the 24-word phrase can restore these passwords on a new iPhone.",
+            "Automatic backup includes these passwords the next time it runs. If you turned it off, save a fresh backup on the Me tab.",
             color: BrandColor.mutedForeground
         )
         Button("Done", action: onDone)

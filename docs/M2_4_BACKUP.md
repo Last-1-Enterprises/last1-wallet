@@ -1,10 +1,10 @@
 # M2.4 backup, status refresh, and signed requests
 
-The 24-word phrase is still the primary recovery method. Face ID unlock on this iPhone is optional and does not open a backup file on a new phone. See `docs/M2_3_FACE_ID.md`.
+The 24-word phrase is still the primary recovery method. Any two recovery pieces also open a backup: see `docs/RECOVERY_PIECES.md`. Face ID unlock on this iPhone is optional and does not open a backup file on a new phone. See `docs/M2_3_FACE_ID.md`.
 
 ## Backup file
 
-Save backup to Files writes a version 2 bundle through the system file exporter. The user picks the folder, including a folder in iCloud Drive. The app does not write to CloudKit on its own.
+Save backup to Files writes a version 2 bundle through the system file exporter. The user picks the folder, including a folder in iCloud Drive. Automatic backup (below) saves the same kind of file on its own.
 
 The file holds the credential records, the export time, and any passwords the person saved for other sites (`logins`: site, username, password, created and updated times). Logins are inside the sealed plaintext, never in the outer JSON, and the field is left out when there are none. An older app that opens a file with `logins` ignores them. Restore puts them back in the password vault and the QuickType bar. It also lists the Last1 ID accounts the wallet was signed in to (`accounts`: identity id, and email and name when known), with the same rules: inside the sealed plaintext, left out when empty, ignored by older apps. Account passkeys stay on the old iPhone, so a restore shows each account on the Me tab with a Sign in button until it is signed in again. It also holds the filled AutoFill profiles (`autofillProfiles`) and the account deletion requests the person sent (`deletionRequests`), with the same rules. Restore keeps any filled profile already on the device. It does not hold a Secure Enclave private key. Those keys cannot be exported. A restored credential is marked `needs re-issue` and `present` fails until a new credential is issued to a new holder key.
 
@@ -14,13 +14,30 @@ Restore runs only when this device has no wallet. An open wallet is left as it i
 
 The version 1 `backup-bundle.json` in the app export folder is unchanged. It is the on-device copy. It is not the file the user saves in Files.
 
+## Automatic backup
+
+`AutomaticBackup.swift` saves the same version 2 file to the app's iCloud Drive container (`iCloud.app.last1.wallet`, shown in Files as Last1 Wallet). It is on by default and is turned off under Me > Automatic backup. The file is sealed before it leaves the app, so iCloud only holds ciphertext. The 24-word phrase opens it, or any two recovery pieces (`docs/RECOVERY_PIECES.md`).
+
+- **When.** After the wallet opens, when it leaves the screen, and in the existing background refresh. It writes once a calendar day, and again the same day when something in the backup changed. iOS decides when background refresh runs, so an iPhone that never opens the wallet may go longer than a day.
+- **Locked iPhone.** Passwords can't be read then. The backup is skipped, never written without them. `PasswordVault.allWithPasswords` throws when it can't read the list or a password.
+- **Copies.** One file per day, wallet and iPhone. The newest 14 are kept. Each file is read back before older ones are removed. Two iPhones with the same wallet write separate files.
+- **Upload.** The status line says when iCloud has not uploaded the last file. After three days without an upload or a new backup, the reminder on the ID tab returns.
+- **Restore.** The welcome screen looks for these files and offers the newest, with older ones in a menu. The person types the 24 words or adds two recovery pieces.
+- **Erase and delete.** Erase this wallet leaves iCloud files alone. Turn off and delete iCloud backups removes this wallet's files from every iPhone.
+
+A signed build needs the iCloud capability (iCloud Documents) on App ID `app.last1.wallet` with container `iCloud.app.last1.wallet`.
+
+## An iPhone set up from another iPhone
+
+iOS copies the in-app bundle to the new iPhone but not the store or any key. The wallet used to stop at "could not be opened" with no way on. When only that bundle is present, the screen now offers Set up this iPhone. It renames the bundle, deletes nothing, and goes to the welcome screen to restore a backup.
+
 ## Recovery
 
 The phrase opens the file. A backup saved with an older passkey wrap still opens with the phrase. New files do not include a passkey wrap. Restore does not replace a wallet already on the device. Face ID unlock is device-only and is not a way to open this file on a new phone.
 
 ## Backup nudge
 
-The credential list says when no file has been saved, when a stored credential was added after the last save, when passwords or AutoFill profiles changed after it, when the saved file is from a version that left AutoFill profiles out, or when the last save is 30 days old or older. `BackupHealth.staleAfterSeconds` is that threshold.
+The reminder stays away while automatic backup keeps up. Otherwise the credential list says when no file has been saved, when a stored credential was added after the last save, when passwords or AutoFill profiles changed after it, when the saved file is from a version that left AutoFill profiles out, or when the last save is 30 days old or older. `BackupHealth.staleAfterSeconds` is that threshold.
 
 ## Status refresh
 

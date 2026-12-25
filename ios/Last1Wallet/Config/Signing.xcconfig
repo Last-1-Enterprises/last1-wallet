@@ -7,6 +7,8 @@ WALLET_UNIT_TEST_BUNDLE_IDENTIFIER = app.last1.wallet.placeholder.tests
 WALLET_PASSKEY_PROVIDER_BUNDLE_IDENTIFIER = app.last1.wallet.passkey
 WALLET_SAFARI_EXTENSION_BUNDLE_IDENTIFIER = app.last1.wallet.safari
 WALLET_APP_GROUP = group.app.last1.wallet
+// Automatic backups. Info.plist NSUbiquitousContainers names it too.
+WALLET_ICLOUD_CONTAINER = iCloud.app.last1.wallet
 // Shared with the credential provider. $(AppIdentifierPrefix) is the Team ID when signed.
 WALLET_PASSKEY_KEYCHAIN_ACCESS_GROUP = $(AppIdentifierPrefix)app.last1.wallet
 

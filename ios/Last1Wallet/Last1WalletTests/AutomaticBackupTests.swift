@@ -1,0 +1,246 @@
+import XCTest
+import Last1WalletCore
+@testable import Last1Wallet
+
+private struct TestFolder: BackupFolder {
+    var url: URL?
+
+    func directory() -> URL? { url }
+
+    @MainActor
+    func find(_ found: @MainActor ([AutomaticBackupFile]) -> Void) async {}
+}
+
+@MainActor
+final class AutomaticBackupTests: XCTestCase {
+    private var root: URL!
+    private var environments: [WalletEnvironment] = []
+    private var defaults: UserDefaults!
+    private var suiteName = ""
+    private let day0 = Date(timeIntervalSince1970: 1_700_000_000)
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("auto-backup-\(UUID().uuidString)", isDirectory: true)
+        suiteName = "auto-backup-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() async throws {
+        for environment in environments { WalletFiles.reset(environment) }
+        environments = []
+        try? FileManager.default.removeItem(at: root)
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    func testSavesOnceADayAndAgainWhenSomethingChanged() async throws {
+        let model = try openWallet()
+        await model.backUpAutomatically(now: day0)
+        let first = try XCTUnwrap(model.automaticBackup)
+        XCTAssertEqual(try files().count, 1)
+        XCTAssertNil(model.automaticBackupProblem)
+
+        // Same day, nothing changed: no new save.
+        await model.backUpAutomatically(now: day0.addingTimeInterval(60))
+        XCTAssertEqual(model.automaticBackup, first)
+
+        // Same day, a new password: saved again into the same day's file.
+        try PasswordVault(environment: model.passkeyStore.environment).save(site: "example.com", username: "pat", password: "one")
+        await model.backUpAutomatically(now: day0.addingTimeInterval(120))
+        XCTAssertEqual(model.automaticBackup?.savedAt, day0.addingTimeInterval(120))
+        XCTAssertEqual(try files().count, 1)
+
+        // Next day, nothing changed: a new day's file.
+        await model.backUpAutomatically(now: day0.addingTimeInterval(86_400))
+        XCTAssertEqual(try files().count, 2)
+    }
+
+    func testTheFirstBackupIsAnnouncedOnce() async throws {
+        let model = try openWallet()
+        XCTAssertFalse(model.showsAutomaticBackupNotice)
+        await model.backUpAutomatically(now: day0)
+        XCTAssertTrue(model.showsAutomaticBackupNotice)
+        model.dismissAutomaticBackupNotice()
+        XCTAssertFalse(model.showsAutomaticBackupNotice)
+        await model.backUpAutomatically(now: day0.addingTimeInterval(86_400))
+        XCTAssertFalse(model.showsAutomaticBackupNotice)
+    }
+
+    func testBackupRestoresPasswordsWithThePhrase() async throws {
+        let phrase = try generateRecoveryPhrase()
+        let model = try openWallet(phrase: phrase)
+        try PasswordVault(environment: model.passkeyStore.environment).save(site: "example.com", username: "pat", password: "secret-one")
+        await model.backUpAutomatically(now: day0)
+        let url = root.appendingPathComponent(try XCTUnwrap(files().first))
+        let data = try AutomaticBackupFiles.read(url)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("secret-one"))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("example.com"))
+
+        let restored = makeModel()
+        try restored.restorePortableBackup(data: data, phrase: phrase)
+        let logins = try PasswordVault(environment: restored.passkeyStore.environment).allWithPasswords()
+        XCTAssertEqual(logins.map(\.password), ["secret-one"])
+
+        // The restored iPhone writes its own file next to the old iPhone's.
+        await restored.backUpAutomatically(now: day0)
+        XCTAssertEqual(try files().count, 2)
+    }
+
+    func testAnUnreadablePasswordListNeverReplacesABackup() async throws {
+        let model = try openWallet()
+        let vault = PasswordVault(environment: model.passkeyStore.environment)
+        try vault.save(site: "example.com", username: "pat", password: "one")
+        await model.backUpAutomatically(now: day0)
+        let url = root.appendingPathComponent(try XCTUnwrap(files().first))
+        let good = try Data(contentsOf: url)
+
+        try Data("{".utf8).write(to: vault.url)
+        XCTAssertThrowsError(try vault.allWithPasswords())
+        await model.backUpAutomatically(now: day0.addingTimeInterval(60))
+        XCTAssertEqual(model.automaticBackupProblem, .failed)
+        XCTAssertEqual(try Data(contentsOf: url), good)
+        XCTAssertEqual(model.automaticBackup?.savedAt, day0)
+    }
+
+    func testKeepsTheNewestCopiesOfThisWalletOnly() throws {
+        let mine = AutomaticBackupFiles.suffix(walletID: "wallet", deviceKeyID: "phone")
+        let other = AutomaticBackupFiles.name(day: "2020-01-01", walletID: "wallet", deviceKeyID: "other phone")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("other".utf8).write(to: root.appendingPathComponent(other))
+        try Data("mine".utf8).write(to: root.appendingPathComponent("notes.json"))
+        for index in 0..<(AutomaticBackupFiles.keep + 3) {
+            let day = AutomaticBackupFiles.day(day0.addingTimeInterval(Double(index) * 86_400))
+            _ = try AutomaticBackupFiles.write(
+                Data("\(index)".utf8),
+                named: AutomaticBackupFiles.name(day: day, walletID: "wallet", deviceKeyID: "phone"),
+                suffix: mine,
+                in: root
+            )
+        }
+        let names = try files()
+        let kept = names.filter { $0.hasSuffix(mine) }.sorted()
+        XCTAssertEqual(kept.count, AutomaticBackupFiles.keep)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(try XCTUnwrap(kept.first))), Data("3".utf8))
+        XCTAssertTrue(names.contains(other))
+
+        try AutomaticBackupFiles.deleteAll(walletID: "another wallet", in: root)
+        XCTAssertEqual(try files().count, names.count)
+        try AutomaticBackupFiles.deleteAll(walletID: "wallet", in: root)
+        XCTAssertEqual(try files(), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("notes.json").path))
+
+        // A file that is only in iCloud, listed as a hidden placeholder.
+        let remote = AutomaticBackupFiles.name(day: "2026-01-01", walletID: "wallet", deviceKeyID: "other phone")
+        let placeholder = root.appendingPathComponent(".\(remote).icloud")
+        try Data().write(to: placeholder)
+        XCTAssertEqual(try files(), [remote])
+        try AutomaticBackupFiles.deleteAll(walletID: "wallet", in: root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: placeholder.path))
+    }
+
+    func testOffAndNoICloudWriteNothing() async throws {
+        let model = try openWallet()
+        model.setAutomaticBackup(false)
+        await model.backUpAutomatically(now: day0)
+        XCTAssertNil(model.automaticBackup)
+
+        model.setAutomaticBackup(true)
+        model.backupFolder = TestFolder(url: nil)
+        await model.backUpAutomatically(now: day0)
+        XCTAssertEqual(model.automaticBackupProblem, .iCloudOff)
+        XCTAssertNil(model.automaticBackup)
+        XCTAssertNotNil(model.backupNudge)
+    }
+
+    func testReminderFollowsTheAutomaticBackup() async throws {
+        let model = try openWallet()
+        XCTAssertNotNil(model.backupNudge)
+        await model.backUpAutomatically()
+        XCTAssertNil(model.backupNudge)
+        await model.deleteAutomaticBackups()
+        XCTAssertFalse(model.automaticBackupEnabled)
+        XCTAssertNotNil(model.backupNudge)
+        XCTAssertEqual(try files(), [])
+    }
+
+    func testReminderReturnsWhenBackupsOrUploadsStop() {
+        let days: (Double) -> Date = { self.day0.addingTimeInterval($0 * 86_400) }
+        var record = AutomaticBackupRecord(firstSavedAt: day0, savedAt: day0, fileName: "a", fingerprint: "f")
+        XCTAssertTrue(record.coversReminder(now: days(1)))
+        XCTAssertFalse(record.coversReminder(now: days(4)))
+        // Saved every day, never uploaded.
+        record.savedAt = days(5)
+        XCTAssertFalse(record.coversReminder(now: days(5)))
+        XCTAssertTrue(automaticBackupStatusText(record: record, problem: nil, now: days(5)).contains("storage is not full"))
+        record.uploadedAt = record.savedAt
+        XCTAssertTrue(record.coversReminder(now: days(5)))
+    }
+
+    func testEraseKeepsICloudFilesAndForgetsTheRecord() async throws {
+        let model = try openWallet()
+        await model.backUpAutomatically(now: day0)
+        model.eraseWallet()
+        XCTAssertNil(model.automaticBackup)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: model.automaticBackupURL.path))
+        XCTAssertEqual(try files().count, 1)
+    }
+
+    func testMovedIPhoneCanBeSetUpAndRestored() async throws {
+        let phrase = try generateRecoveryPhrase()
+        let old = try openWallet(phrase: phrase)
+        try PasswordVault(environment: old.passkeyStore.environment).save(site: "example.com", username: "pat", password: "one")
+        let backup = try old.portableBackupData()
+
+        // iOS copies the in-app bundle to the new iPhone, and no keys.
+        let moved = makeModel()
+        try FileManager.default.createDirectory(at: moved.environment.exportDirectory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: old.environment.backupURL, to: moved.environment.backupURL)
+        moved.bootstrap()
+        XCTAssertEqual(moved.stage, .needsRecovery)
+        XCTAssertTrue(moved.movedFromAnotherIPhone)
+        try moved.setUpMovedIPhone()
+        XCTAssertEqual(moved.stage, .onboarding)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: moved.environment.exportDirectory.path)
+        XCTAssertEqual(kept.filter { $0.hasPrefix("moved-") }.count, 1)
+
+        try moved.restorePortableBackup(data: backup, phrase: phrase)
+        XCTAssertEqual(moved.stage, .ready)
+        XCTAssertEqual(try PasswordVault(environment: moved.passkeyStore.environment).allWithPasswords().map(\.password), ["one"])
+    }
+
+    func testAWalletWithKeysIsNotTreatedAsMoved() throws {
+        let model = try openWallet()
+        try FileManager.default.removeItem(at: model.environment.setupURL)
+        let relaunch = WalletModel(environment: model.environment)
+        relaunch.bootstrap()
+        XCTAssertEqual(relaunch.stage, .needsRecovery)
+        XCTAssertFalse(relaunch.movedFromAnotherIPhone)
+        XCTAssertThrowsError(try relaunch.setUpMovedIPhone())
+        XCTAssertTrue(WalletFiles.backupExists(model.environment))
+    }
+
+    private func files() throws -> [String] {
+        guard FileManager.default.fileExists(atPath: root.path) else { return [] }
+        return try AutomaticBackupFiles.names(in: root)
+    }
+
+    private func openWallet(phrase: String? = nil) throws -> WalletModel {
+        let model = makeModel()
+        try model.completeRecovery(phrase: try phrase ?? generateRecoveryPhrase())
+        return model
+    }
+
+    private func makeModel() -> WalletModel {
+        let id = UUID().uuidString
+        let environment = WalletEnvironment(
+            root: FileManager.default.temporaryDirectory.appendingPathComponent("last1-wallet-auto-tests/\(id)", isDirectory: true),
+            holderService: "last1.wallet.test.holder.\(id)",
+            storeService: "last1.wallet.test.store.\(id)",
+            backupService: "last1.wallet.test.backup.\(id)"
+        )
+        environments.append(environment)
+        let model = WalletModel(environment: environment)
+        model.backupFolder = TestFolder(url: root)
+        model.backupDefaults = defaults
+        return model
+    }
+}
