@@ -204,8 +204,11 @@ public struct BackupLogin: Equatable, Sendable {
     public var password: String
     public var createdAt: Int
     public var updatedAt: Int
+    /// Two-factor setup as an otpauth:// address, when the login has one.
+    public var otpauth: String?
 
-    public init(site: String, username: String, password: String, createdAt: Int, updatedAt: Int) {
+    public init(site: String, username: String, password: String, createdAt: Int, updatedAt: Int, otpauth: String? = nil) {
+        self.otpauth = otpauth
         self.site = site
         self.username = username
         self.password = password
@@ -651,13 +654,15 @@ private func parseBackupAccount(_ value: Any) throws -> BackupAccount {
 }
 
 private func loginObject(_ login: BackupLogin) -> [String: Any] {
-    [
+    var object: [String: Any] = [
         "site": login.site,
         "username": login.username,
         "password": login.password,
         "createdAt": login.createdAt,
         "updatedAt": login.updatedAt,
     ]
+    if let otpauth = login.otpauth { object["otpauth"] = otpauth }
+    return object
 }
 
 private func parseBackupLogin(_ value: Any) throws -> BackupLogin {
@@ -669,7 +674,7 @@ private func parseBackupLogin(_ value: Any) throws -> BackupLogin {
           let updatedAt = intValue(object["updatedAt"]) else {
         throw WalletError(code: "malformed", message: "backup payload is invalid")
     }
-    return BackupLogin(site: site, username: username, password: password, createdAt: createdAt, updatedAt: updatedAt)
+    return BackupLogin(site: site, username: username, password: password, createdAt: createdAt, updatedAt: updatedAt, otpauth: object["otpauth"] as? String)
 }
 
 private func parsePasskeyWrappedBackupKey(_ object: [String: Any]) throws -> PasskeyWrappedBackupKey {

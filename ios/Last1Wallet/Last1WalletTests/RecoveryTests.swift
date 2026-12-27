@@ -49,7 +49,7 @@ final class RecoveryTests: XCTestCase {
         let new = makeModel()
         try new.restorePortableBackup(data: data, seed: seed)
         XCTAssertEqual(new.stage, .ready)
-        XCTAssertEqual(try PasswordVault(environment: new.passkeyStore.environment).allWithPasswords().map(\.password), ["one"])
+        XCTAssertEqual(try PasswordVault(environment: new.passkeyStore.environment).allWithPasswords().saved.map(\.password), ["one"])
         // The same key, so the pieces already given out open new backups too.
         XCTAssertEqual(new.recovery.own, own)
         XCTAssertEqual(new.recovery.own?.personName, "Sam")

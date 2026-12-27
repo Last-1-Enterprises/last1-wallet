@@ -20,6 +20,7 @@
 		CA000000000000000000006A /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000E1 /* Brand.swift */; };
 		CA000000000000000000006B /* AutofillProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000001 /* AutofillProfile.swift */; };
 		CA000000000000000000006C /* PasswordVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000001 /* PasswordVault.swift */; };
+		E50000000000000000000031 /* OneTimeCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50000000000000000000001 /* OneTimeCode.swift */; };
 		CA000000000000000000006D /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
 		CA0000000000000000000011 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000002 /* SafariWebExtensionHandler.swift */; };
 		CA0000000000000000000012 /* SafariBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000006 /* SafariBridge.swift */; };
@@ -49,13 +50,17 @@
 		A100000000000000000000FA /* Last1PasskeyApproval.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F9 /* Last1PasskeyApproval.swift */; };
 		A100000000000000000000F6 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000F5 /* AccountView.swift */; };
 		C50000000000000000000011 /* PasswordVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000001 /* PasswordVault.swift */; };
+		E50000000000000000000011 /* OneTimeCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50000000000000000000001 /* OneTimeCode.swift */; };
 		C50000000000000000000021 /* PasswordVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000001 /* PasswordVault.swift */; };
+		E50000000000000000000021 /* OneTimeCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50000000000000000000001 /* OneTimeCode.swift */; };
 		C50000000000000000000012 /* PasswordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000002 /* PasswordsView.swift */; };
+		E50000000000000000000012 /* OneTimeCodeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50000000000000000000002 /* OneTimeCodeViews.swift */; };
 		C50000000000000000000023 /* PasswordProviderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000003 /* PasswordProviderViews.swift */; };
 		C50000000000000000000014 /* PasswordVaultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50000000000000000000004 /* PasswordVaultTests.swift */; };
 		C60000000000000000000011 /* PasswordImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60000000000000000000001 /* PasswordImport.swift */; };
 		C60000000000000000000012 /* PasswordImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60000000000000000000002 /* PasswordImportView.swift */; };
 		C60000000000000000000014 /* PasswordImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60000000000000000000004 /* PasswordImportTests.swift */; };
+		E50000000000000000000014 /* OneTimeCodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50000000000000000000004 /* OneTimeCodeTests.swift */; };
 		C70000000000000000000011 /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
 		C70000000000000000000021 /* RelayAliasCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000001 /* RelayAliasCache.swift */; };
 		C70000000000000000000012 /* RelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000002 /* RelayClient.swift */; };
@@ -207,12 +212,15 @@
 		A100000000000000000000F9 /* Last1PasskeyApproval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Last1PasskeyApproval.swift; sourceTree = "<group>"; };
 		A100000000000000000000F5 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
 		C50000000000000000000001 /* PasswordVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordVault.swift; sourceTree = "<group>"; };
+		E50000000000000000000001 /* OneTimeCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneTimeCode.swift; sourceTree = "<group>"; };
 		C50000000000000000000002 /* PasswordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordsView.swift; sourceTree = "<group>"; };
+		E50000000000000000000002 /* OneTimeCodeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneTimeCodeViews.swift; sourceTree = "<group>"; };
 		C50000000000000000000003 /* PasswordProviderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordProviderViews.swift; sourceTree = "<group>"; };
 		C50000000000000000000004 /* PasswordVaultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordVaultTests.swift; sourceTree = "<group>"; };
 		C60000000000000000000001 /* PasswordImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordImport.swift; sourceTree = "<group>"; };
 		C60000000000000000000002 /* PasswordImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordImportView.swift; sourceTree = "<group>"; };
 		C60000000000000000000004 /* PasswordImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordImportTests.swift; sourceTree = "<group>"; };
+		E50000000000000000000004 /* OneTimeCodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneTimeCodeTests.swift; sourceTree = "<group>"; };
 		C70000000000000000000001 /* RelayAliasCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayAliasCache.swift; sourceTree = "<group>"; };
 		C70000000000000000000002 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
 		CB0000000000000000000001 /* DesktopCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopCrypto.swift; sourceTree = "<group>"; };
@@ -363,6 +371,7 @@
 				A100000000000000000000F5 /* AccountView.swift */,
 				C40000000000000000000002 /* AutofillProfileView.swift */,
 				C50000000000000000000002 /* PasswordsView.swift */,
+				E50000000000000000000002 /* OneTimeCodeViews.swift */,
 				C60000000000000000000001 /* PasswordImport.swift */,
 				C60000000000000000000002 /* PasswordImportView.swift */,
 				C70000000000000000000002 /* RelayClient.swift */,
@@ -414,6 +423,7 @@
 				C40000000000000000000004 /* AutofillProfileTests.swift */,
 				C50000000000000000000004 /* PasswordVaultTests.swift */,
 				C60000000000000000000004 /* PasswordImportTests.swift */,
+				E50000000000000000000004 /* OneTimeCodeTests.swift */,
 				C70000000000000000000004 /* RelayAddressTests.swift */,
 				D9A000000000000000000003 /* ReceivedEventsTests.swift */,
 				CB0000000000000000000009 /* DesktopApprovalTests.swift */,
@@ -448,6 +458,7 @@
 				C1000000000000000000000A /* PasskeyIdentitySync.swift */,
 				C40000000000000000000001 /* AutofillProfile.swift */,
 				C50000000000000000000001 /* PasswordVault.swift */,
+				E50000000000000000000001 /* OneTimeCode.swift */,
 				C70000000000000000000001 /* RelayAliasCache.swift */,
 				CA0000000000000000000006 /* SafariBridge.swift */,
 			);
@@ -693,7 +704,9 @@
 				C40000000000000000000011 /* AutofillProfile.swift in Sources */,
 				C40000000000000000000012 /* AutofillProfileView.swift in Sources */,
 				C50000000000000000000011 /* PasswordVault.swift in Sources */,
+				E50000000000000000000011 /* OneTimeCode.swift in Sources */,
 				C50000000000000000000012 /* PasswordsView.swift in Sources */,
+				E50000000000000000000012 /* OneTimeCodeViews.swift in Sources */,
 				C60000000000000000000011 /* PasswordImport.swift in Sources */,
 				C60000000000000000000012 /* PasswordImportView.swift in Sources */,
 				C70000000000000000000011 /* RelayAliasCache.swift in Sources */,
@@ -741,6 +754,7 @@
 				C40000000000000000000014 /* AutofillProfileTests.swift in Sources */,
 				C50000000000000000000014 /* PasswordVaultTests.swift in Sources */,
 				C60000000000000000000014 /* PasswordImportTests.swift in Sources */,
+				E50000000000000000000014 /* OneTimeCodeTests.swift in Sources */,
 				C70000000000000000000014 /* RelayAddressTests.swift in Sources */,
 				D9A000000000000000000013 /* ReceivedEventsTests.swift in Sources */,
 				CB0000000000000000000019 /* DesktopApprovalTests.swift in Sources */,
@@ -771,6 +785,7 @@
 				C40000000000000000000021 /* AutofillProfile.swift in Sources */,
 				C40000000000000000000023 /* AutofillTextViews.swift in Sources */,
 				C50000000000000000000021 /* PasswordVault.swift in Sources */,
+				E50000000000000000000021 /* OneTimeCode.swift in Sources */,
 				C50000000000000000000023 /* PasswordProviderViews.swift in Sources */,
 				C70000000000000000000021 /* RelayAliasCache.swift in Sources */,
 			);
@@ -795,6 +810,7 @@
 				CA000000000000000000006A /* Brand.swift in Sources */,
 				CA000000000000000000006B /* AutofillProfile.swift in Sources */,
 				CA000000000000000000006C /* PasswordVault.swift in Sources */,
+				E50000000000000000000031 /* OneTimeCode.swift in Sources */,
 				CA000000000000000000006D /* RelayAliasCache.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

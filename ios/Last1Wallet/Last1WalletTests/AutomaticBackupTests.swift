@@ -68,7 +68,12 @@ final class AutomaticBackupTests: XCTestCase {
     func testBackupRestoresPasswordsWithThePhrase() async throws {
         let phrase = try generateRecoveryPhrase()
         let model = try openWallet(phrase: phrase)
-        try PasswordVault(environment: model.passkeyStore.environment).save(site: "example.com", username: "pat", password: "secret-one")
+        try PasswordVault(environment: model.passkeyStore.environment).save(
+            site: "example.com",
+            username: "pat",
+            password: "secret-one",
+            code: OneTimeCode(key: Data("test".utf8))
+        )
         await model.backUpAutomatically(now: day0)
         let url = root.appendingPathComponent(try XCTUnwrap(files().first))
         let data = try AutomaticBackupFiles.read(url)
@@ -77,8 +82,10 @@ final class AutomaticBackupTests: XCTestCase {
 
         let restored = makeModel()
         try restored.restorePortableBackup(data: data, phrase: phrase)
-        let logins = try PasswordVault(environment: restored.passkeyStore.environment).allWithPasswords()
+        let logins = try PasswordVault(environment: restored.passkeyStore.environment).allWithPasswords().saved
         XCTAssertEqual(logins.map(\.password), ["secret-one"])
+        XCTAssertEqual(logins.map(\.code), [try OneTimeCode(key: Data("test".utf8))])
+        XCTAssertEqual(model.automaticBackup?.contents?.codes, 1)
 
         // The restored iPhone writes its own file next to the old iPhone's.
         await restored.backUpAutomatically(now: day0)
@@ -96,9 +103,64 @@ final class AutomaticBackupTests: XCTestCase {
         try Data("{".utf8).write(to: vault.url)
         XCTAssertThrowsError(try vault.allWithPasswords())
         await model.backUpAutomatically(now: day0.addingTimeInterval(60))
-        XCTAssertEqual(model.automaticBackupProblem, .failed)
+        XCTAssertEqual(model.automaticBackupProblem, .passwordsUnreadable)
         XCTAssertEqual(try Data(contentsOf: url), good)
         XCTAssertEqual(model.automaticBackup?.savedAt, day0)
+    }
+
+    func testABackupMissingAPasswordKeepsEveryFullOne() async throws {
+        let model = try openWallet()
+        let vault = PasswordVault(environment: model.passkeyStore.environment)
+        let lost = try vault.save(site: "example.com", username: "pat", password: "one")
+        try vault.save(site: "example.org", username: "pat", password: "two")
+        await model.backUpAutomatically(now: day0)
+        XCTAssertEqual(model.automaticBackup?.contents?.passwords, 2)
+        XCTAssertEqual(model.automaticBackup?.contents?.isPartial, false)
+        let full = try XCTUnwrap(model.automaticBackup?.fileName)
+        let good = try Data(contentsOf: root.appendingPathComponent(full))
+
+        removePassword(of: lost, in: vault)
+        await model.backUpAutomatically(force: true, now: day0.addingTimeInterval(60))
+        XCTAssertNil(model.automaticBackupProblem)
+        XCTAssertEqual(model.automaticBackup?.contents?.passwords, 1)
+        XCTAssertEqual(model.automaticBackup?.contents?.missingPasswords, 1)
+        XCTAssertEqual(model.sitesWithMissingPasswords(), ["example.com"])
+        XCTAssertEqual(try files().count, 2)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(full)), good)
+
+        // Older full copies stay, even past the usual number and when the
+        // recovery key changed.
+        for day in 1...(AutomaticBackupFiles.keep + 1) {
+            await model.backUpAutomatically(now: day0.addingTimeInterval(Double(day) * 86_400))
+        }
+        XCTAssertTrue(try files().contains(full))
+        let removal = await model.deleteBackupsBeforeNewest()
+        XCTAssertEqual(removal, .failed)
+        XCTAssertTrue(try files().contains(full))
+
+        // Fixed: full backups again, and old copies are pruned as usual.
+        try vault.update(id: lost.id, site: "example.com", username: "pat", password: "one")
+        await model.backUpAutomatically(now: day0.addingTimeInterval(40 * 86_400))
+        XCTAssertEqual(model.automaticBackup?.contents?.isPartial, false)
+        XCTAssertEqual(try files().count, AutomaticBackupFiles.keep)
+    }
+
+    func testTheSummaryNamesWhatIsInTheBackup() {
+        XCTAssertEqual(BackupContents().summary, "no passwords")
+        XCTAssertEqual(BackupContents(passwords: 1, accounts: 1).summary, "1 password and 1 Last1 ID")
+        XCTAssertEqual(
+            BackupContents(passwords: 12, credentials: 2, profiles: 1, accounts: 3).summary,
+            "12 passwords, 2 credentials, 1 AutoFill profile, and 3 Last1 IDs"
+        )
+        XCTAssertNil(BackupContents(passwords: 1).missingPasswordsText)
+        XCTAssertNotNil(BackupContents(missingPasswords: 1).missingPasswordsText)
+    }
+
+    func testARecordFromTheLastVersionIsBackedUpAgain() throws {
+        let old = Data(#"{"fileName":"a","fingerprint":"f","firstSavedAt":0,"savedAt":0}"#.utf8)
+        let record = try JSONDecoder().decode(AutomaticBackupRecord.self, from: old)
+        XCTAssertNil(record.contents)
+        XCTAssertTrue(record.isDue(fingerprint: "f", now: record.savedAt))
     }
 
     func testKeepsTheNewestCopiesOfThisWalletOnly() throws {
@@ -204,7 +266,7 @@ final class AutomaticBackupTests: XCTestCase {
 
         try moved.restorePortableBackup(data: backup, phrase: phrase)
         XCTAssertEqual(moved.stage, .ready)
-        XCTAssertEqual(try PasswordVault(environment: moved.passkeyStore.environment).allWithPasswords().map(\.password), ["one"])
+        XCTAssertEqual(try PasswordVault(environment: moved.passkeyStore.environment).allWithPasswords().saved.map(\.password), ["one"])
     }
 
     func testAWalletWithKeysIsNotTreatedAsMoved() throws {

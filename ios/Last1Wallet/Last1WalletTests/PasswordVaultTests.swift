@@ -1,4 +1,5 @@
 import AuthenticationServices
+import Security
 import XCTest
 @testable import Last1Wallet
 
@@ -72,10 +73,38 @@ final class PasswordVaultTests: XCTestCase {
         defer { PasskeyStore(environment: vault.environment).reset() }
         try vault.save(site: "a.com", username: "pat", password: "one")
         try vault.save(site: "b.com", username: "sam", password: "two", createdAt: Date(timeIntervalSince1970: 5))
-        let items = try vault.allWithPasswords()
+        let items = try vault.allWithPasswords().saved
         XCTAssertEqual(items.map(\.record.site), ["a.com", "b.com"])
         XCTAssertEqual(items.map(\.password), ["one", "two"])
         XCTAssertEqual(items[1].record.createdAt, Date(timeIntervalSince1970: 5))
+    }
+
+    func testAPasswordGoneFromTheKeychainIsReportedNotDropped() throws {
+        let vault = makeVault()
+        defer { PasskeyStore(environment: vault.environment).reset() }
+        let lost = try vault.save(site: "a.com", username: "pat", password: "one")
+        try vault.save(site: "b.com", username: "sam", password: "two")
+        XCTAssertEqual(vault.missingPasswords(), [])
+        removePassword(of: lost, in: vault)
+        XCTAssertEqual(vault.missingPasswords().map(\.id), [lost.id])
+        let all = try vault.allWithPasswords()
+        XCTAssertEqual(all.saved.map(\.password), ["two"])
+        XCTAssertEqual(all.missing.map(\.id), [lost.id])
+
+        // Typing the password again brings the login back.
+        try vault.update(id: lost.id, site: "a.com", username: "pat", password: "new")
+        XCTAssertEqual(vault.missingPasswords(), [])
+        XCTAssertEqual(try vault.password(id: lost.id), "new")
+    }
+
+    func testAnUnreadableListIsNeverOverwritten() throws {
+        let vault = makeVault()
+        defer { PasskeyStore(environment: vault.environment).reset() }
+        try vault.save(site: "a.com", username: "pat", password: "one")
+        let broken = Data("{".utf8)
+        try broken.write(to: vault.url)
+        XCTAssertThrowsError(try vault.save(site: "b.com", username: "sam", password: "two"))
+        XCTAssertEqual(try Data(contentsOf: vault.url), broken)
     }
 
     func testBackupNudgeWhenPasswordsChangedAfterTheLastSave() {
@@ -98,4 +127,15 @@ final class PasswordVaultTests: XCTestCase {
         }
         XCTAssertNotEqual(PasswordGenerator.make(), PasswordGenerator.make())
     }
+}
+
+/// What iOS does to a saved password when the passcode is turned off.
+func removePassword(of record: LoginRecord, in vault: PasswordVault) {
+    let status = SecItemDelete([
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: vault.environment.secItemService,
+        kSecAttrAccount as String: PasswordVault.keychainAccount(record.id),
+        kSecUseDataProtectionKeychain as String: true,
+    ] as CFDictionary)
+    XCTAssertEqual(status, errSecSuccess)
 }

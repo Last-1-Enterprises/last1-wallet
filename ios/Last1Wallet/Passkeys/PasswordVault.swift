@@ -13,8 +13,18 @@ struct LoginRecord: Codable, Equatable, Identifiable, Sendable {
     var createdAt: Date
     var updatedAt: Date
     var lastUsedAt: Date?
+    /// True when a two-factor setup is stored for it. Nil in older lists.
+    var hasCode: Bool?
 
     var title: String { site }
+}
+
+/// What a backup can take from the vault.
+struct VaultPasswords {
+    var saved: [(record: LoginRecord, password: String, code: OneTimeCode?)] = []
+    /// Listed logins whose password or two-factor setup is gone from the
+    /// keychain. One that lost only its two-factor setup is in `saved` too.
+    var missing: [LoginRecord] = []
 }
 
 /// Saved passwords for other sites: metadata in the app group (so the
@@ -31,6 +41,7 @@ final class PasswordVault: @unchecked Sendable {
 
     static let fileName = "logins.json"
     static let keychainPrefix = "login:"
+    static let codeKeychainPrefix = "otp:"
 
     init(environment: PasskeyEnvironment = .live) {
         self.environment = environment
@@ -39,13 +50,18 @@ final class PasswordVault: @unchecked Sendable {
     var url: URL { environment.directory.appendingPathComponent(Self.fileName) }
 
     static func keychainAccount(_ id: String) -> String { keychainPrefix + id }
+    static func codeKeychainAccount(_ id: String) -> String { codeKeychainPrefix + id }
 
     // MARK: Reading
 
     func list() -> [LoginRecord] {
         lock.lock()
         defer { lock.unlock() }
-        return loadLocked().sorted { $0.site == $1.site ? $0.username < $1.username : $0.site < $1.site }
+        return ((try? loadForChange()) ?? []).sorted(by: Self.listOrder)
+    }
+
+    private static func listOrder(_ a: LoginRecord, _ b: LoginRecord) -> Bool {
+        a.site == b.site ? a.username < b.username : a.site < b.site
     }
 
     func record(id: String) -> LoginRecord? {
@@ -62,26 +78,29 @@ final class PasswordVault: @unchecked Sendable {
     }
 
     func password(id: String) throws -> String {
-        var query = baseQuery(account: Self.keychainAccount(id))
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data, let text = String(data: data, encoding: .utf8) else {
+        guard let text = try? read(account: Self.keychainAccount(id)) else {
             throw PasskeyError(code: "not_found", message: "That password is not on this iPhone.")
         }
         return text
     }
 
+    func code(id: String) throws -> OneTimeCode {
+        guard let text = try? read(account: Self.codeKeychainAccount(id)) else {
+            throw PasskeyError(code: "not_found", message: "That two-factor code is not on this iPhone. Remove it, then add it again.")
+        }
+        return try OneTimeCode(text)
+    }
+
     // MARK: Writing
 
     /// Adds a login, or replaces the password of the one with the same site
-    /// and username. Returns the saved record.
+    /// and username. A nil code keeps the one it has. Returns the saved record.
     @discardableResult
     func save(
         site rawSite: String,
         username rawUser: String,
         password: String,
+        code: OneTimeCode? = nil,
         now: Date = Date(),
         createdAt: Date? = nil
     ) throws -> LoginRecord {
@@ -94,16 +113,19 @@ final class PasswordVault: @unchecked Sendable {
         }
         lock.lock()
         defer { lock.unlock() }
-        var records = loadLocked()
-        let record: LoginRecord
-        if let index = records.firstIndex(where: { $0.site == site && $0.username == username }) {
+        var records = try loadForChange()
+        let index: Int
+        if let found = records.firstIndex(where: { $0.site == site && $0.username == username }) {
+            index = found
             records[index].updatedAt = now
-            record = records[index]
         } else {
-            record = LoginRecord(id: UUID().uuidString, site: site, username: username, createdAt: createdAt ?? now, updatedAt: now, lastUsedAt: nil)
-            records.append(record)
+            index = records.count
+            records.append(LoginRecord(id: UUID().uuidString, site: site, username: username, createdAt: createdAt ?? now, updatedAt: now, lastUsedAt: nil))
         }
-        try writePassword(password, account: Self.keychainAccount(record.id))
+        if code != nil { records[index].hasCode = true }
+        let record = records[index]
+        try write(password, account: Self.keychainAccount(record.id))
+        if let code { try write(code.uri, account: Self.codeKeychainAccount(record.id)) }
         try saveLocked(records)
         return record
     }
@@ -116,7 +138,7 @@ final class PasswordVault: @unchecked Sendable {
         }
         lock.lock()
         defer { lock.unlock() }
-        var records = loadLocked()
+        var records = try loadForChange()
         guard let index = records.firstIndex(where: { $0.id == id }) else {
             throw PasskeyError(code: "not_found", message: "That login is not on this iPhone.")
         }
@@ -127,8 +149,28 @@ final class PasswordVault: @unchecked Sendable {
             guard !password.isEmpty else {
                 throw PasskeyError(code: "password", message: "Enter a password.")
             }
-            try writePassword(password, account: Self.keychainAccount(id))
+            try write(password, account: Self.keychainAccount(id))
         }
+        try saveLocked(records)
+        return records[index]
+    }
+
+    /// Adds, replaces or (nil) removes a login's two-factor setup.
+    @discardableResult
+    func setCode(_ code: OneTimeCode?, id: String, now: Date = Date()) throws -> LoginRecord {
+        lock.lock()
+        defer { lock.unlock() }
+        var records = try loadForChange()
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            throw PasskeyError(code: "not_found", message: "That login is not on this iPhone.")
+        }
+        if let code {
+            try write(code.uri, account: Self.codeKeychainAccount(id))
+        } else {
+            try remove(account: Self.codeKeychainAccount(id))
+        }
+        records[index].hasCode = code == nil ? nil : true
+        records[index].updatedAt = now
         try saveLocked(records)
         return records[index]
     }
@@ -136,40 +178,42 @@ final class PasswordVault: @unchecked Sendable {
     /// Every login with its password, for a backup. Throws when the list or a
     /// password can't be read right now, such as while the iPhone is locked, so
     /// a backup never goes out quietly missing passwords. A login whose password
-    /// is gone from the keychain is left out.
-    func allWithPasswords() throws -> [(record: LoginRecord, password: String)] {
+    /// is gone from the keychain for good is listed in `missing`.
+    func allWithPasswords() throws -> VaultPasswords {
         lock.lock()
         defer { lock.unlock() }
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        let records: [LoginRecord]
-        do {
-            records = try decoder.decode([LoginRecord].self, from: Data(contentsOf: url))
-        } catch {
-            throw PasskeyError(code: "store", message: "The login list could not be read.")
-        }
-        return try records
-            .sorted { $0.site == $1.site ? $0.username < $1.username : $0.site < $1.site }
-            .compactMap { record -> (record: LoginRecord, password: String)? in
-                var query = baseQuery(account: Self.keychainAccount(record.id))
-                query[kSecReturnData as String] = true
-                query[kSecMatchLimit as String] = kSecMatchLimitOne
-                var item: CFTypeRef?
-                let status = SecItemCopyMatching(query as CFDictionary, &item)
-                if status == errSecItemNotFound { return nil }
-                guard status == errSecSuccess, let data = item as? Data, let secret = String(data: data, encoding: .utf8) else {
-                    throw PasskeyError(code: "keychain", message: "A saved password could not be read (\(status)).")
-                }
-                return (record, secret)
+        var result = VaultPasswords()
+        for record in try loadForChange().sorted(by: Self.listOrder) {
+            let password = try read(account: Self.keychainAccount(record.id))
+            let code = try record.hasCode == true ? read(account: Self.codeKeychainAccount(record.id)) : nil
+            if password == nil || (record.hasCode == true && code == nil) {
+                result.missing.append(record)
             }
+            if let password {
+                let setup = try code.map { try OneTimeCode($0) }
+                result.saved.append((record, password, setup))
+            }
+        }
+        return result
+    }
+
+    /// Logins in the list whose password or two-factor setup is no longer in the
+    /// keychain. iOS deletes these when the iPhone's passcode is turned off.
+    func missingPasswords() -> [LoginRecord] {
+        func isGone(_ account: String) -> Bool {
+            SecItemCopyMatching(baseQuery(account: account) as CFDictionary, nil) == errSecItemNotFound
+        }
+        return list().filter { record in
+            isGone(Self.keychainAccount(record.id))
+                || (record.hasCode == true && isGone(Self.codeKeychainAccount(record.id)))
+        }
     }
 
     func markUsed(id: String, now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        var records = loadLocked()
-        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        guard var records = try? loadForChange(),
+              let index = records.firstIndex(where: { $0.id == id }) else { return }
         records[index].lastUsedAt = now
         try? saveLocked(records)
     }
@@ -177,15 +221,13 @@ final class PasswordVault: @unchecked Sendable {
     func delete(id: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        let records = loadLocked()
+        let records = try loadForChange()
         let remaining = records.filter { $0.id != id }
         guard remaining.count < records.count else {
             throw PasskeyError(code: "not_found", message: "That login is not on this iPhone.")
         }
-        let status = SecItemDelete(baseQuery(account: Self.keychainAccount(id)) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw PasskeyError(code: "keychain", message: "The password could not be deleted (\(status)).")
-        }
+        try remove(account: Self.keychainAccount(id))
+        try remove(account: Self.codeKeychainAccount(id))
         try saveLocked(remaining)
     }
 
@@ -214,11 +256,17 @@ final class PasswordVault: @unchecked Sendable {
 
     // MARK: Storage
 
-    private func loadLocked() -> [LoginRecord] {
-        guard let data = try? Data(contentsOf: url) else { return [] }
+    /// Throws when a list exists and can't be read. A change made on top of an
+    /// unread list would replace every saved login with just the new one.
+    private func loadForChange() throws -> [LoginRecord] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
-        return (try? decoder.decode([LoginRecord].self, from: data)) ?? []
+        do {
+            return try decoder.decode([LoginRecord].self, from: Data(contentsOf: url))
+        } catch {
+            throw PasskeyError(code: "store", message: "The login list could not be read.")
+        }
     }
 
     private func saveLocked(_ records: [LoginRecord]) throws {
@@ -233,8 +281,29 @@ final class PasswordVault: @unchecked Sendable {
         }
     }
 
-    private func writePassword(_ password: String, account: String) throws {
-        let data = Data(password.utf8)
+    /// Nil when the item is gone. Throws when it can't be read right now.
+    private func read(account: String) throws -> String? {
+        var query = baseQuery(account: account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data, let text = String(data: data, encoding: .utf8) else {
+            throw PasskeyError(code: "keychain", message: "A saved password could not be read (\(status)).")
+        }
+        return text
+    }
+
+    private func remove(account: String) throws {
+        let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw PasskeyError(code: "keychain", message: "The password could not be deleted (\(status)).")
+        }
+    }
+
+    private func write(_ text: String, account: String) throws {
+        let data = Data(text.utf8)
         let query = baseQuery(account: account)
         let update: [String: Any] = [kSecValueData as String: data]
         var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
@@ -264,51 +333,55 @@ final class PasswordVault: @unchecked Sendable {
     }
 }
 
-/// Puts saved logins in the QuickType bar above the keyboard.
+/// Puts saved logins and their two-factor codes in the QuickType bar above the
+/// keyboard.
 enum LoginIdentitySync {
-    static func identity(from record: LoginRecord) -> ASPasswordCredentialIdentity {
-        ASPasswordCredentialIdentity(
-            serviceIdentifier: ASCredentialServiceIdentifier(identifier: record.site, type: .domain),
-            user: record.username,
-            recordIdentifier: record.id
-        )
+    static func identities(from records: [LoginRecord]) -> [any ASCredentialIdentity] {
+        records.flatMap { record -> [any ASCredentialIdentity] in
+            let service = ASCredentialServiceIdentifier(identifier: record.site, type: .domain)
+            var all: [any ASCredentialIdentity] = [
+                ASPasswordCredentialIdentity(serviceIdentifier: service, user: record.username, recordIdentifier: record.id),
+            ]
+            if record.hasCode == true {
+                all.append(ASOneTimeCodeCredentialIdentity(
+                    serviceIdentifier: service,
+                    label: record.username.isEmpty ? record.site : record.username,
+                    recordIdentifier: record.id
+                ))
+            }
+            return all
+        }
     }
 
     static func save(_ record: LoginRecord) {
-        let identity = identity(from: record)
-        ASCredentialIdentityStore.shared.getState { state in
-            guard state.isEnabled else { return }
-            Task { try? await ASCredentialIdentityStore.shared.saveCredentialIdentities([identity]) }
-        }
+        change(removing: [], adding: [record])
     }
 
     /// Many at once, such as after an import.
     static func saveAll(_ records: [LoginRecord]) {
-        guard !records.isEmpty else { return }
-        let identities = records.map(identity(from:))
-        ASCredentialIdentityStore.shared.getState { state in
-            guard state.isEnabled else { return }
-            Task { try? await ASCredentialIdentityStore.shared.saveCredentialIdentities(identities) }
-        }
+        change(removing: [], adding: records)
     }
 
     static func remove(_ record: LoginRecord) {
-        let identity = identity(from: record)
-        ASCredentialIdentityStore.shared.getState { state in
-            guard state.isEnabled else { return }
-            Task { try? await ASCredentialIdentityStore.shared.removeCredentialIdentities([identity]) }
-        }
+        change(removing: [record], adding: [])
     }
 
     /// The identity of a renamed login has to go before its new one is saved.
     static func replace(_ old: LoginRecord, with new: LoginRecord) {
-        let removing = identity(from: old)
-        let adding = identity(from: new)
+        change(removing: [old], adding: [new])
+    }
+
+    private static func change(removing: [LoginRecord], adding: [LoginRecord]) {
+        guard !removing.isEmpty || !adding.isEmpty else { return }
         ASCredentialIdentityStore.shared.getState { state in
             guard state.isEnabled else { return }
             Task {
-                try? await ASCredentialIdentityStore.shared.removeCredentialIdentities([removing])
-                try? await ASCredentialIdentityStore.shared.saveCredentialIdentities([adding])
+                if !removing.isEmpty {
+                    try? await ASCredentialIdentityStore.shared.removeCredentialIdentities(identities(from: removing))
+                }
+                if !adding.isEmpty {
+                    try? await ASCredentialIdentityStore.shared.saveCredentialIdentities(identities(from: adding))
+                }
             }
         }
     }
@@ -352,6 +425,10 @@ enum PasswordGenerator {
 
 enum LoginUserVerification {
     static func evaluate(site: String) async throws {
+        try await evaluate(reason: "Confirm it is you to use your password for \(site).")
+    }
+
+    static func evaluate(reason: String) async throws {
         let context = LAContext()
         context.localizedCancelTitle = "Cancel"
         let policy = LAPolicy.deviceOwnerAuthentication
@@ -360,7 +437,7 @@ enum LoginUserVerification {
             throw PasskeyError(code: "uv", message: "Face ID or the device passcode is required to use a saved password.")
         }
         do {
-            let ok = try await context.evaluatePolicy(policy, localizedReason: "Confirm it is you to use your password for \(site).")
+            let ok = try await context.evaluatePolicy(policy, localizedReason: reason)
             guard ok else { throw PasskeyError(code: "uv", message: "Cancelled.") }
         } catch let error as PasskeyError {
             throw error

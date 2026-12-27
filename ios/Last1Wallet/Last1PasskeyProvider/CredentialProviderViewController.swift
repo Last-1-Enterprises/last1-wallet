@@ -44,6 +44,18 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         ))
     }
 
+    /// A two-factor code field.
+    override func prepareOneTimeCodeCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
+        show(PasswordPickerScreen(
+            kind: .code,
+            site: serviceIdentifiers.lazy.compactMap { PasswordVault.host(from: $0.identifier) }.first,
+            matching: vault.logins(matching: serviceIdentifiers).filter { $0.hasCode == true },
+            all: vault.list().filter { $0.hasCode == true },
+            onCancel: { [weak self] in self?.cancel() },
+            onSelect: { [weak self] record in self?.fillCode(record) }
+        ))
+    }
+
     override func prepareCredentialList(
         for serviceIdentifiers: [ASCredentialServiceIdentifier],
         requestParameters: ASPasskeyCredentialRequestParameters
@@ -135,6 +147,16 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             fillPassword(record)
             return
         }
+        if let codeRequest = credentialRequest as? ASOneTimeCodeCredentialRequest {
+            guard let identity = codeRequest.credentialIdentity as? ASOneTimeCodeCredentialIdentity,
+                  let recordID = identity.recordIdentifier,
+                  let record = vault.record(id: recordID) else {
+                fail("That two-factor code is not on this iPhone.")
+                return
+            }
+            fillCode(record)
+            return
+        }
         guard let request = credentialRequest as? ASPasskeyCredentialRequest,
               let identity = request.credentialIdentity as? ASPasskeyCredentialIdentity else {
             fail("Last1 Wallet could not read that passkey request.")
@@ -201,6 +223,20 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 fail(error.message)
             } catch {
                 fail("Last1 Wallet could not fill that password.")
+            }
+        }
+    }
+
+    private func fillCode(_ record: LoginRecord) {
+        Task { @MainActor in
+            do {
+                try await LoginUserVerification.evaluate(reason: "Confirm it is you to use your two-factor code for \(record.site).")
+                let credential = ASOneTimeCodeCredential(code: try vault.code(id: record.id).code())
+                _ = await extensionContext.completeOneTimeCodeRequest(using: credential)
+            } catch let error as PasskeyError {
+                fail(error.message)
+            } catch {
+                fail("Last1 Wallet could not fill that code.")
             }
         }
     }

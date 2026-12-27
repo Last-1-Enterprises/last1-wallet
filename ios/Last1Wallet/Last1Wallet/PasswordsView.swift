@@ -161,10 +161,15 @@ struct LoginDetailView: View {
     @State private var revealed: String?
     @State private var message: String?
     @State private var editing = false
+    /// The record is read from disk, so a change to it has to redraw the screen.
+    @State private var revision = 0
     @State private var confirmDelete = false
     @Environment(\.dismiss) private var dismiss
 
-    private var record: LoginRecord? { vault.record(id: recordID) }
+    private var record: LoginRecord? {
+        _ = revision
+        return vault.record(id: recordID)
+    }
 
     var body: some View {
         List {
@@ -195,6 +200,10 @@ struct LoginDetailView: View {
                     }
                 }
                 .listRowBackground(BrandColor.card)
+                OneTimeCodeSection(vault: vault, record: record) {
+                    revision += 1
+                    onChange()
+                }
                 Section {
                     LabeledContent("Saved", value: record.createdAt.formatted(date: .abbreviated, time: .omitted))
                     if let used = record.lastUsedAt {
@@ -230,7 +239,7 @@ struct LoginDetailView: View {
             Button("Delete", role: .destructive) { delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It can't be brought back. Make sure you can still sign in to \(record?.site ?? "this site") another way.")
+            Text((record?.hasCode == true ? "This also deletes its two-factor code. " : "") + "It can't be brought back. Make sure you can still sign in to \(record?.site ?? "this site") another way.")
         }
     }
 
