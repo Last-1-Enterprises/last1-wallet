@@ -63,6 +63,20 @@ struct PasswordImportSheet: View {
             color: BrandColor.foreground
         )
         .accessibilityIdentifier("import.summary")
+        if batch.codes > 0 {
+            message(
+                "\(batch.codes) of them \(batch.codes == 1 ? "has a two-factor code. It comes" : "have two-factor codes. They come") too.",
+                color: BrandColor.foreground
+            )
+            .accessibilityIdentifier("import.codes")
+        }
+        if batch.codesSkipped > 0 {
+            message(
+                "\(batch.codesSkipped) two-factor \(batch.codesSkipped == 1 ? "code was" : "codes were") left out, because \(batch.codesSkipped == 1 ? "it has" : "they have") no website password or Last1 Wallet can't make that kind. Keep the other app for \(batch.codesSkipped == 1 ? "it" : "them").",
+                color: BrandColor.danger
+            )
+            .accessibilityIdentifier("import.codesSkipped")
+        }
         if batch.passkeysSkipped > 0 {
             message(
                 "\(batch.passkeysSkipped) \(batch.passkeysSkipped == 1 ? "passkey stays" : "passkeys stay") in \(batch.source). Last1 Wallet makes only post-quantum passkeys, so it does not take classical ones. Keep using \(batch.source) for those, or sign in with a password.",
@@ -111,6 +125,9 @@ struct PasswordImportSheet: View {
         var lines = ["\(outcome.added) \(outcome.added == 1 ? "password" : "passwords") imported."]
         if outcome.alreadySaved > 0 {
             lines.append("\(outcome.alreadySaved) \(outcome.alreadySaved == 1 ? "was" : "were") already saved, so Last1 Wallet kept its own copy.")
+        }
+        if outcome.codes > 0 {
+            lines.append("\(outcome.codes) two-factor \(outcome.codes == 1 ? "code" : "codes") added.")
         }
         if outcome.failed > 0 {
             lines.append("\(outcome.failed) could not be saved.")

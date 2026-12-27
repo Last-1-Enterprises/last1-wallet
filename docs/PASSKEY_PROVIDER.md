@@ -68,6 +68,5 @@ That one key then signs in two ways:
 ## Out of scope here
 
 - Hosted `POST /oauth/token/verify`. The wallet verifies ML-DSA-65 on device.
-- Providing passwords or one-time codes.
 - Syncing passkeys to a new iPhone.
 - ML-DSA-87 (`-50`) key generation. The provider recognizes `-48`/`-50` as lattice so it will not fall back to ES256, but it still only mints `-49`.

@@ -7,6 +7,7 @@ struct ImportedLogin: Equatable {
     var username: String
     var password: String
     var createdAt: Date?
+    var code: OneTimeCode?
 }
 
 /// What an export holds, before anything is saved.
@@ -20,6 +21,11 @@ struct PasswordImportBatch: Equatable {
     /// Entries that are not a website password (notes, cards, Wi-Fi, app-only
     /// logins), or have no site or no password.
     var otherSkipped = 0
+    /// Two-factor codes with no password to go with, or of a kind the wallet
+    /// can't make.
+    var codesSkipped = 0
+
+    var codes: Int { logins.filter { $0.code != nil }.count }
 }
 
 /// What saving a batch did.
@@ -29,6 +35,8 @@ struct PasswordImportOutcome: Equatable {
     /// The wallet's copy is kept.
     var alreadySaved = 0
     var failed = 0
+    /// Two-factor codes saved, also onto logins the wallet already had.
+    var codes = 0
 }
 
 enum PasswordImporter {
@@ -45,11 +53,13 @@ enum PasswordImporter {
 
     /// Saves the batch. A login whose site and username are already in the
     /// wallet is left as it is, so an import never overwrites a password the
-    /// person saved or changed here.
+    /// person saved or changed here. Its two-factor code is added when the
+    /// wallet's copy has none.
     static func save(_ batch: PasswordImportBatch, into vault: PasswordVault, now: Date = Date()) -> (PasswordImportOutcome, [LoginRecord]) {
         var outcome = PasswordImportOutcome()
         var saved: [LoginRecord] = []
-        var seen = Set(vault.list().map { key(site: $0.site, username: $0.username) })
+        var known: [String: LoginRecord] = [:]
+        for record in vault.list() { known[key(site: record.site, username: record.username)] = record }
         for login in batch.logins {
             guard let site = PasswordVault.host(from: login.site) else {
                 outcome.failed += 1
@@ -57,13 +67,20 @@ enum PasswordImporter {
             }
             let username = login.username.trimmingCharacters(in: .whitespacesAndNewlines)
             let loginKey = key(site: site, username: username)
-            guard !seen.contains(loginKey) else {
+            if let mine = known[loginKey] {
                 outcome.alreadySaved += 1
+                if let code = login.code, mine.hasCode != true, let updated = try? vault.setCode(code, id: mine.id, now: now) {
+                    known[loginKey] = updated
+                    saved.removeAll { $0.id == updated.id }
+                    saved.append(updated)
+                    outcome.codes += 1
+                }
                 continue
             }
             do {
-                let record = try vault.save(site: site, username: username, password: login.password, now: now, createdAt: login.createdAt)
-                seen.insert(loginKey)
+                let record = try vault.save(site: site, username: username, password: login.password, code: login.code, now: now, createdAt: login.createdAt)
+                known[loginKey] = record
+                if login.code != nil { outcome.codes += 1 }
                 saved.append(record)
                 outcome.added += 1
             } catch {
@@ -87,6 +104,7 @@ enum PasswordCSV {
     static let siteHeaders = ["url", "login_uri", "website", "web site", "login url", "uri", "urls"]
     static let usernameHeaders = ["username", "login_username", "user name", "login", "email", "user", "username1"]
     static let passwordHeaders = ["password", "login_password"]
+    static let codeHeaders = ["otpauth", "login_totp", "totp", "otpurl", "otpsecret", "otp", "one-time password"]
 
     static func parse(_ rawText: String) throws -> PasswordImportBatch {
         var text = rawText
@@ -109,6 +127,7 @@ enum PasswordCSV {
             )
         }
         let usernameColumn = column(usernameHeaders)
+        let codeColumn = column(codeHeaders)
         // Bitwarden puts notes and cards in the same file, marked by type.
         let typeColumn = header.firstIndex(of: "type")
 
@@ -128,15 +147,19 @@ enum PasswordCSV {
             // Bitwarden can list several addresses in one cell. The first web one wins.
             let addresses = value(siteColumn).split(whereSeparator: { $0 == "," || $0.isNewline }).map(String.init)
             let password = value(passwordColumn)
+            let codeText = value(codeColumn).trimmingCharacters(in: .whitespacesAndNewlines)
+            let code = codeText.isEmpty ? nil : try? OneTimeCode(codeText)
             guard let site = addresses.lazy.compactMap(PasswordImporter.site(from:)).first, !password.isEmpty else {
-                batch.otherSkipped += 1
+                if codeText.isEmpty { batch.otherSkipped += 1 } else { batch.codesSkipped += 1 }
                 continue
             }
+            if !codeText.isEmpty, code == nil { batch.codesSkipped += 1 }
             batch.logins.append(ImportedLogin(
                 site: site,
                 username: value(usernameColumn).trimmingCharacters(in: .whitespacesAndNewlines),
                 password: password,
-                createdAt: nil
+                createdAt: nil,
+                code: code
             ))
         }
         return batch
@@ -203,11 +226,25 @@ enum PasswordCSV {
 /// Passwords handed over by another app through iOS Credential Exchange:
 /// in the Passwords app, Export Data to Another App, then Last1 Wallet.
 enum CredentialExchangeImport {
+    /// Nil when the wallet can't make this kind of code.
+    static func oneTimeCode(from code: ASImportableCredential.TOTP) -> OneTimeCode? {
+        // The exchange format names the algorithm in lowercase text.
+        struct Named: Decodable { var algorithm: String }
+        guard let data = try? JSONEncoder().encode(code),
+              let named = try? JSONDecoder().decode(Named.self, from: data),
+              let algorithm = OneTimeCode.algorithm(named: named.algorithm) else { return nil }
+        return try? OneTimeCode(key: code.secret, algorithm: algorithm, digits: Int(code.digits), period: Int(code.period))
+    }
+
     static func batch(from data: ASExportedCredentialData) -> PasswordImportBatch {
         var batch = PasswordImportBatch(source: data.exporterDisplayName)
         for account in data.accounts {
             for item in account.items {
                 let site = item.scope?.urls.lazy.compactMap { PasswordImporter.site(from: $0.absoluteString) }.first
+                let codes = item.credentials.compactMap { credential -> ASImportableCredential.TOTP? in
+                    if case .totp(let code) = credential { code } else { nil }
+                }
+                let code = codes.lazy.compactMap(oneTimeCode(from:)).first
                 var tookSomething = false
                 var hadPasskey = false
                 for credential in item.credentials {
@@ -218,19 +255,21 @@ enum CredentialExchangeImport {
                             site: site,
                             username: login.userName?.value ?? "",
                             password: password,
-                            createdAt: item.created
+                            createdAt: item.created,
+                            code: code
                         ))
                         tookSomething = true
                     case .passkey:
                         hadPasskey = true
                     default:
-                        // Notes, one-time codes, cards, Wi-Fi and the rest
+                        // Two-factor codes were read above. Notes, cards, Wi-Fi and the rest
                         // have no place in the wallet yet.
                         break
                     }
                 }
                 if hadPasskey { batch.passkeysSkipped += 1 }
-                if !tookSomething && !hadPasskey { batch.otherSkipped += 1 }
+                batch.codesSkipped += codes.count - (tookSomething && code != nil ? 1 : 0)
+                if !tookSomething && !hadPasskey && codes.isEmpty { batch.otherSkipped += 1 }
             }
         }
         return batch

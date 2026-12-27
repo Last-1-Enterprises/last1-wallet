@@ -168,7 +168,7 @@ final class BackupTests: XCTestCase {
 
     func testPortableBackupCarriesSavedLoginsInsideTheCiphertext() throws {
         let phrase = try generateRecoveryPhrase()
-        let login = BackupLogin(site: "example.com", username: "pat", password: "correct horse", createdAt: 1, updatedAt: 2)
+        let login = BackupLogin(site: "example.com", username: "pat", password: "correct horse", createdAt: 1, updatedAt: 2, otpauth: "otpauth://totp/x")
         let exported = try exportPortableBackup(
             credentials: [sampleBackupCredential()],
             logins: [login],
@@ -179,6 +179,7 @@ final class BackupTests: XCTestCase {
         let file = String(decoding: try jsonData(portableBackupObject(exported)), as: UTF8.self)
         XCTAssertFalse(file.contains("correct horse"))
         XCTAssertFalse(file.contains("example.com"))
+        XCTAssertFalse(file.contains("otpauth"))
         let opened = try openPortableBackup(bundle: exported, key: .bip39(phrase: phrase), walletID: "wallet-a")
         XCTAssertEqual(opened.logins, [login])
         XCTAssertEqual(opened.credentials.map(\.credentialId), ["cred-example"])

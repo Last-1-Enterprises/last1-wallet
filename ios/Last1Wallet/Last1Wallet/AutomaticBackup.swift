@@ -9,6 +9,44 @@ struct AutomaticBackupFile: Equatable, Identifiable, Sendable {
     var savedAt: Date
 
     var id: URL { url }
+    /// Saved while some passwords could not be read.
+    var isPartial: Bool { url.lastPathComponent.contains(AutomaticBackupFiles.partialMark) }
+}
+
+/// Counts of what one backup holds. No names, so it is safe to keep on disk.
+struct BackupContents: Codable, Equatable, Sendable {
+    var passwords = 0
+    /// Logins whose password or two-factor setup this iPhone no longer has.
+    var missingPasswords = 0
+    /// Two-factor codes saved with those passwords.
+    var codes = 0
+    var credentials = 0
+    var profiles = 0
+    var accounts = 0
+
+    var isPartial: Bool { missingPasswords > 0 }
+
+    /// "12 passwords, 1 credential and 1 Last1 ID". Passwords are always named,
+    /// so an empty vault says so.
+    var summary: String {
+        func count(_ number: Int, _ one: String, _ many: String) -> String? {
+            number == 0 ? nil : "\(number) \(number == 1 ? one : many)"
+        }
+        return [
+            count(passwords, "password", "passwords") ?? "no passwords",
+            count(codes, "two-factor code", "two-factor codes"),
+            count(credentials, "credential", "credentials"),
+            count(profiles, "AutoFill profile", "AutoFill profiles"),
+            count(accounts, "Last1 ID", "Last1 IDs"),
+        ].compactMap { $0 }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+    }
+
+    var missingPasswordsText: String? {
+        guard isPartial else { return nil }
+        return missingPasswords == 1
+            ? "1 saved password can't be read on this iPhone, so it is not in your backup. See Automatic backup on the Me tab."
+            : "\(missingPasswords) saved passwords can't be read on this iPhone, so they are not in your backup. See Automatic backup on the Me tab."
+    }
 }
 
 /// Where automatic backups go. The app uses the person's iCloud Drive; tests
@@ -101,8 +139,12 @@ enum AutomaticBackupFiles {
         "-\(tag(walletID))-\(tag(deviceKeyID)).json"
     }
 
-    static func name(day: String, walletID: String, deviceKeyID: String) -> String {
-        prefix + day + suffix(walletID: walletID, deviceKeyID: deviceKeyID)
+    static let partialMark = "-partial-"
+
+    /// A partial backup gets its own name, so it never replaces a full one
+    /// saved the same day.
+    static func name(day: String, walletID: String, deviceKeyID: String, partial: Bool = false) -> String {
+        prefix + day + (partial ? String(partialMark.dropLast()) : "") + suffix(walletID: walletID, deviceKeyID: deviceKeyID)
     }
 
     static func isBackup(_ url: URL) -> Bool {
@@ -110,7 +152,9 @@ enum AutomaticBackupFiles {
     }
 
     /// Writes the file, reads it back, and only then removes copies past `keep`.
-    static func write(_ data: Data, named name: String, suffix: String, in directory: URL) throws -> URL {
+    /// `prune` is off for a partial backup: an older copy may be the last one
+    /// with the missing passwords.
+    static func write(_ data: Data, named name: String, suffix: String, prune: Bool = true, in directory: URL) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(name)
         try coordinate(writing: url, options: .forReplacing) { target in
@@ -121,6 +165,7 @@ enum AutomaticBackupFiles {
         guard try Data(contentsOf: url) == data else {
             throw WalletError(code: "malformed", message: "The backup did not save correctly.")
         }
+        guard prune else { return url }
         let mine = try names(in: directory).filter { $0.hasSuffix(suffix) }.sorted(by: >)
         for old in mine.dropFirst(keep) {
             try? delete(directory.appendingPathComponent(old))
@@ -196,12 +241,14 @@ struct AutomaticBackupRecord: Codable, Equatable, Sendable {
     var fingerprint: String
     /// Save time of the newest backup iCloud has finished uploading.
     var uploadedAt: Date?
+    /// Nil in records from versions that did not count.
+    var contents: BackupContents?
 
     var isUploaded: Bool { uploadedAt == savedAt }
 
     /// Once a day, and again the same day when something changed.
     func isDue(fingerprint current: String, now: Date) -> Bool {
-        fingerprint != current || savedAt > now || AutomaticBackupFiles.day(savedAt) != AutomaticBackupFiles.day(now)
+        contents == nil || fingerprint != current || savedAt > now || AutomaticBackupFiles.day(savedAt) != AutomaticBackupFiles.day(now)
     }
 
     /// iCloud has had days to upload and has not, such as when storage is full.
@@ -226,6 +273,8 @@ enum OlderBackupRemoval: Equatable, Sendable {
 
 enum AutomaticBackupProblem: Equatable {
     case iCloudOff
+    /// The saved passwords could not be read, so nothing was written.
+    case passwordsUnreadable
     case failed
 }
 
@@ -319,12 +368,17 @@ extension WalletModel {
         // saving a backup without them.
         guard UIApplication.shared.isProtectedDataAvailable else { return }
 
-        let name = AutomaticBackupFiles.name(day: AutomaticBackupFiles.day(now), walletID: setup.id, deviceKeyID: setup.deviceKeyId)
         let suffix = AutomaticBackupFiles.suffix(walletID: setup.id, deviceKeyID: setup.deviceKeyId)
         do {
-            let data = try portableBackupData()
+            let (data, contents) = try portableBackup()
+            let name = AutomaticBackupFiles.name(
+                day: AutomaticBackupFiles.day(now),
+                walletID: setup.id,
+                deviceKeyID: setup.deviceKeyId,
+                partial: contents.isPartial
+            )
             let written = await runOffMain {
-                Result { try AutomaticBackupFiles.write(data, named: name, suffix: suffix, in: directory) }
+                Result { try AutomaticBackupFiles.write(data, named: name, suffix: suffix, prune: !contents.isPartial, in: directory) }
             }
             _ = try written.get()
             // The wallet could have been erased while iCloud was busy.
@@ -334,13 +388,21 @@ extension WalletModel {
                 savedAt: now,
                 fileName: name,
                 fingerprint: fingerprint,
-                uploadedAt: automaticBackup?.uploadedAt
+                uploadedAt: automaticBackup?.uploadedAt,
+                contents: contents
             ))
             automaticBackupProblem = nil
             await removeOlderBackupsIfAsked(now: now)
+        } catch is PasskeyError {
+            automaticBackupProblem = .passwordsUnreadable
         } catch {
             automaticBackupProblem = .failed
         }
+    }
+
+    /// Sites whose saved password is gone from this iPhone.
+    func sitesWithMissingPasswords() -> [String] {
+        PasswordVault(environment: passkeyStore.environment).missingPasswords().map(\.site)
     }
 
     /// Background time from iOS. A cold background launch has not opened the
@@ -399,7 +461,7 @@ extension WalletModel {
         guard automaticBackupEnabled else { return .failed }
         guard case .ready(let setup) = WalletFiles.readSetup(environment),
               automaticBackupProblem == nil,
-              let newest = automaticBackup, newest.fingerprint == automaticBackupFingerprint() else { return .failed }
+              let newest = automaticBackup, newest.contents?.isPartial != true, newest.fingerprint == automaticBackupFingerprint() else { return .failed }
         let folder = backupFolder
         // Right after a save iCloud can still report the file it replaced.
         let settled = now.timeIntervalSince(newest.savedAt) >= 60

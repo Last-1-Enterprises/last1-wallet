@@ -40,6 +40,8 @@
 				<true/>
 				<key>ProvidesPasswords</key>
 				<true/>
+				<key>ProvidesOneTimeCodes</key>
+				<true/>
 				<key>SupportsSavePasswordCredentials</key>
 				<true/>
 				<key>SupportsCredentialExchange</key>

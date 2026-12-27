@@ -1,8 +1,14 @@
 import SwiftUI
 
 /// Shown when AutoFill asks Last1 Wallet for a password: the logins saved for
-/// this site first, then every other saved login (searchable).
+/// this site first, then every other saved login (searchable). Also used for
+/// two-factor codes, with only the logins that have one.
 struct PasswordPickerScreen: View {
+    enum Kind {
+        case password, code
+    }
+
+    var kind = Kind.password
     let site: String?
     let matching: [LoginRecord]
     let all: [LoginRecord]
@@ -24,7 +30,7 @@ struct PasswordPickerScreen: View {
             List {
                 if all.isEmpty {
                     Section {
-                        Text("No passwords are saved in Last1 Wallet yet. Sign in once with your password and choose Save to Last1 Wallet, or add logins in the app under Settings, Passwords.")
+                        Text(kind == .code ? "No two-factor codes are saved in Last1 Wallet yet. In the app, open the login in the Logins tab and choose Add two-factor code." : "No passwords are saved in Last1 Wallet yet. Sign in once with your password and choose Save to Last1 Wallet, or add logins in the app under Settings, Passwords.")
                             .font(BrandFont.body)
                             .foregroundStyle(BrandColor.mutedForeground)
                             .fixedSize(horizontal: false, vertical: true)
@@ -42,14 +48,14 @@ struct PasswordPickerScreen: View {
                     Section {
                         ForEach(others) { row($0) }
                     } header: {
-                        Text(matching.isEmpty ? "Saved passwords" : "Other saved passwords")
+                        Text(kind == .code ? (matching.isEmpty ? "Saved codes" : "Other saved codes") : (matching.isEmpty ? "Saved passwords" : "Other saved passwords"))
                     } footer: {
-                        Text("Only fill a password saved for another site if you are sure this site is the same service.")
+                        Text("Only fill a \(kind == .code ? "code" : "password") saved for another site if you are sure this site is the same service.")
                             .font(BrandFont.footnote)
                     }
                 }
             }
-            .searchable(text: $search, prompt: "Search saved passwords")
+            .searchable(text: $search, prompt: kind == .code ? "Search saved codes" : "Search saved passwords")
             .navigationTitle("Last1 Wallet")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

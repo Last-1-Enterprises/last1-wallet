@@ -682,9 +682,10 @@ func beginBackupExport(
     errorText: Binding<String?>
 ) {
     do {
-        document.wrappedValue = BackupFileDocument(data: try model.portableBackupData())
+        let backup = try model.portableBackup()
+        document.wrappedValue = BackupFileDocument(data: backup.data)
         exporting.wrappedValue = true
-        errorText.wrappedValue = nil
+        errorText.wrappedValue = backup.contents.missingPasswordsText
     } catch {
         errorText.wrappedValue = walletScreenMessage(error, fallback: "The backup could not be prepared.")
     }

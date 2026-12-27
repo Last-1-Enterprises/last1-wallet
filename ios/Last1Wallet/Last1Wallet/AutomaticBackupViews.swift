@@ -4,6 +4,7 @@ import SwiftUI
 struct AutomaticBackupView: View {
     @ObservedObject var model: WalletModel
     @State private var confirmDelete = false
+    @State private var missingSites: [String] = []
 
     var body: some View {
         List {
@@ -26,8 +27,18 @@ struct AutomaticBackupView: View {
                         .foregroundStyle(model.automaticBackupProblem == nil ? BrandColor.mutedForeground : BrandColor.danger)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("backup.auto.status")
+                    if let contents = model.automaticBackup?.contents {
+                        Text("In it: \(contents.summary).")
+                            .font(BrandFont.footnote)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("backup.auto.contents")
+                    }
                     Button {
-                        Task { await model.backUpAutomatically(force: true) }
+                        Task {
+                            await model.backUpAutomatically(force: true)
+                            missingSites = model.sitesWithMissingPasswords()
+                        }
                     } label: {
                         Text(model.automaticBackupInFlight ? "Backing up" : "Back up now")
                             .font(BrandFont.body)
@@ -37,10 +48,26 @@ struct AutomaticBackupView: View {
                     .accessibilityIdentifier("backup.auto.now")
                 }
             } footer: {
-                Text("Your passwords, credentials, AutoFill profiles and list of Last1 IDs are encrypted on this iPhone, then saved to your own iCloud Drive in the Last1 Wallet folder. The last \(AutomaticBackupFiles.keep) daily copies are kept. Last1 can't see them. A backup also runs after you change something and leave the app.")
+                Text("Your passwords, two-factor codes, credentials, AutoFill profiles and list of Last1 IDs are encrypted on this iPhone, then saved to your own iCloud Drive in the Last1 Wallet folder. The last \(AutomaticBackupFiles.keep) daily copies are kept. Last1 can't see them. A backup also runs after you change something and leave the app.")
                     .font(BrandFont.footnote)
             }
             .listRowBackground(BrandColor.card)
+            if !missingSites.isEmpty {
+                Section {
+                    ForEach(Array(missingSites.enumerated()), id: \.offset) { _, site in
+                        Text(site)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.foreground)
+                    }
+                } header: {
+                    Text("Passwords this iPhone can't read")
+                } footer: {
+                    Text("These are not in new backups. iOS deletes saved passwords when the iPhone's passcode is turned off. In the Logins tab, open each one and enter its password and two-factor code again, or delete it. Your older backups are kept until then.")
+                        .font(BrandFont.footnote)
+                }
+                .listRowBackground(BrandColor.card)
+                .accessibilityIdentifier("backup.auto.missing")
+            }
             Section {
                 Text("Your 24 words open a backup on a new iPhone. So do any two recovery pieces, once you set them up.")
                     .font(BrandFont.body)
@@ -68,7 +95,10 @@ struct AutomaticBackupView: View {
         .brandList()
         .navigationTitle("Automatic backup")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.backUpAutomatically() }
+        .task {
+            await model.backUpAutomatically()
+            missingSites = model.sitesWithMissingPasswords()
+        }
         .confirmationDialog("Delete iCloud backups?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Turn off and delete", role: .destructive) {
                 Task { await model.deleteAutomaticBackups() }
@@ -85,6 +115,8 @@ func automaticBackupStatusText(record: AutomaticBackupRecord?, problem: Automati
     switch problem {
     case .iCloudOff:
         return (["iCloud Drive is off for Last1 Wallet. Turn it on in Settings, under your name, iCloud."] + [last].compactMap { $0 }).joined(separator: " ")
+    case .passwordsUnreadable:
+        return (["Your saved passwords could not be read, so no new backup was made. Earlier backups are still there. Last1 Wallet will try again."] + [last].compactMap { $0 }).joined(separator: " ")
     case .failed:
         return (["The last try did not work. Last1 Wallet will try again."] + [last].compactMap { $0 }).joined(separator: " ")
     case nil:
@@ -119,6 +151,12 @@ struct ICloudRestoreCard: View {
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.mutedForeground)
                         .fixedSize(horizontal: false, vertical: true)
+                    if newest.isPartial {
+                        Text("Some passwords could not be read when this one was saved. An older backup may have them.")
+                            .font(BrandFont.footnote)
+                            .foregroundStyle(BrandColor.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Button(downloading ? "Downloading" : "Restore this backup") {
                         open(newest)
                     }
@@ -128,7 +166,7 @@ struct ICloudRestoreCard: View {
                     if files.count > 1 {
                         Menu("Choose another backup") {
                             ForEach(files.dropFirst()) { file in
-                                Button(dateText(file)) { open(file) }
+                                Button(dateText(file) + (file.isPartial ? ", some passwords missing" : "")) { open(file) }
                             }
                         }
                         .font(BrandFont.body)

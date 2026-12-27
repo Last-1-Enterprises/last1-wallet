@@ -1212,6 +1212,11 @@ final class WalletModel: ObservableObject {
     }
 
     func portableBackupData() throws -> Data {
+        try portableBackup().data
+    }
+
+    /// The sealed file, and what went into it.
+    func portableBackup() throws -> (data: Data, contents: BackupContents) {
         guard let walletID = currentWalletID() else {
             throw WalletError(code: "not_found", message: "The wallet is not open.")
         }
@@ -1222,13 +1227,15 @@ final class WalletModel: ObservableObject {
         let rows = try credentials.map(backupCredential(from:))
         // Saved passwords go inside the same sealed file, so the 24-word
         // phrase brings them back on a new iPhone.
-        let logins = try PasswordVault(environment: passkeyStore.environment).allWithPasswords().map { item in
+        let passwords = try PasswordVault(environment: passkeyStore.environment).allWithPasswords()
+        let logins = passwords.saved.map { item in
             BackupLogin(
                 site: item.record.site,
                 username: item.record.username,
                 password: item.password,
                 createdAt: Int(item.record.createdAt.timeIntervalSince1970),
-                updatedAt: Int(item.record.updatedAt.timeIntervalSince1970)
+                updatedAt: Int(item.record.updatedAt.timeIntervalSince1970),
+                otpauth: item.code?.uri
             )
         }
         // Which Last1 ID accounts were signed in, so a restore can ask for
@@ -1266,7 +1273,15 @@ final class WalletModel: ObservableObject {
             walletID: walletID,
             key: .bip39Seed(seed)
         )
-        return try JSONSerialization.data(withJSONObject: portableBackupObject(bundle), options: [.sortedKeys])
+        let data = try JSONSerialization.data(withJSONObject: portableBackupObject(bundle), options: [.sortedKeys])
+        return (data, BackupContents(
+            passwords: logins.count,
+            missingPasswords: passwords.missing.count,
+            codes: logins.filter { $0.otpauth != nil }.count,
+            credentials: rows.count,
+            profiles: profiles.count,
+            accounts: accounts.count
+        ))
     }
 
     func notePortableBackupSaved() {
@@ -1574,6 +1589,7 @@ final class WalletModel: ObservableObject {
                 site: login.site,
                 username: login.username,
                 password: login.password,
+                code: login.otpauth.flatMap { try? OneTimeCode($0) },
                 now: Date(timeIntervalSince1970: TimeInterval(login.updatedAt)),
                 createdAt: Date(timeIntervalSince1970: TimeInterval(login.createdAt))
             ) else { continue }
@@ -1745,7 +1761,7 @@ final class WalletModel: ObservableObject {
 
     func refreshBackupNudge() {
         if automaticBackupEnabled, automaticBackup?.coversReminder(now: Date()) == true {
-            backupNudge = nil
+            backupNudge = automaticBackup?.contents?.missingPasswordsText
             return
         }
         let health = WalletFiles.loadBackupHealth(environment)

@@ -109,7 +109,8 @@ enum DebugDemoData {
             ("fitness.example", email, 4),
         ]
         for (site, username, age) in logins {
-            _ = try? vault.save(site: site, username: username, password: PasswordGenerator.make(), createdAt: daysAgo(age))
+            let code = site == "mail.example" ? try? OneTimeCode(key: Data(PasswordGenerator.make().utf8)) : nil
+            _ = try? vault.save(site: site, username: username, password: PasswordGenerator.make(), code: code, createdAt: daysAgo(age))
         }
     }
 
