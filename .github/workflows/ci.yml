@@ -120,9 +120,13 @@ jobs:
               echo "bundle id changed" >&2
               exit 1
             fi
-            if plutil -extract CFBundleURLTypes raw -o - "$plist" >/dev/null 2>&1; then
-              echo "CFBundleURLTypes must stay absent. The redirect is https://wallet.last1.id/oauth/callback" >&2
-              exit 1
+            # Two-factor setup links (otpauth) are the only URL scheme allowed.
+            if types=$(plutil -extract CFBundleURLTypes raw -o - "$plist" 2>/dev/null); then
+              schemes=$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes json -o - "$plist" | tr -d '[:space:]')
+              if [ "$types" != "1" ] || [ "$schemes" != '["otpauth"]' ]; then
+                echo "otpauth must be the only URL scheme. The OAuth redirect is https://wallet.last1.id/oauth/callback" >&2
+                exit 1
+              fi
             fi
             client=$(plutil -extract Last1OAuthClientID raw -o - "$plist")
             if [ "$client" != "last1-wallet" ]; then
