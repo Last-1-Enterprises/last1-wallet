@@ -8,6 +8,7 @@ struct PasswordsView: View {
     @State private var logins: [LoginRecord] = []
     @State private var search = ""
     @State private var adding = false
+    @State private var addingCode = false
     @State private var choosingCSV = false
     @State private var csvImport: IdentifiedBatch?
     @State private var csvError: String?
@@ -86,10 +87,13 @@ struct PasswordsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    adding = true
+                Menu {
+                    Button("Add password", systemImage: "key.horizontal") { adding = true }
+                        .accessibilityIdentifier("passwords.add.password")
+                    Button("Add two-factor code", systemImage: "qrcode.viewfinder") { addingCode = true }
+                        .accessibilityIdentifier("passwords.add.code")
                 } label: {
-                    Label("Add password", systemImage: "plus")
+                    Label("Add", systemImage: "plus")
                 }
                 .accessibilityIdentifier("passwords.add")
             }
@@ -102,6 +106,10 @@ struct PasswordsView: View {
                 }
             }
         }
+        .sheet(isPresented: $addingCode) {
+            NewOneTimeCodeView(vault: vault) { addingCode = false }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .oneTimeCodeSaved)) { _ in reload() }
         .fileImporter(isPresented: $choosingCSV, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
             readCSV(result)
         }
@@ -225,6 +233,7 @@ struct LoginDetailView: View {
         }
         .brandScreen()
         .navigationTitle(record?.site ?? "Password")
+        .onReceive(NotificationCenter.default.publisher(for: .oneTimeCodeSaved)) { _ in revision += 1 }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $editing) {
             NavigationStack {
@@ -292,6 +301,10 @@ struct LoginDetailView: View {
 struct LoginEditView: View {
     let vault: PasswordVault
     let record: LoginRecord?
+    /// A two-factor code to save with a new login, and who it says it is for.
+    var code: OneTimeCode?
+    var label: OneTimeCodeLabel?
+    var onSaved: (LoginRecord) -> Void = { _ in }
     let onDone: () -> Void
     @State private var site = ""
     @State private var username = ""
@@ -345,9 +358,9 @@ struct LoginEditView: View {
             }
         }
         .onAppear {
-            guard !loaded, let record else { return }
-            site = record.site
-            username = record.username
+            guard !loaded else { return }
+            site = record?.site ?? label?.site ?? ""
+            username = record?.username ?? label?.account ?? ""
             loaded = true
         }
     }
@@ -366,8 +379,12 @@ struct LoginEditView: View {
                 let old = vault.list().first {
                     $0.site == PasswordVault.host(from: site) && $0.username == username.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
-                let saved = try vault.save(site: site, username: username, password: password)
+                if code != nil, old != nil {
+                    throw PasskeyError(code: "exists", message: "This login is already saved. Tap Cancel, then pick it from the list.")
+                }
+                let saved = try vault.save(site: site, username: username, password: password, code: code)
                 if let old { LoginIdentitySync.replace(old, with: saved) } else { LoginIdentitySync.save(saved) }
+                onSaved(saved)
             }
             onDone()
         } catch let error as PasskeyError {

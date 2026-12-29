@@ -62,6 +62,46 @@ final class OneTimeCodeTests: XCTestCase {
         }
     }
 
+    func testReadsWhoACodeIsFor() {
+        let both = OneTimeCodeLabel("otpauth://totp/Example%20Co%3A%20pat@example.com?secret=MZXW6YTBOI&issuer=Example%20Co")
+        XCTAssertEqual(both.issuer, "Example Co")
+        XCTAssertEqual(both.account, "pat@example.com")
+        XCTAssertNil(both.site)
+        let prefix = OneTimeCodeLabel("otpauth://totp/example.com:pat?secret=MZXW6YTBOI")
+        XCTAssertEqual(prefix.site, "example.com")
+        XCTAssertEqual(prefix.account, "pat")
+        let bare = OneTimeCodeLabel("otpauth://totp/pat?secret=MZXW6YTBOI")
+        XCTAssertEqual(bare.issuer, "")
+        XCTAssertEqual(bare.account, "pat")
+        let typed = OneTimeCodeLabel("MZXW 6YTB OI")
+        XCTAssertEqual(typed.issuer + typed.account, "")
+    }
+
+    func testSuggestsTheLoginACodeIsFor() throws {
+        let vault = makeVault()
+        defer { PasskeyStore(environment: vault.environment).reset() }
+        for (site, username) in [("github.com", "alex"), ("github.com", "pat@example.com"), ("shop.example", "pat@example.com"), ("x.com", "pat")] {
+            try vault.save(site: site, username: username, password: "pw")
+        }
+        func suggested(_ label: String) -> [String] {
+            OneTimeCodeLabel("otpauth://totp/\(label)").suggestions(from: vault.list()).map { "\($0.site) \($0.username)" }
+        }
+        XCTAssertEqual(suggested("GitHub:pat@example.com"), ["github.com pat@example.com", "github.com alex"])
+        XCTAssertEqual(suggested("gist.github.com:alex"), ["github.com alex", "github.com pat@example.com"])
+        XCTAssertEqual(suggested("X:pat"), ["x.com pat"])
+        XCTAssertEqual(suggested("Dropbox:pat@example.com"), [])
+        XCTAssertEqual(suggested("pat@example.com"), ["github.com pat@example.com", "shop.example pat@example.com"])
+        XCTAssertEqual(OneTimeCodeLabel("MZXW6YTBOI").suggestions(from: vault.list()), [])
+    }
+
+    func testOnlySetupLinksOpenTheCodeSheet() throws {
+        let url = try XCTUnwrap(URL(string: "otpauth://totp/Example:pat?secret=MZXW6YTBOI&issuer=Example"))
+        let link = try XCTUnwrap(OneTimeCodeLink(url: url))
+        XCTAssertEqual(try OneTimeCode(link.text).key, Data("foobar".utf8))
+        XCTAssertEqual(OneTimeCodeLabel(link.text).issuer, "Example")
+        XCTAssertNil(OneTimeCodeLink(url: try XCTUnwrap(URL(string: "https://wallet.last1.id/oauth/callback?code=1"))))
+    }
+
     func testVaultKeepsACodeWithItsLogin() throws {
         let vault = makeVault()
         defer { PasskeyStore(environment: vault.environment).reset() }
