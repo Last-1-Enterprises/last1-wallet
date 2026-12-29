@@ -1,4 +1,5 @@
 import Last1WalletCore
+import Photos
 import SwiftUI
 @preconcurrency import UIKit
 
@@ -12,6 +13,62 @@ func plainRecoveryPhrase(_ text: String) -> String {
     text.lowercased().split(whereSeparator: { !$0.isLetter }).joined(separator: " ")
 }
 
+/// A picture of the numbered words for the person's own Photos. iOS has no way
+/// for an app to press the screenshot buttons, so the wallet draws the picture.
+enum RecoveryPicture {
+    enum SaveResult {
+        case saved
+        case notAllowed
+        case failed
+    }
+
+    /// Black on white in both appearances, with every word in the picture
+    /// whatever part of the screen is scrolled into view.
+    @MainActor
+    static func png(words: [String], made: Date = Date()) -> Data {
+        let size = CGSize(width: 390, height: 640)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            func draw(_ text: String, font: UIFont, in rect: CGRect) {
+                NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.black])
+                    .draw(with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+            }
+            let left: CGFloat = 28
+            let width = size.width - left * 2
+            draw("Last1 Wallet recovery phrase", font: .boldSystemFont(ofSize: 21), in: CGRect(x: left, y: 32, width: width, height: 28))
+            draw("Made \(made.formatted(date: .abbreviated, time: .omitted))", font: .systemFont(ofSize: 14), in: CGRect(x: left, y: 62, width: width, height: 20))
+            let rows = (words.count + 1) / 2
+            for (index, word) in words.enumerated() {
+                let origin = CGPoint(
+                    x: left + CGFloat(index / rows) * width / 2,
+                    y: 104 + CGFloat(index % rows) * 36
+                )
+                draw("\(index + 1). \(word)", font: .monospacedSystemFont(ofSize: 17, weight: .medium), in: CGRect(origin: origin, size: CGSize(width: width / 2, height: 26)))
+            }
+            draw("Keep this private. Anyone with these words can restore a backup of this wallet.", font: .systemFont(ofSize: 14), in: CGRect(x: left, y: 560, width: width, height: 48))
+        }
+    }
+
+    /// Asks for add-only access, so the wallet can never read the library.
+    /// Not on the main actor: Photos runs the change block on its own queue.
+    nonisolated static func saveToPhotos(_ png: Data) async -> SaveResult {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return .notAllowed }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: png, options: nil)
+            }
+            return .saved
+        } catch {
+            return .failed
+        }
+    }
+}
+
 struct OnboardingView: View {
     @ObservedObject var model: WalletModel
     @Environment(\.scenePhase) private var scenePhase
@@ -23,6 +80,10 @@ struct OnboardingView: View {
     @State private var isFinishing = false
     @State private var showFaceIDInfo = false
     @State private var copied = false
+    @State private var confirmPicture = false
+    @State private var isSavingPicture = false
+    @State private var pictureSaved = false
+    @State private var pictureMessage: String?
 
     private enum Step {
         case choose
@@ -185,7 +246,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: BrandSpace.md) {
                 BrandMark(side: 56, decorative: true)
                     .frame(maxWidth: .infinity)
-                Text("Save these 24 words, in order. Write them on paper, or copy them somewhere only you can open. They restore a backup of this wallet. Last1 does not keep a copy. Anyone with these words can restore that backup.")
+                Text("Save these 24 words, in order. Write them on paper, take a screenshot, or copy them somewhere only you can open. They restore a backup of this wallet. Last1 does not keep a copy. Anyone with these words can restore that backup.")
                     .font(BrandFont.subheadline)
                     .foregroundStyle(BrandColor.foreground)
                     .fixedSize(horizontal: false, vertical: true)
@@ -212,6 +273,30 @@ struct OnboardingView: View {
                     RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
                         .stroke(BrandColor.border, lineWidth: 1)
                 )
+                Button {
+                    confirmPicture = true
+                } label: {
+                    Label(pictureSaved ? "Saved to Photos" : "Take a screenshot", systemImage: pictureSaved ? "checkmark" : "camera.viewfinder")
+                }
+                .buttonStyle(BrandSecondaryButtonStyle())
+                .accessibilityIdentifier("recovery.screenshot")
+                .accessibilityHint("Saves a picture of all 24 words to Photos, after you confirm.")
+                .disabled(phraseWords.count != 24 || isSavingPicture)
+                .alert("Save the words to Photos?", isPresented: $confirmPicture) {
+                    Button("Save to Photos") {
+                        savePicture()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Anyone who can open your photos can read these words. If iCloud Photos is on, the picture also goes to iCloud, where your wallet backup is kept. Someone who gets into your iCloud could then open that backup. Paper is safer.")
+                }
+                if let pictureMessage {
+                    Text(pictureMessage)
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("recovery.screenshot.result")
+                }
                 Button {
                     copyPhrase()
                 } label: {
@@ -343,6 +428,7 @@ struct OnboardingView: View {
             phrase = try generateRecoveryPhrase()
             message = nil
             copied = false
+            clearPictureState()
             step = .showPhrase
         } catch {
             phrase = ""
@@ -359,6 +445,7 @@ struct OnboardingView: View {
         answers = ["", "", ""]
         positions = []
         copied = false
+        clearPictureState()
         switch step {
         case .confirm:
             step = .showPhrase
@@ -377,6 +464,40 @@ struct OnboardingView: View {
         )
         copied = true
         UIAccessibility.post(notification: .announcement, argument: "Recovery words copied")
+    }
+
+    private func clearPictureState() {
+        confirmPicture = false
+        pictureSaved = false
+        pictureMessage = nil
+    }
+
+    private func savePicture() {
+        let words = phraseWords
+        guard words.count == 24, !isSavingPicture else { return }
+        isSavingPicture = true
+        pictureMessage = nil
+        let saving = phrase
+        Task {
+            let result = await RecoveryPicture.saveToPhotos(RecoveryPicture.png(words: words))
+            isSavingPicture = false
+            // The person may have gone back, which makes a new phrase.
+            guard phrase == saving else { return }
+            pictureSaved = result == .saved
+            let text: String
+            switch result {
+            case .saved:
+                text = "The picture is in Photos. To keep it more private, open it there and choose Hide."
+            case .notAllowed:
+                // No link to Settings: changing Photos access there restarts
+                // the app, and these words would be replaced by new ones.
+                text = "Last1 Wallet is not allowed to add to Photos. Use the iPhone's screenshot buttons, or write the words down."
+            case .failed:
+                text = "The picture could not be saved. Try again, or write the words down."
+            }
+            pictureMessage = text
+            UIAccessibility.post(notification: .announcement, argument: text)
+        }
     }
 
     private func prefillConfirmationForUITest() {
