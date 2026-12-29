@@ -127,7 +127,9 @@ final class OnboardingUITests: XCTestCase {
         for _ in 0..<12 {
             if element(app, "accounts.signIn").exists { sawSignIn = true }
             if element(app, "account.delete").exists { sawDelete = true }
-            if element(app, "about.privacy").exists { break }
+            // The last of the three links. Rows below the screen aren't built, so
+            // stopping at the first one can leave this one missing.
+            if element(app, "about.support").exists { break }
             app.swipeUp()
         }
         XCTAssertTrue(sawSignIn)
@@ -409,6 +411,7 @@ final class BrandScreenshotUITests: XCTestCase {
         XCTAssertTrue(element(app, "passkeys.list").waitForExistence(timeout: 5))
         app.buttons["Passwords"].tap()
         XCTAssertTrue(element(app, "passwords.importCSV").waitForExistence(timeout: 5))
+        if style == "light" { try addCodeFromTheAddMenu(app) }
 
         openTab(app, "Relay")
         XCTAssertTrue(element(app, "relay.signIn").waitForExistence(timeout: 5))
@@ -422,6 +425,36 @@ final class BrandScreenshotUITests: XCTestCase {
         settle()
         try saveShot("verify-\(style)")
         app.terminate()
+    }
+
+    /// + > Add two-factor code, with a typed key and a login not saved yet.
+    private func addCodeFromTheAddMenu(_ app: XCUIApplication) throws {
+        element(app, "passwords.add").tap()
+        XCTAssertTrue(app.buttons["Add two-factor code"].waitForExistence(timeout: 5))
+        settle()
+        try saveShot("logins-add-menu")
+        app.buttons["Add two-factor code"].tap()
+        let key = app.textFields["passwords.code.key"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        key.tap()
+        key.typeText("JBSWY3DPEHPK3PXP")
+        app.buttons["passwords.code.save"].tap()
+        XCTAssertTrue(app.buttons["passwords.code.newLogin"].waitForExistence(timeout: 5))
+        settle()
+        try saveShot("code-pick-login")
+        app.buttons["passwords.code.newLogin"].tap()
+        let site = app.textFields["passwords.edit.site"]
+        XCTAssertTrue(site.waitForExistence(timeout: 5))
+        site.tap()
+        site.typeText("codes.example")
+        app.buttons["passwords.edit.generate"].tap()
+        app.buttons["passwords.edit.save"].tap()
+        XCTAssertTrue(app.buttons["passwords.code.done"].waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "passwords.code.value").exists)
+        settle()
+        try saveShot("code-added")
+        app.buttons["passwords.code.done"].tap()
+        XCTAssertTrue(app.buttons["passwords.row"].firstMatch.waitForExistence(timeout: 5))
     }
 
     private func scrollTo(_ identifier: String, in app: XCUIApplication) {
