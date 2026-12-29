@@ -16,19 +16,7 @@ struct OneTimeCodeSection: View {
         Section {
             if record.hasCode == true {
                 if let code {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        LabeledContent("Code") {
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(code.code(at: context.date))
-                                    .font(.title2.monospacedDigit())
-                                    .textSelection(.enabled)
-                                    .accessibilityIdentifier("passwords.code.value")
-                                Text("New code in \(code.secondsLeft(at: context.date)) seconds")
-                                    .font(BrandFont.caption)
-                                    .foregroundStyle(BrandColor.mutedForeground)
-                            }
-                        }
-                    }
+                    OneTimeCodeRow(code: code)
                     Button("Hide code") { self.code = nil }
                 } else {
                     Button("Show code") { Task { await use { code = $0 } } }
@@ -48,7 +36,7 @@ struct OneTimeCodeSection: View {
             Text("Two-factor code")
                 .sheet(isPresented: $adding) {
                     NavigationStack {
-                        OneTimeCodeAddView(site: record.site) { new in
+                        OneTimeCodeAddView(site: record.site) { new, _ in
                             let old = record
                             LoginIdentitySync.replace(old, with: try vault.setCode(new, id: record.id))
                             // Shown right away: the site asks for one to finish setup.
@@ -89,11 +77,7 @@ struct OneTimeCodeSection: View {
     }
 
     private func copy(_ code: OneTimeCode) {
-        UIPasteboard.general.setItems(
-            [[UIPasteboard.typeAutomatic: code.code()]],
-            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)]
-        )
-        message = "Copied. It clears from the clipboard in 60 seconds."
+        message = code.copyToClipboard()
     }
 
     private func remove() {
@@ -110,10 +94,44 @@ struct OneTimeCodeSection: View {
     }
 }
 
+/// The current code, counting down to the next one.
+struct OneTimeCodeRow: View {
+    let code: OneTimeCode
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            LabeledContent("Code") {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(code.code(at: context.date))
+                        .font(.title2.monospacedDigit())
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("passwords.code.value")
+                    Text("New code in \(code.secondsLeft(at: context.date)) seconds")
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                }
+            }
+        }
+    }
+}
+
+extension OneTimeCode {
+    /// Copies the current code, on this iPhone only. Returns what to tell the person.
+    @MainActor
+    func copyToClipboard() -> String {
+        UIPasteboard.general.setItems(
+            [[UIPasteboard.typeAutomatic: code()]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)]
+        )
+        return "Copied. It clears from the clipboard in 60 seconds."
+    }
+}
+
 /// Scan the site's QR code, or type the setup key it shows.
 struct OneTimeCodeAddView: View {
-    let site: String
-    let save: (OneTimeCode) throws -> Void
+    /// Nil when the login is picked after the scan. The sheet then stays open.
+    let site: String?
+    let save: (OneTimeCode, OneTimeCodeLabel) throws -> Void
     @State private var scanning = false
     @State private var typed = ""
     @State private var message: String?
@@ -122,7 +140,7 @@ struct OneTimeCodeAddView: View {
     var body: some View {
         Form {
             Section {
-                Text("On \(site), turn on two-factor with an authenticator app. It shows a QR code and a setup key.")
+                Text("On \(site ?? "the site"), turn on two-factor with an authenticator app. It shows a QR code and a setup key.")
                     .font(BrandFont.body)
                     .fixedSize(horizontal: false, vertical: true)
                 if scanning {
@@ -169,7 +187,7 @@ struct OneTimeCodeAddView: View {
                 Button("Cancel") { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Add") { add(typed) }
+                Button(site == nil ? "Next" : "Add") { add(typed) }
                     .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityIdentifier("passwords.code.save")
             }
@@ -178,12 +196,242 @@ struct OneTimeCodeAddView: View {
 
     private func add(_ text: String) {
         do {
-            try save(OneTimeCode(text))
-            dismiss()
+            try save(OneTimeCode(text), OneTimeCodeLabel(text))
+            message = nil
+            if site != nil { dismiss() }
         } catch let error as PasskeyError {
             message = error.message
         } catch {
             message = "The code could not be added."
         }
+    }
+}
+
+/// A setup link another app, a website or the Camera opened in the wallet.
+/// iOS lists apps that open otpauth: links under "Set Up Codes In".
+struct OneTimeCodeLink: Identifiable {
+    let id = UUID()
+    let text: String
+
+    init?(url: URL) {
+        guard url.scheme?.lowercased() == "otpauth" else { return nil }
+        text = url.absoluteString
+    }
+}
+
+extension Notification.Name {
+    /// A code was saved from a sheet that the login screens don't own.
+    static let oneTimeCodeSaved = Notification.Name("last1.oneTimeCodeSaved")
+}
+
+/// Adds a code before its login is known: scan or type it, then pick the login
+/// it belongs to or add that login. A setup link skips the scan. Nothing is
+/// saved until the person picks.
+struct NewOneTimeCodeView: View {
+    let vault: PasswordVault
+    var link: OneTimeCodeLink?
+    let onClose: () -> Void
+    @State private var scanned: Scanned?
+
+    private struct Scanned: Hashable {
+        let id = UUID()
+        let code: OneTimeCode
+        let label: OneTimeCodeLabel
+
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+        func hash(into hasher: inout Hasher) { hasher.combine(id) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            if let link {
+                linked(link)
+            } else {
+                OneTimeCodeAddView(site: nil) { code, label in
+                    scanned = Scanned(code: code, label: label)
+                }
+                .navigationDestination(item: $scanned) { scanned in
+                    OneTimeCodeLoginPicker(vault: vault, code: scanned.code, label: scanned.label, onClose: onClose)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func linked(_ link: OneTimeCodeLink) -> some View {
+        switch Result(catching: { try OneTimeCode(link.text) }) {
+        case .success(let code):
+            OneTimeCodeLoginPicker(vault: vault, code: code, label: OneTimeCodeLabel(link.text), onClose: onClose)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { onClose() }
+                    }
+                }
+        case .failure(let error):
+            List {
+                Text((error as? PasskeyError)?.message ?? "That two-factor setup code is damaged.")
+                    .accessibilityIdentifier("passwords.code.error")
+                    .listRowBackground(BrandColor.card)
+            }
+            .brandList()
+            .navigationTitle("Add two-factor code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { onClose() }
+                }
+            }
+        }
+    }
+}
+
+/// Which login a code is for. After the pick it shows the code, because the
+/// site asks for one to finish setup.
+private struct OneTimeCodeLoginPicker: View {
+    let vault: PasswordVault
+    let code: OneTimeCode
+    let label: OneTimeCodeLabel
+    let onClose: () -> Void
+    @State private var logins: [LoginRecord] = []
+    @State private var search = ""
+    @State private var saved: LoginRecord?
+    @State private var addingLogin = false
+    @State private var replacing: LoginRecord?
+    @State private var message: String?
+
+    private var query: String { search.trimmingCharacters(in: .whitespaces).lowercased() }
+
+    var body: some View {
+        Group {
+            if let saved {
+                done(saved)
+            } else {
+                picker
+            }
+        }
+        // On both screens, so the sheet can close while the picker is replaced.
+        .sheet(isPresented: $addingLogin) {
+            NavigationStack {
+                LoginEditView(vault: vault, record: nil, code: code, label: label, onSaved: finish) {
+                    addingLogin = false
+                }
+            }
+        }
+    }
+
+    private var picker: some View {
+        let suggested = query.isEmpty ? label.suggestions(from: logins) : []
+        let others = logins.filter { record in
+            query.isEmpty
+                ? !suggested.contains(record)
+                : record.site.contains(query) || record.username.lowercased().contains(query)
+        }
+        return List {
+            Section {
+                if !label.issuer.isEmpty { LabeledContent("Code for", value: label.issuer) }
+                if !label.account.isEmpty { LabeledContent("Account", value: label.account) }
+                Button("Add a new login") { addingLogin = true }
+                    .accessibilityIdentifier("passwords.code.newLogin")
+            } footer: {
+                if let message {
+                    Text(message)
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.danger)
+                } else {
+                    Text("Pick the login this code is for. If it isn't saved yet, add it." + (label.issuer.isEmpty && label.account.isEmpty ? "" : " The site and account shown come from the setup code. Last1 Wallet hasn't checked them."))
+                        .font(BrandFont.footnote)
+                }
+            }
+            .listRowBackground(BrandColor.card)
+            if !suggested.isEmpty {
+                Section("Suggested") { rows(suggested) }
+                    .listRowBackground(BrandColor.card)
+            }
+            if !others.isEmpty {
+                Section(suggested.isEmpty ? "Logins" : "Other logins") { rows(others) }
+                    .listRowBackground(BrandColor.card)
+            }
+        }
+        .searchable(text: $search, prompt: "Search sites and usernames")
+        .brandList()
+        .navigationTitle("Pick a login")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { logins = vault.list() }
+        .confirmationDialog(
+            "Replace the two-factor code?",
+            isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }),
+            titleVisibility: .visible,
+            presenting: replacing
+        ) { record in
+            Button("Replace", role: .destructive) { add(to: record) }
+            Button("Cancel", role: .cancel) {}
+        } message: { record in
+            Text("\(record.site) already has a code here. The old one can't be brought back, so replace it only if you set up two-factor again on \(record.site).")
+        }
+    }
+
+    private func rows(_ records: [LoginRecord]) -> some View {
+        ForEach(records) { record in
+            Button {
+                if record.hasCode == true { replacing = record } else { add(to: record) }
+            } label: {
+                HStack(spacing: BrandSpace.sm + 4) {
+                    BrandMonogram(name: record.site)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(record.site)
+                            .font(BrandFont.headline)
+                            .foregroundStyle(BrandColor.foreground)
+                        Text((record.username.isEmpty ? "No username" : record.username) + (record.hasCode == true ? ", has a code" : ""))
+                            .font(BrandFont.caption)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                    }
+                }
+                .padding(.vertical, BrandSpace.xs)
+            }
+            .accessibilityIdentifier("passwords.code.login")
+        }
+    }
+
+    private func done(_ record: LoginRecord) -> some View {
+        List {
+            Section {
+                LabeledContent("Site", value: record.site)
+                LabeledContent("Username", value: record.username.isEmpty ? "None" : record.username)
+                OneTimeCodeRow(code: code)
+                Button("Copy code") { message = code.copyToClipboard() }
+            } footer: {
+                Text(message ?? "Enter this code on \(record.site) to finish turning on two-factor. You can find it again in the Logins tab, inside this login.")
+                    .font(BrandFont.footnote)
+            }
+            .listRowBackground(BrandColor.card)
+        }
+        .brandList()
+        .navigationTitle("Code added")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { onClose() }
+                    .accessibilityIdentifier("passwords.code.done")
+            }
+        }
+    }
+
+    private func add(to record: LoginRecord) {
+        do {
+            let new = try vault.setCode(code, id: record.id)
+            LoginIdentitySync.replace(record, with: new)
+            finish(new)
+        } catch let error as PasskeyError {
+            message = error.message
+        } catch {
+            message = "The code could not be added."
+        }
+    }
+
+    private func finish(_ record: LoginRecord) {
+        message = nil
+        saved = record
+        NotificationCenter.default.post(name: .oneTimeCodeSaved, object: nil)
     }
 }

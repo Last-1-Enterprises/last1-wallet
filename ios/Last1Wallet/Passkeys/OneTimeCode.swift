@@ -88,6 +88,63 @@ struct OneTimeCode: Equatable, Sendable {
     }
 }
 
+/// Who a scanned QR code says it is for. Only a hint for finding the login it
+/// belongs to: sites write it in many ways, and a typed setup key has none.
+struct OneTimeCodeLabel: Equatable, Sendable {
+    /// The site or company, such as "GitHub".
+    var issuer = ""
+    /// The username or email there.
+    var account = ""
+
+    init(_ raw: String) {
+        guard let parts = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              parts.scheme?.lowercased() == "otpauth" else { return }
+        let label = parts.path.drop { $0 == "/" }
+        if let colon = label.firstIndex(of: ":") {
+            issuer = Self.trim(label[..<colon])
+            account = Self.trim(label[label.index(after: colon)...])
+        } else {
+            account = Self.trim(label)
+        }
+        if let named = parts.queryItems?.first(where: { $0.name.lowercased() == "issuer" })?.value,
+           !Self.trim(named).isEmpty {
+            issuer = Self.trim(named)
+        }
+    }
+
+    private static func trim(_ text: some StringProtocol) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func plain(_ text: some StringProtocol) -> String {
+        String(text.lowercased().filter { $0.isLetter || $0.isNumber })
+    }
+
+    /// The issuer when it is written as a web address, such as "example.com".
+    var site: String? {
+        guard issuer.contains("."), !issuer.contains(" ") else { return nil }
+        return PasswordVault.host(from: issuer)
+    }
+
+    /// The logins this code is probably for, the likeliest first. With no
+    /// issuer to go by, the ones with the same username.
+    func suggestions(from logins: [LoginRecord]) -> [LoginRecord] {
+        let user = account.lowercased()
+        let sameUser = logins.filter { !user.isEmpty && $0.username.lowercased() == user }
+        let name = Self.plain(issuer)
+        guard !name.isEmpty else { return sameUser }
+        let sameSite = logins.filter { record in
+            if let site { return PasswordVault.matches(site: record.site, host: site) || PasswordVault.matches(site: site, host: record.site) }
+            // Without the ending: "github" of github.com.
+            return record.site.split(separator: ".").dropLast().map { Self.plain($0) }.contains { part in
+                part == name || (part.count >= 4 && name.contains(part)) || (name.count >= 4 && part.contains(name))
+            }
+        }
+        let best = sameSite.filter(sameUser.contains)
+        return best + sameSite.filter { !best.contains($0) }
+    }
+}
+
 /// RFC 4648 base32, the way sites write setup keys.
 enum Base32 {
     private static let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".utf8)

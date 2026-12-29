@@ -144,7 +144,9 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(raw, "last1-wallet")
         XCTAssertEqual(Last1OAuthClient.clientID(configured: raw), Last1OAuthClient.defaultClientID)
         XCTAssertNil(UUID(uuidString: raw))
-        XCTAssertNil(bundle.object(forInfoDictionaryKey: "CFBundleURLTypes"))
+        // Only two-factor setup links. OAuth never comes back on a custom scheme.
+        let types = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])
+        XCTAssertEqual(types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }, ["otpauth"])
         let model = WalletModel(environment: environment)
         model.redeemAuthorization = { _, _ in }
         XCTAssertEqual(model.oauthClientID, "last1-wallet")

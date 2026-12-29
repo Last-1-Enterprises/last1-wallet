@@ -62,6 +62,9 @@ final class QRScannerController: UIViewController {
     private var preview: AVCaptureVideoPreviewLayer?
     nonisolated(unsafe) private var metadataOutput: AVCaptureMetadataOutput?
     private var configured = false
+    private var device: AVCaptureDevice?
+    private let focusHint = UILabel()
+    private let focusRing = UIView(frame: CGRect(x: 0, y: 0, width: 72, height: 72))
 
     init() {
         metadataDelegate = QRMetadataDelegate(sink: sink)
@@ -81,6 +84,28 @@ final class QRScannerController: UIViewController {
         preview.videoGravity = .resizeAspectFill
         view.layer.addSublayer(preview)
         self.preview = preview
+
+        focusRing.layer.borderColor = UIColor.white.cgColor
+        focusRing.layer.borderWidth = 2
+        focusRing.layer.cornerRadius = 12
+        focusRing.alpha = 0
+        focusRing.isUserInteractionEnabled = false
+        view.addSubview(focusRing)
+
+        focusHint.text = "Tap to focus"
+        focusHint.font = .preferredFont(forTextStyle: .footnote)
+        focusHint.textColor = .white
+        focusHint.layer.shadowOpacity = 0.8
+        focusHint.layer.shadowRadius = 3
+        focusHint.layer.shadowOffset = .zero
+        focusHint.isHidden = true
+        focusHint.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(focusHint)
+        NSLayoutConstraint.activate([
+            focusHint.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            focusHint.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12),
+        ])
+        view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(focusTapped)))
     }
 
     override func viewDidLayoutSubviews() {
@@ -107,6 +132,57 @@ final class QRScannerController: UIViewController {
 
     func deliver(_ text: String) {
         sink.onFrame?(text)
+    }
+
+    @objc private func focusTapped(_ tap: UITapGestureRecognizer) {
+        guard let device, let preview else { return }
+        let point = tap.location(in: view)
+        guard focus(device, at: preview.captureDevicePointConverted(fromLayerPoint: point)) else { return }
+        focusHint.isHidden = true
+        focusRing.layer.removeAllAnimations()
+        focusRing.center = point
+        focusRing.alpha = 1
+        UIView.animate(withDuration: 0.3, delay: 0.7) { self.focusRing.alpha = 0 }
+    }
+
+    /// Focuses and exposes for a point, and keeps refocusing there, so the
+    /// picture stays sharp when the iPhone moves. False when the camera has no
+    /// focus point to set.
+    private func focus(_ device: AVCaptureDevice, at point: CGPoint) -> Bool {
+        guard device.isFocusPointOfInterestSupported, (try? device.lockForConfiguration()) != nil else { return false }
+        defer { device.unlockForConfiguration() }
+        // The point only takes effect when the mode is set after it.
+        device.focusPointOfInterest = point
+        if device.isFocusModeSupported(.continuousAutoFocus) {
+            device.focusMode = .continuousAutoFocus
+        } else if device.isFocusModeSupported(.autoFocus) {
+            device.focusMode = .autoFocus
+        }
+        if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.continuousAutoExposure) {
+            device.exposurePointOfInterest = point
+            device.exposureMode = .continuousAutoExposure
+        }
+        return true
+    }
+
+    /// Recent iPhones' main camera can't focus closer than about 15 to 25 cm.
+    /// The combined cameras switch to the ultra wide one up close, as the
+    /// Camera app does. Others fall back to the default camera.
+    private static func camera() -> AVCaptureDevice? {
+        AVCaptureDevice.default(.builtInTripleCamera, for: .video, position: .back)
+            ?? AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back)
+            ?? AVCaptureDevice.default(for: .video)
+    }
+
+    /// A combined camera starts at the ultra wide view, where a code looks
+    /// small. This starts it at the main camera's view and focuses the middle.
+    private func prepare(_ device: AVCaptureDevice) {
+        if let main = device.virtualDeviceSwitchOverVideoZoomFactors.first,
+           (try? device.lockForConfiguration()) != nil {
+            device.videoZoomFactor = min(CGFloat(truncating: main), device.maxAvailableVideoZoomFactor)
+            device.unlockForConfiguration()
+        }
+        focusHint.isHidden = !focus(device, at: CGPoint(x: 0.5, y: 0.5))
     }
 
     private func start() {
@@ -146,7 +222,7 @@ final class QRScannerController: UIViewController {
 
     private func configure() {
         guard !configured else { return }
-        guard let device = AVCaptureDevice.default(for: .video),
+        guard let device = Self.camera(),
               let input = try? AVCaptureDeviceInput(device: device),
               session.canAddInput(input) else {
             sink.onUnavailable?()
@@ -167,6 +243,8 @@ final class QRScannerController: UIViewController {
         metadataOutput = output
         applyQRMetadataTypeIfNeeded()
         configured = true
+        self.device = device
+        prepare(device)
     }
 
     /// `availableMetadataObjectTypes` is empty until the output is on a committed session.
