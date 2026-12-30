@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import AuthenticationServices
+import UIKit
 import XCTest
 @_spi(Testing) import Last1WalletCore
 @testable import Last1Wallet
@@ -35,6 +36,22 @@ final class WalletProtectionTests: XCTestCase {
         XCTAssertEqual(plainRecoveryPhrase("  " + words.joined(separator: "\n") + "\n"), phrase)
         XCTAssertEqual(try bip39BackupSeed(phrase: plainRecoveryPhrase(numbered)), try bip39BackupSeed(phrase: phrase))
         XCTAssertEqual(plainRecoveryPhrase("1. 2. 3."), "")
+    }
+
+    func testRecoveryPictureHoldsEveryWord() throws {
+        let words = try generateRecoveryPhrase().split(separator: " ").map(String.init)
+        let made = Date(timeIntervalSince1970: 1_800_000_000)
+        let picture = RecoveryPicture.png(words: words, made: made)
+        let image = try XCTUnwrap(UIImage(data: picture))
+        XCTAssertEqual(image.size.width * image.scale, 1170)
+        XCTAssertEqual(image.size.height * image.scale, 1920)
+        XCTAssertEqual(RecoveryPicture.png(words: words, made: made), picture)
+        // Changing any one word changes the picture, so none is left out.
+        for index in words.indices {
+            var changed = words
+            changed[index] = "zzzzzzzz"
+            XCTAssertNotEqual(RecoveryPicture.png(words: changed, made: made), picture, "word \(index + 1) is not in the picture")
+        }
     }
 
     func testSafariLinksAreNotStorefronts() {

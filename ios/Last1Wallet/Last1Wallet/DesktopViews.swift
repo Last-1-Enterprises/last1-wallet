@@ -219,6 +219,7 @@ struct DesktopRequestsSheet: View {
             for account in pairedAccounts {
                 let client = DesktopClient(account: account, store: model.passkeyStore, context: context)
                 await DesktopCenter.shared.sendPushTokenIfNeeded(client, account: account)
+                await RoomAccess.shared.refreshIfDue(account, store: model.passkeyStore, context: context)
                 for pending in try await client.pending() {
                     // A request that can't be opened with this phone's key, or
                     // is too old, is never shown.

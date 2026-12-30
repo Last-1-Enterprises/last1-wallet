@@ -5,7 +5,7 @@ import XCTest
 final class VectorTests: XCTestCase {
     func testSharedVectorsIncludingTheRFC9901KeyBindingExample() async throws {
         let root = try vectorsRoot()
-        let files = try jsonFiles(root).filter { !$0.path.contains("/schema/") && !$0.path.contains("/status/") && !$0.path.contains("/backup/") }
+        let files = try jsonFiles(root).filter { !$0.path.contains("/schema/") && !$0.path.contains("/status/") && !$0.path.contains("/backup/") && !$0.path.contains("/room/") }
         XCTAssertGreaterThanOrEqual(files.count, 2)
         var digests = 0
         var presentations = 0

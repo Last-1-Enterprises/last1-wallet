@@ -296,7 +296,7 @@ final class DesktopCenter: NSObject, ObservableObject {
     @Published var pairLink: DesktopPairLink?
     @Published var showRequests = false
 
-    private(set) var deviceToken: String?
+    @Published private(set) var deviceToken: String?
     private let sentTokenKey = "desktop.pushTokenSent"
 
     static var pushEnvironment: String {
@@ -330,11 +330,23 @@ final class DesktopCenter: NSObject, ObservableObject {
     /// False when notifications are off.
     func turnOnNotifications(_ client: DesktopClient, account: Last1Account) async -> Bool {
         guard await askForNotifications() else { return false }
+        await waitForDeviceToken()
+        await sendPushTokenIfNeeded(client, account: account)
+        return true
+    }
+
+    private func waitForDeviceToken() async {
         for _ in 0..<40 where deviceToken == nil {
             try? await Task.sleep(for: .milliseconds(250))
         }
-        await sendPushTokenIfNeeded(client, account: account)
-        return true
+    }
+
+    /// Asks for notifications and returns this iPhone's push token. Nil when
+    /// notifications are off, or iOS did not hand over a token.
+    func pushTokenAfterAsking() async -> String? {
+        guard await askForNotifications() else { return nil }
+        await waitForDeviceToken()
+        return deviceToken
     }
 
     /// Registers again on launch when notifications were allowed before.
@@ -379,6 +391,8 @@ extension DesktopCenter: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+        // An alert about a room shows as a banner. Tapping it opens the room.
+        if RoomAlert(userInfo: notification.request.content.userInfo) != nil { return [.banner, .sound] }
         await MainActor.run { DesktopCenter.shared.showRequests = true }
         return []
     }
@@ -387,6 +401,10 @@ extension DesktopCenter: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
+        if let alert = RoomAlert(userInfo: response.notification.request.content.userInfo) {
+            await MainActor.run { if let link = alert.link { RoomsModel.shared.link = link } }
+            return
+        }
         await MainActor.run { DesktopCenter.shared.showRequests = true }
     }
 }

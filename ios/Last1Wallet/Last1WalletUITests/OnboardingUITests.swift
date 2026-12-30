@@ -68,6 +68,39 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertNotEqual(recoveryWords(app), first)
     }
 
+    func testRecoveryPhraseCanBeSavedAsAPicture() {
+        let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .photos)
+        app.launchArguments = ["-reset-wallet"]
+        app.launch()
+        XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))
+        app.buttons["setup.phrase"].tap()
+        XCTAssertTrue(element(app, "recovery.word.1").waitForExistence(timeout: 5))
+        let words = recoveryWords(app)
+
+        let picture = app.buttons["recovery.screenshot"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        reveal(picture, in: app)
+        picture.tap()
+        let warning = app.alerts["Save the words to Photos?"]
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        warning.buttons["Cancel"].tap()
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(element(app, "recovery.screenshot.result").exists)
+
+        picture.tap()
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        warning.buttons["Save to Photos"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) {
+            allow.tap()
+        }
+        let result = element(app, "recovery.screenshot.result")
+        XCTAssertTrue(result.waitForExistence(timeout: 20))
+        XCTAssertTrue(result.label.hasPrefix("The picture is in Photos."), result.label)
+        XCTAssertEqual(recoveryWords(app), words)
+    }
+
     func testWrongWordsDoNotFinishSetup() {
         let app = launch()
         XCTAssertTrue(app.buttons["setup.phrase"].waitForExistence(timeout: 20))

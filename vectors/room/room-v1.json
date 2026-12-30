@@ -1,0 +1,337 @@
+{
+  "note": "Made by scripts/generate-room-vectors.mjs. Byte strings are hex.",
+  "salt": "63479ad69a090b258277ec8fba6f99419a2ffb248981510657c944ccd1148e97",
+  "texts": [
+    {
+      "name": "plain",
+      "text": "Hello Alex. Would Tuesday at 10 work?",
+      "problem": null,
+      "commitment": "59fba7874932ca47f4adc5c12a19575c74c21b32704284c863d5a8083c08d6ee"
+    },
+    {
+      "name": "line breaks",
+      "text": "First line\n\nSecond line",
+      "problem": null,
+      "commitment": "19c02bc90bab82b22e5e612f06250f05a11d28e44bd95682e056c843a1ef3430"
+    },
+    {
+      "name": "accents",
+      "text": "Caf\u00e9, na\u00efve, Z\u00fcrich, \u0110\u00e0 N\u1eb5ng",
+      "problem": null,
+      "commitment": "5160f9f897f110fb5817db54071b0257c153a96407b41a15870500043e670a57"
+    },
+    {
+      "name": "emoji",
+      "text": "See you there \ud83c\udf89\ud83d\udc4d\ud83c\udffd",
+      "problem": null,
+      "commitment": "72ddcce62e4e856e8fbcdc7f032f18d0fe355efd2bd4b31fbb4510603314c17b"
+    },
+    {
+      "name": "right to left",
+      "text": "\u05e9\u05dc\u05d5\u05dd, \u0645\u0631\u062d\u0628\u0627",
+      "problem": null,
+      "commitment": "0fa86845e44dcd2ea33c30fe343a202a9080155d7950f983bba00a6221147494"
+    },
+    {
+      "name": "japanese",
+      "text": "\u4f1a\u8b70\u306f\u706b\u66dc\u65e5\u3067\u3059\u3002",
+      "problem": null,
+      "commitment": "4d29b78178f4a2a52d2cb8424a24e637cab1364d9403d674f371253cb18e45dc"
+    },
+    {
+      "name": "markup stays text",
+      "text": "**bold** <b>x</b> [link](https://example.com)",
+      "problem": null,
+      "commitment": "e5b7671ef20ade9b0d170237a6acc7a0b16a287bd7b8e85106289d3c9a108b98"
+    },
+    {
+      "name": "longest",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "problem": null,
+      "commitment": "cc829af2708db018cc6ee38e91e6caad861b4740d229051a6206aee8e847e183"
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "problem": "empty",
+      "commitment": null
+    },
+    {
+      "name": "too long",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "problem": "too_long",
+      "commitment": null
+    },
+    {
+      "name": "decomposed accent",
+      "text": "Cafe\u0301",
+      "problem": "not_nfc",
+      "commitment": null
+    },
+    {
+      "name": "space at the start",
+      "text": " Hello",
+      "problem": "edge_space",
+      "commitment": null
+    },
+    {
+      "name": "line break at the end",
+      "text": "Hello\n",
+      "problem": "edge_space",
+      "commitment": null
+    },
+    {
+      "name": "tab",
+      "text": "a\tb",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "carriage return",
+      "text": "a\r\nb",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "zero width space",
+      "text": "a\u200bb",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "zero width joiner",
+      "text": "\ud83d\udc69\u200d\ud83d\udcbb",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "direction override",
+      "text": "abc\u202edef",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "direction isolate",
+      "text": "abc\u2066def\u2069",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "no-break space",
+      "text": "a\u00a0b",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "soft hyphen",
+      "text": "a\u00adb",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "line separator",
+      "text": "a\u2028b",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "byte order mark",
+      "text": "\ufeffabc",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "emoji style mark",
+      "text": "\u2764\ufe0f",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "hidden tag letters",
+      "text": "abc\udb40\udc61\udb40\udc62",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "private use",
+      "text": "a\ue000b",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "noncharacter",
+      "text": "a\ud83f\udfffb",
+      "problem": "hidden_character",
+      "commitment": null
+    },
+    {
+      "name": "hangul filler",
+      "text": "a\u3164b",
+      "problem": "hidden_character",
+      "commitment": null
+    }
+  ],
+  "typed": [
+    {
+      "text": "  Hello\t there \r\n",
+      "normalized": "Hello  there"
+    },
+    {
+      "text": "Cafe\u0301",
+      "normalized": "Caf\u00e9"
+    },
+    {
+      "text": "a\r\nb\rc\u2028d",
+      "normalized": "a\nb\nc\nd"
+    },
+    {
+      "text": "\ud83d\udc69\u200d\ud83d\udcbb \u2764\ufe0f",
+      "normalized": "\ud83d\udc69\ud83d\udcbb \u2764"
+    },
+    {
+      "text": "a\u200bb",
+      "normalized": "a\u200bb"
+    },
+    {
+      "text": "x\u00a0y\u3000z",
+      "normalized": "x y z"
+    },
+    {
+      "text": "\n\n",
+      "normalized": ""
+    }
+  ],
+  "records": [
+    {
+      "name": "last1-room-approval-v1",
+      "values": {
+        "service": "https://rooms.example.com",
+        "room": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "proposal": "11111111-2222-4333-8444-555555555555",
+        "recipient": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+        "commitment": "59fba7874932ca47f4adc5c12a19575c74c21b32704284c863d5a8083c08d6ee",
+        "decision": "deliver",
+        "rulebook": "6c621d1a05138a7888d37d9269a9da8e2e11e4aced2f6cfd24b05ab1b9e61bb0",
+        "signed_at": 1800000000,
+        "expires_at": 1800000120
+      },
+      "bytes": "000000166c617374312d726f6f6d2d617070726f76616c2d76310000001968747470733a2f2f726f6f6d732e6578616d706c652e636f6d0000002430613162326333642d346535662d346136622d386337642d3965306631613262336334640000002431313131313131312d323232322d343333332d383434342d3535353535353535353535350000002436363636363636362d373737372d343838382d393939392d6161616161616161616161610000002059fba7874932ca47f4adc5c12a19575c74c21b32704284c863d5a8083c08d6ee0000000764656c69766572000000206c621d1a05138a7888d37d9269a9da8e2e11e4aced2f6cfd24b05ab1b9e61bb00000000a313830303030303030300000000a31383030303030313230"
+    },
+    {
+      "name": "last1-room-open-v1",
+      "values": {
+        "service": "https://rooms.example.com",
+        "room": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "guest_name": "Alex Rivera",
+        "guest_email": "alex@example.com",
+        "purpose": "Find a time for a call",
+        "length_seconds": 172800,
+        "see_first": "on",
+        "rulebook": "6c621d1a05138a7888d37d9269a9da8e2e11e4aced2f6cfd24b05ab1b9e61bb0",
+        "signed_at": 1800000000,
+        "expires_at": 1800000120
+      },
+      "bytes": "000000126c617374312d726f6f6d2d6f70656e2d76310000001968747470733a2f2f726f6f6d732e6578616d706c652e636f6d0000002430613162326333642d346535662d346136622d386337642d3965306631613262336334640000000b416c65782052697665726100000010616c6578406578616d706c652e636f6d0000001646696e6420612074696d6520666f7220612063616c6c00000006313732383030000000026f6e000000206c621d1a05138a7888d37d9269a9da8e2e11e4aced2f6cfd24b05ab1b9e61bb00000000a313830303030303030300000000a31383030303030313230"
+    },
+    {
+      "name": "last1-room-extend-v1",
+      "values": {
+        "service": "https://rooms.example.com",
+        "room": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "request": "11111111-2222-4333-8444-555555555555",
+        "ends_at": 1800172800,
+        "signed_at": 1800000000,
+        "expires_at": 1800000120
+      },
+      "bytes": "000000146c617374312d726f6f6d2d657874656e642d76310000001968747470733a2f2f726f6f6d732e6578616d706c652e636f6d0000002430613162326333642d346535662d346136622d386337642d3965306631613262336334640000002431313131313131312d323232322d343333332d383434342d3535353535353535353535350000000a313830303137323830300000000a313830303030303030300000000a31383030303030313230"
+    },
+    {
+      "name": "last1-room-continue-v1",
+      "values": {
+        "service": "https://rooms.example.com",
+        "room": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "request": "11111111-2222-4333-8444-555555555555",
+        "delivered": 10,
+        "signed_at": 1800000000,
+        "expires_at": 1800000120
+      },
+      "bytes": "000000166c617374312d726f6f6d2d636f6e74696e75652d76310000001968747470733a2f2f726f6f6d732e6578616d706c652e636f6d0000002430613162326333642d346535662d346136622d386337642d3965306631613262336334640000002431313131313131312d323232322d343333332d383434342d3535353535353535353535350000000231300000000a313830303030303030300000000a31383030303030313230"
+    },
+    {
+      "name": "last1-room-confirm-handshake-v1",
+      "values": {
+        "service": "https://rooms.example.com",
+        "room": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "request": "11111111-2222-4333-8444-555555555555",
+        "handshake": "119e7ee099c32057a6b45f20fb265311dbe0390ef766c71037d4ffddd432df85",
+        "signed_at": 1800000000,
+        "expires_at": 1800000120
+      },
+      "bytes": "0000001f6c617374312d726f6f6d2d636f6e6669726d2d68616e647368616b652d76310000001968747470733a2f2f726f6f6d732e6578616d706c652e636f6d0000002430613162326333642d346535662d346136622d386337642d3965306631613262336334640000002431313131313131312d323232322d343333332d383434342d35353535353535353535353500000020119e7ee099c32057a6b45f20fb265311dbe0390ef766c71037d4ffddd432df850000000a313830303030303030300000000a31383030303030313230"
+    },
+    {
+      "name": "last1-room-guest-email-v1",
+      "values": {
+        "service": "https://rooms.example.com",
+        "room": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "request": "11111111-2222-4333-8444-555555555555",
+        "guest_email": "alex@example.org",
+        "signed_at": 1800000000,
+        "expires_at": 1800000120
+      },
+      "bytes": "000000196c617374312d726f6f6d2d67756573742d656d61696c2d76310000001968747470733a2f2f726f6f6d732e6578616d706c652e636f6d0000002430613162326333642d346535662d346136622d386337642d3965306631613262336334640000002431313131313131312d323232322d343333332d383434342d35353535353535353535353500000010616c6578406578616d706c652e6f72670000000a313830303030303030300000000a31383030303030313230"
+    },
+    {
+      "name": "last1-room-see-first-off-v1",
+      "values": {
+        "service": "https://rooms.example.com",
+        "room": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "request": "11111111-2222-4333-8444-555555555555",
+        "signed_at": 1800000000,
+        "expires_at": 1800000120
+      },
+      "bytes": "0000001b6c617374312d726f6f6d2d7365652d66697273742d6f66662d76310000001968747470733a2f2f726f6f6d732e6578616d706c652e636f6d0000002430613162326333642d346535662d346136622d386337642d3965306631613262336334640000002431313131313131312d323232322d343333332d383434342d3535353535353535353535350000000a313830303030303030300000000a31383030303030313230"
+    },
+    {
+      "name": "last1-room-request-v1",
+      "values": {
+        "service": "https://rooms.example.com",
+        "method": "GET",
+        "path": "/v1/rooms/0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "body": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "request": "11111111-2222-4333-8444-555555555555",
+        "signed_at": 1800000000,
+        "expires_at": 1800000120
+      },
+      "bytes": "000000156c617374312d726f6f6d2d726571756573742d76310000001968747470733a2f2f726f6f6d732e6578616d706c652e636f6d000000034745540000002e2f76312f726f6f6d732f30613162326333642d346535662d346136622d386337642d39653066316132623363346400000020e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8550000002431313131313131312d323232322d343333332d383434342d3535353535353535353535350000000a313830303030303030300000000a31383030303030313230"
+    }
+  ],
+  "handshake": {
+    "values": {
+      "room": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "approval_fingerprint": "76b869090962d6f938e34ace01a538a3d7c2747188502adc4aa1860fea236657",
+      "guest": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+      "guest_name": "Alex Rivera",
+      "guest_email": "alex@example.com",
+      "email_verified_at": 1799999000,
+      "your_client": "https://assistant.example/client",
+      "your_return_address": "https://assistant.example/callback",
+      "your_words_matched_at": 1799999400,
+      "guest_client": "dcr_4f0c",
+      "guest_return_address": "https://other.example/callback",
+      "guest_words_matched_at": 1799999700
+    },
+    "bytes": "000000176c617374312d726f6f6d2d68616e647368616b652d76310000002430613162326333642d346535662d346136622d386337642d3965306631613262336334640000002076b869090962d6f938e34ace01a538a3d7c2747188502adc4aa1860fea2366570000002436363636363636362d373737372d343838382d393939392d6161616161616161616161610000000b416c65782052697665726100000010616c6578406578616d706c652e636f6d0000000a313739393939393030300000002068747470733a2f2f617373697374616e742e6578616d706c652f636c69656e740000002268747470733a2f2f617373697374616e742e6578616d706c652f63616c6c6261636b0000000a31373939393939343030000000086463725f346630630000001e68747470733a2f2f6f746865722e6578616d706c652f63616c6c6261636b0000000a31373939393939373030",
+    "words": [
+      "shale",
+      "dime",
+      "preachy",
+      "pretzel"
+    ]
+  },
+  "keys": {
+    "public_key": "0707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707",
+    "approval": "1923 c8ef 7001 6941 2e4c abdd a4fa a55d",
+    "reading": "a101 74be d95e 76f2 bade a883 f3e4 d495"
+  }
+}

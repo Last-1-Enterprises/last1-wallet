@@ -66,8 +66,14 @@
 		C70000000000000000000012 /* RelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70000000000000000000002 /* RelayClient.swift */; };
 		CB0000000000000000000011 /* DesktopCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000001 /* DesktopCrypto.swift */; };
 		CB0000000000000000000012 /* DesktopApproval.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000002 /* DesktopApproval.swift */; };
+		CB0000000000000000003101 /* Rooms.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000031 /* Rooms.swift */; };
+		CB0000000000000000003201 /* RoomsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000032 /* RoomsModel.swift */; };
+		CB0000000000000000003301 /* RoomAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000033 /* RoomAlerts.swift */; };
+		CB0000000000000000003401 /* RoomsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000034 /* RoomsView.swift */; };
+		CB0000000000000000003501 /* RoomsDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000035 /* RoomsDemo.swift */; };
 		CB0000000000000000000013 /* DesktopViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000003 /* DesktopViews.swift */; };
 		CB0000000000000000000014 /* WalletSignedRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000004 /* WalletSignedRequest.swift */; };
+		CB0000000000000000003601 /* RoomsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000036 /* RoomsTests.swift */; };
 		CB0000000000000000000019 /* DesktopApprovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000009 /* DesktopApprovalTests.swift */; };
 		C90000000000000000000011 /* DeletionDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000001 /* DeletionDirectory.swift */; };
 		C90000000000000000000012 /* DeletionRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000002 /* DeletionRequest.swift */; };
@@ -91,6 +97,7 @@
 		A100000000000000000000A4 /* PasskeyUnlockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A3 /* PasskeyUnlockTests.swift */; };
 		B100000000000000000000B2 /* M24BackupStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000B1 /* M24BackupStatusTests.swift */; };
 		A10000000000000000000048 /* OnboardingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003A /* OnboardingUITests.swift */; };
+		CB0000000000000000003701 /* RoomsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000037 /* RoomsUITests.swift */; };
 		A100000000000000000001A3 /* StoreScreenshotUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000001A2 /* StoreScreenshotUITests.swift */; };
 		A10000000000000000000063 /* WalletProtectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061 /* WalletProtectionTests.swift */; };
 		A10000000000000000000092 /* BatchIssuanceAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000091 /* BatchIssuanceAppTests.swift */; };
@@ -225,8 +232,14 @@
 		C70000000000000000000002 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
 		CB0000000000000000000001 /* DesktopCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopCrypto.swift; sourceTree = "<group>"; };
 		CB0000000000000000000002 /* DesktopApproval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopApproval.swift; sourceTree = "<group>"; };
+		CB0000000000000000000031 /* Rooms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rooms.swift; sourceTree = "<group>"; };
+		CB0000000000000000000032 /* RoomsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsModel.swift; sourceTree = "<group>"; };
+		CB0000000000000000000033 /* RoomAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomAlerts.swift; sourceTree = "<group>"; };
+		CB0000000000000000000034 /* RoomsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsView.swift; sourceTree = "<group>"; };
+		CB0000000000000000000035 /* RoomsDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsDemo.swift; sourceTree = "<group>"; };
 		CB0000000000000000000003 /* DesktopViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopViews.swift; sourceTree = "<group>"; };
 		CB0000000000000000000004 /* WalletSignedRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletSignedRequest.swift; sourceTree = "<group>"; };
+		CB0000000000000000000036 /* RoomsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsTests.swift; sourceTree = "<group>"; };
 		CB0000000000000000000009 /* DesktopApprovalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopApprovalTests.swift; sourceTree = "<group>"; };
 		C90000000000000000000001 /* DeletionDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionDirectory.swift; sourceTree = "<group>"; };
 		C90000000000000000000002 /* DeletionRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionRequest.swift; sourceTree = "<group>"; };
@@ -252,6 +265,7 @@
 		A10000000000000000000038 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000039 /* Last1Wallet.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Last1Wallet.entitlements; sourceTree = "<group>"; };
 		A1000000000000000000003A /* OnboardingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingUITests.swift; sourceTree = "<group>"; };
+		CB0000000000000000000037 /* RoomsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsUITests.swift; sourceTree = "<group>"; };
 		A100000000000000000001A2 /* StoreScreenshotUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreScreenshotUITests.swift; sourceTree = "<group>"; };
 		A10000000000000000000061 /* WalletProtectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletProtectionTests.swift; sourceTree = "<group>"; };
 		A10000000000000000000091 /* BatchIssuanceAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchIssuanceAppTests.swift; sourceTree = "<group>"; };
@@ -377,6 +391,11 @@
 				C70000000000000000000002 /* RelayClient.swift */,
 				CB0000000000000000000001 /* DesktopCrypto.swift */,
 				CB0000000000000000000002 /* DesktopApproval.swift */,
+				CB0000000000000000000031 /* Rooms.swift */,
+				CB0000000000000000000032 /* RoomsModel.swift */,
+				CB0000000000000000000033 /* RoomAlerts.swift */,
+				CB0000000000000000000034 /* RoomsView.swift */,
+				CB0000000000000000000035 /* RoomsDemo.swift */,
 				CB0000000000000000000003 /* DesktopViews.swift */,
 				CB0000000000000000000004 /* WalletSignedRequest.swift */,
 				C90000000000000000000001 /* DeletionDirectory.swift */,
@@ -405,6 +424,7 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000003A /* OnboardingUITests.swift */,
+				CB0000000000000000000037 /* RoomsUITests.swift */,
 				A100000000000000000001A2 /* StoreScreenshotUITests.swift */,
 			);
 			path = Last1WalletUITests;
@@ -426,6 +446,7 @@
 				E50000000000000000000004 /* OneTimeCodeTests.swift */,
 				C70000000000000000000004 /* RelayAddressTests.swift */,
 				D9A000000000000000000003 /* ReceivedEventsTests.swift */,
+				CB0000000000000000000036 /* RoomsTests.swift */,
 				CB0000000000000000000009 /* DesktopApprovalTests.swift */,
 				C90000000000000000000005 /* AccountsTests.swift */,
 				CA0000000000000000000007 /* SafariBridgeTests.swift */,
@@ -714,6 +735,11 @@
 				C70000000000000000000012 /* RelayClient.swift in Sources */,
 				CB0000000000000000000011 /* DesktopCrypto.swift in Sources */,
 				CB0000000000000000000012 /* DesktopApproval.swift in Sources */,
+				CB0000000000000000003101 /* Rooms.swift in Sources */,
+				CB0000000000000000003201 /* RoomsModel.swift in Sources */,
+				CB0000000000000000003301 /* RoomAlerts.swift in Sources */,
+				CB0000000000000000003401 /* RoomsView.swift in Sources */,
+				CB0000000000000000003501 /* RoomsDemo.swift in Sources */,
 				CB0000000000000000000013 /* DesktopViews.swift in Sources */,
 				CB0000000000000000000014 /* WalletSignedRequest.swift in Sources */,
 				C90000000000000000000011 /* DeletionDirectory.swift in Sources */,
@@ -736,6 +762,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000048 /* OnboardingUITests.swift in Sources */,
+				CB0000000000000000003701 /* RoomsUITests.swift in Sources */,
 				A100000000000000000001A3 /* StoreScreenshotUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -757,6 +784,7 @@
 				E50000000000000000000014 /* OneTimeCodeTests.swift in Sources */,
 				C70000000000000000000014 /* RelayAddressTests.swift in Sources */,
 				D9A000000000000000000013 /* ReceivedEventsTests.swift in Sources */,
+				CB0000000000000000003601 /* RoomsTests.swift in Sources */,
 				CB0000000000000000000019 /* DesktopApprovalTests.swift in Sources */,
 				C90000000000000000000015 /* AccountsTests.swift in Sources */,
 				CA0000000000000000000016 /* SafariBridgeTests.swift in Sources */,

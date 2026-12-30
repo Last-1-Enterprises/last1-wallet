@@ -244,6 +244,7 @@ struct RelayAddressesView: View {
         do {
             context = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
             await reload()
+            if let context { await RoomAccess.shared.refreshIfDue(account, store: model.passkeyStore, context: context) }
         } catch {
             message = passkeyFlowMessage(error, fallback: "Face ID did not unlock relay addresses.")
         }
