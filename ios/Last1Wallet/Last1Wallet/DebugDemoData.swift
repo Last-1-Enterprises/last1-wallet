@@ -34,6 +34,7 @@ enum DebugDemoData {
         model.reloadLast1Accounts()
         model.reloadSavedPasskeys()
         try? model.saveReceivedEvents(receivedEvents, account: identityId)
+        RoomsModel.shared.startDemo(account: identityId)
         // The demo wallet counts as backed up, so the backup banner stays away.
         model.notePortableBackupSaved()
         Task { await seedIdentity(model) }

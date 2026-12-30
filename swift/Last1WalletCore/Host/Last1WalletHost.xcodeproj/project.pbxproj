@@ -16,6 +16,7 @@
 		E10000000000000000000031 /* PresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000030 /* PresentationTests.swift */; };
 		E10000000000000000000051 /* OAuthAuthorizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000050 /* OAuthAuthorizationTests.swift */; };
 		E10000000000000000000053 /* IssuerTrustTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000052 /* IssuerTrustTests.swift */; };
+		E10000000000000000000062 /* RoomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000061 /* RoomTests.swift */; };
 		E10000000000000000000055 /* ScannedQRTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000054 /* ScannedQRTests.swift */; };
 		E10000000000000000000020 /* Vectors in Resources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000001F /* Vectors */; };
 		E10000000000000000000057 /* OAuthVectors in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000056 /* OAuthVectors */; };
@@ -46,6 +47,7 @@
 		E10000000000000000000030 /* PresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PresentationTests.swift; path = ../Tests/Last1WalletCoreTests/PresentationTests.swift; sourceTree = SOURCE_ROOT; };
 		E10000000000000000000050 /* OAuthAuthorizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OAuthAuthorizationTests.swift; path = ../Tests/Last1WalletCoreTests/OAuthAuthorizationTests.swift; sourceTree = SOURCE_ROOT; };
 		E10000000000000000000052 /* IssuerTrustTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = IssuerTrustTests.swift; path = ../Tests/Last1WalletCoreTests/IssuerTrustTests.swift; sourceTree = SOURCE_ROOT; };
+		E10000000000000000000061 /* RoomTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RoomTests.swift; path = ../Tests/Last1WalletCoreTests/RoomTests.swift; sourceTree = SOURCE_ROOT; };
 		E10000000000000000000054 /* ScannedQRTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScannedQRTests.swift; path = ../Tests/Last1WalletCoreTests/ScannedQRTests.swift; sourceTree = SOURCE_ROOT; };
 		E1000000000000000000001F /* Vectors */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Vectors; path = ../Tests/Last1WalletCoreTests/Vectors; sourceTree = SOURCE_ROOT; };
 		E10000000000000000000056 /* OAuthVectors */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OAuthVectors; path = ../Tests/Last1WalletCoreTests/OAuthVectors; sourceTree = SOURCE_ROOT; };
@@ -91,6 +93,7 @@
 				E10000000000000000000030 /* PresentationTests.swift */,
 				E10000000000000000000050 /* OAuthAuthorizationTests.swift */,
 				E10000000000000000000052 /* IssuerTrustTests.swift */,
+				E10000000000000000000061 /* RoomTests.swift */,
 				E10000000000000000000054 /* ScannedQRTests.swift */,
 				E1000000000000000000001F /* Vectors */,
 				E10000000000000000000056 /* OAuthVectors */,
@@ -221,6 +224,7 @@
 				E10000000000000000000031 /* PresentationTests.swift in Sources */,
 				E10000000000000000000051 /* OAuthAuthorizationTests.swift in Sources */,
 				E10000000000000000000053 /* IssuerTrustTests.swift in Sources */,
+				E10000000000000000000062 /* RoomTests.swift in Sources */,
 				E10000000000000000000055 /* ScannedQRTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

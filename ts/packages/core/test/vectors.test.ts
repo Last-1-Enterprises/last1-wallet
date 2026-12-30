@@ -11,7 +11,7 @@ type Vector = Record<string, unknown> & { id: string; kind: string };
 
 const root = repoRoot();
 const files = listJson(path.join(root, "vectors")).filter(
-  (file) => !file.includes(`${path.sep}schema${path.sep}`) && !file.includes(`${path.sep}backup${path.sep}`),
+  (file) => !file.includes(`${path.sep}schema${path.sep}`) && !file.includes(`${path.sep}backup${path.sep}`) && !file.includes(`${path.sep}room${path.sep}`),
 );
 
 describe("vectors", () => {

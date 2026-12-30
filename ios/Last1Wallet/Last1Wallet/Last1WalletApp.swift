@@ -34,6 +34,11 @@ struct Last1WalletApp: App {
                         DesktopCenter.shared.pairLink = link
                         return
                     }
+                    // A room's link from the assistant's chat, or a request in it.
+                    if let link = RoomLink(url: url) {
+                        RoomsModel.shared.link = link
+                        return
+                    }
                     model.receiveAuthorizationCallback(url)
                 }
                 // Universal links (wallet.last1.id/approve from the iPhone
@@ -44,6 +49,8 @@ struct Last1WalletApp: App {
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL, let link = DesktopPairLink(url: url) {
                         DesktopCenter.shared.pairLink = link
+                    } else if let url = activity.webpageURL, let link = RoomLink(url: url) {
+                        RoomsModel.shared.link = link
                     } else if let url = activity.webpageURL, isWalletApprovalAppLink(url) {
                         model.receiveAuthorizationCallback(url)
                     }
@@ -111,6 +118,8 @@ private struct RootView: View {
     @Binding var passwordExchange: CredentialExchangeRequest?
     @Binding var codeLink: OneTimeCodeLink?
     @ObservedObject private var desktop = DesktopCenter.shared
+    @ObservedObject private var rooms = RoomsModel.shared
+    @ObservedObject private var roomAccess = RoomAccess.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var backupGrace = BackgroundGrace()
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
@@ -157,6 +166,9 @@ private struct RootView: View {
             .sheet(isPresented: requestsShown) {
                 DesktopRequestsSheet(model: model) { desktop.showRequests = false }
             }
+            .sheet(item: roomShown) { link in
+                RoomLinkSheet(rooms: rooms, link: link) { rooms.link = nil }
+            }
     }
 
     /// A computer's pairing QR, once the wallet is set up and open.
@@ -172,6 +184,14 @@ private struct RootView: View {
         Binding(
             get: { model.stage == .ready && desktop.pairLink == nil && desktop.showRequests },
             set: { if !$0 { desktop.showRequests = false } }
+        )
+    }
+
+    /// A room named by an alert or a link, for accounts that may use rooms.
+    private var roomShown: Binding<RoomLink?> {
+        Binding(
+            get: { model.stage == .ready && roomAccess.account(in: model.last1Accounts) != nil ? rooms.link : nil },
+            set: { if $0 == nil { rooms.link = nil } }
         )
     }
 

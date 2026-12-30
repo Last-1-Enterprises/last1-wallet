@@ -13,7 +13,7 @@
   "scripts": {
     "test": "npm test -w @last1/wallet-core && npm test -w @last1/wallet-cli && npm run test:chrome",
     "test:browsers": "npm run build -w @last1/wallet-core && npm run build:chrome && playwright test",
-    "generate-vectors": "npm run build -w @last1/wallet-core && node scripts/generate-vectors.mjs",
+    "generate-vectors": "npm run build -w @last1/wallet-core && node scripts/generate-vectors.mjs && node scripts/generate-room-vectors.mjs",
     "build:chrome": "node browser/chrome/build.mjs",
     "test:chrome": "node --test browser/chrome/test/desktopCrypto.test.mjs"
   },

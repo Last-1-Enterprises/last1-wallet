@@ -1809,6 +1809,11 @@ final class WalletModel: ObservableObject {
         deletionRequests.removeAll()
         DesktopPairingStore.live.removeAll()
         DesktopCenter.shared.forgetPushTokens()
+        RoomsModel.shared.erase()
+        RoomAccess.shared.forget()
+        // Stops alerts now. Removing the phone from the account's list needs a
+        // signature, so that is done on the Rooms screen or the website.
+        UIApplication.shared.unregisterForRemoteNotifications()
         last1Accounts = []
         accountsToRestore = []
         approvalAccountID = nil

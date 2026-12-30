@@ -1,0 +1,808 @@
+import Last1WalletCore
+import SwiftUI
+
+/// On the Me tab, for accounts that Last1 ID lets use rooms.
+struct RoomsSection: View {
+    @ObservedObject var model: WalletModel
+    @ObservedObject private var access = RoomAccess.shared
+
+    var body: some View {
+        if let account = access.account(in: model.last1Accounts) {
+            Section {
+                NavigationLink {
+                    RoomsView(model: model, account: account)
+                } label: {
+                    Label("Rooms", systemImage: "bubble.left.and.bubble.right")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.foreground)
+                        .frame(minHeight: BrandSpace.tap)
+                }
+                .accessibilityIdentifier("me.rooms")
+            } footer: {
+                Text("A temporary place where your assistant and a guest's assistant write to each other. You approve every message yours sends.")
+                    .font(BrandFont.footnote)
+            }
+            .listRowBackground(BrandColor.card)
+        }
+    }
+}
+
+// MARK: - List
+
+struct RoomsView: View {
+    @ObservedObject var model: WalletModel
+    let account: Last1Account
+    @ObservedObject var rooms = RoomsModel.shared
+    @State private var newRoom = false
+
+    private var open: [RoomCopy] { mine.filter { !$0.hasEnded() } }
+    private var ended: [RoomCopy] { mine.filter { $0.hasEnded() } }
+    private var mine: [RoomCopy] { rooms.book.rooms.filter { $0.accountID == account.identityId } }
+
+    var body: some View {
+        List {
+            if rooms.service == nil {
+                Section {
+                    Text("Rooms aren't open yet. You can make this iPhone's room keys and turn on alerts now.")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .accessibilityIdentifier("rooms.notYet")
+                }
+                .brandRow()
+            } else {
+                Section {
+                    Button { newRoom = true } label: { Label("New room", systemImage: "plus") }
+                        .disabled(!rooms.hasKeys)
+                        .accessibilityIdentifier("rooms.new")
+                } footer: {
+                    if !rooms.hasKeys { Text("Make this iPhone's room keys first.") }
+                }
+                .brandRow()
+                if !open.isEmpty {
+                    Section("Open") { ForEach(open) { row($0) } }.brandRow()
+                }
+            }
+            Section("This iPhone") {
+                NavigationLink { RoomAlertsView(model: model, account: account) } label: {
+                    Label("Alerts", systemImage: "bell")
+                }
+                .accessibilityIdentifier("rooms.alerts")
+                NavigationLink { RoomKeysView() } label: {
+                    Label("Room keys", systemImage: "key")
+                }
+                .accessibilityIdentifier("rooms.keys")
+            }
+            .brandRow()
+            if !ended.isEmpty {
+                Section {
+                    ForEach(ended) { room in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(room.terms.guestName).font(BrandFont.headline)
+                            Text("Ended \((room.closedAt ?? room.endsAt).formatted(date: .abbreviated, time: .shortened)). \(approvals(room)) approved.")
+                                .font(BrandFont.footnote)
+                                .foregroundStyle(BrandColor.mutedForeground)
+                        }
+                    }
+                } header: {
+                    Text("Ended")
+                } footer: {
+                    Text("This iPhone keeps the guest, the purpose and what you approved for a year, without the messages.")
+                        .font(BrandFont.footnote)
+                }
+                .brandRow()
+            }
+            RoomProblem(rooms: rooms)
+        }
+        .brandList()
+        .navigationTitle("Rooms")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await rooms.refresh() }
+        .refreshable { await rooms.refresh() }
+        .sheet(isPresented: $newRoom) {
+            NewRoomView(model: model, account: account, rooms: rooms)
+        }
+    }
+
+    private func approvals(_ room: RoomCopy) -> Int {
+        rooms.book.approvals.filter { $0.room == room.id }.count
+    }
+
+    private func row(_ room: RoomCopy) -> some View {
+        NavigationLink {
+            RoomView(rooms: rooms, id: room.id)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(room.terms.guestName).font(BrandFont.headline)
+                    Text(room.terms.purpose)
+                        .font(BrandFont.footnote)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .lineLimit(2)
+                }
+                Spacer()
+                if let count = rooms.states[room.id]?.waitingCount, count > 0 {
+                    Text("\(count) waiting")
+                        .font(BrandFont.caption.weight(.semibold))
+                        .foregroundStyle(BrandColor.primaryText)
+                }
+            }
+        }
+        .accessibilityIdentifier("rooms.row")
+    }
+}
+
+/// The last thing that went wrong, in one row.
+struct RoomProblem: View {
+    @ObservedObject var rooms: RoomsModel
+
+    var body: some View {
+        if let message = rooms.message {
+            Section {
+                Text(message)
+                    .font(BrandFont.subheadline)
+                    .foregroundStyle(BrandColor.danger)
+                    .accessibilityIdentifier("rooms.message")
+            }
+            .brandRow()
+        }
+    }
+}
+
+// MARK: - New room
+
+struct NewRoomView: View {
+    @ObservedObject var model: WalletModel
+    let account: Last1Account
+    @ObservedObject var rooms: RoomsModel
+    @ObservedObject private var center = DesktopCenter.shared
+    @State private var terms = RoomTerms(guestName: "", guestEmail: "", purpose: "")
+    @State private var rulebook: RoomRulebook?
+    @State private var confirmNoAlerts = false
+    @State private var askingForAlerts = false
+    @State private var opened: RoomCopy?
+    @Environment(\.dismiss) private var dismiss
+
+    private var problem: String? {
+        do { try terms.normalized().check(); return nil } catch { return (error as? WalletError)?.message }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let opened {
+                    openedSections(opened)
+                } else {
+                    formSections
+                }
+            }
+            .brandList()
+            .navigationTitle(opened == nil ? "New room" : "Room open")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(opened == nil ? "Cancel" : "Done") { dismiss() }
+                }
+            }
+            .overlay { if rooms.working || askingForAlerts { ProgressView() } }
+            .confirmationDialog("Open without alerts?", isPresented: $confirmNoAlerts, titleVisibility: .visible) {
+                Button("Open without alerts") { Task { await open() } }
+                    .accessibilityIdentifier("rooms.new.noAlerts")
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This iPhone won't tell you when a message is waiting. You would have to look in the wallet.")
+            }
+        }
+        .interactiveDismissDisabled(rooms.working)
+        .onAppear { rulebook = rulebook ?? rooms.rulebooks.first }
+    }
+
+    @ViewBuilder
+    private var formSections: some View {
+        if !rooms.book.people.isEmpty {
+            Section("People from earlier rooms") {
+                ForEach(rooms.book.people.prefix(5)) { person in
+                    Button {
+                        terms.guestName = person.name
+                        terms.guestEmail = person.email
+                    } label: {
+                        LabeledContent(person.name, value: person.email)
+                    }
+                }
+            }
+            .brandRow()
+        }
+        Section {
+            TextField("Name", text: $terms.guestName)
+                .textContentType(.name)
+                .accessibilityIdentifier("rooms.new.name")
+            TextField("Email", text: $terms.guestEmail)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("rooms.new.email")
+        } header: {
+            Text("Guest")
+        } footer: {
+            Text("Only someone who signs in to Last1 ID with this address can join.")
+        }
+        .brandRow()
+        Section {
+            TextField("Agree on a date for the January call", text: $terms.purpose)
+                .accessibilityLabel("What the room is for")
+                .accessibilityIdentifier("rooms.new.purpose")
+        } header: {
+            Text("What it is for")
+        } footer: {
+            Text("Your guest sees this line, and the room's receipt keeps it for a year. Leave confidential details out.")
+        }
+        .brandRow()
+        Section {
+            Picker("Open for", selection: $terms.hours) {
+                ForEach(RoomTerms.lengths, id: \.self) { Text(roomLength($0)).tag($0) }
+            }
+            if rooms.rulebooks.count > 1 {
+                Picker("Rules", selection: $rulebook) {
+                    ForEach(rooms.rulebooks) { Text($0.title).tag(Optional($0)) }
+                }
+            } else if let rulebook {
+                LabeledContent("Rules", value: rulebook.title)
+            }
+            LabeledContent("Your assistant's messages", value: "You approve each one")
+            LabeledContent("Content", value: "Plain text")
+            Toggle("See your guest's messages first", isOn: $terms.seeFirst)
+                .accessibilityIdentifier("rooms.new.seeFirst")
+        } footer: {
+            Text(terms.seeFirst ? RoomCopyText.seeFirstOn : RoomCopyText.seeFirstOff)
+        }
+        .brandRow()
+        Section {
+            Button {
+                Task { await openWithAlerts() }
+            } label: {
+                Label("Open room", systemImage: "faceid")
+            }
+            .buttonStyle(BrandPrimaryButtonStyle())
+            .disabled(problem != nil || rulebook == nil || rooms.working || askingForAlerts)
+            .accessibilityIdentifier("rooms.new.open")
+        } footer: {
+            if !terms.guestEmail.isEmpty, let problem { Text(problem) }
+        }
+        .listRowBackground(Color.clear)
+        RoomProblem(rooms: rooms)
+    }
+
+    @ViewBuilder
+    private func openedSections(_ room: RoomCopy) -> some View {
+        Section {
+            Text("Send \(room.terms.guestName) the invitation. The link works once, for \(room.terms.guestEmail) only, and lasts 24 hours.")
+            if let link = rooms.states[room.id]?.invitation {
+                RoomInvitationLink(room: room, link: link)
+            }
+        }
+        .brandRow()
+    }
+
+    /// The first room asks for alerts. A room opens without them only when you
+    /// say so.
+    private func openWithAlerts() async {
+        if RoomAlertSetup.isOn(rooms.book, token: center.deviceToken) { return await open() }
+        #if DEBUG
+        if DebugDemoData.isOn { return await open() }
+        #endif
+        askingForAlerts = true
+        let on = (try? await RoomAlertSetup(account: account, store: model.passkeyStore, rooms: rooms).turnOn()) ?? false
+        askingForAlerts = false
+        if on { await open() } else { confirmNoAlerts = true }
+    }
+
+    private func open() async {
+        guard let rulebook else { return }
+        opened = await rooms.open(terms, rulebook: rulebook, account: account.identityId)
+    }
+}
+
+func roomLength(_ hours: Int) -> String {
+    hours == 168 ? "7 days" : "\(hours) hours"
+}
+
+enum RoomCopyText {
+    static let seeFirstOn = "Your assistant gets a message only after you pass it on."
+    static let seeFirstOff = "Nobody checks a message before your assistant reads it. A harmful one could steer what your assistant does in your other apps."
+}
+
+struct RoomInvitationLink: View {
+    let room: RoomCopy
+    let link: URL
+
+    var body: some View {
+        ShareLink(
+            item: "Join my room for our assistants: \(room.terms.purpose)\n\(link.absoluteString)\nSign in with \(room.terms.guestEmail)."
+        ) {
+            Label("Share the invitation", systemImage: "square.and.arrow.up")
+        }
+        .accessibilityIdentifier("rooms.invite")
+    }
+}
+
+// MARK: - One room
+
+struct RoomView: View {
+    @ObservedObject var rooms: RoomsModel
+    let id: UUID
+    @State private var confirmClose = false
+    @State private var confirmSeeFirstOff = false
+    @State private var newEmail = ""
+    @State private var changeEmail = false
+
+    var body: some View {
+        List {
+            if let copy = rooms.copy(id) {
+                if let state = rooms.states[id] {
+                    content(copy, state)
+                } else {
+                    Section { Text("Loading this room.").foregroundStyle(BrandColor.mutedForeground) }.brandRow()
+                }
+            } else {
+                Section {
+                    Text("This iPhone did not open that room, so it can't show it.")
+                        .accessibilityIdentifier("rooms.unknown")
+                }
+                .brandRow()
+            }
+            RoomProblem(rooms: rooms)
+        }
+        .brandList()
+        .navigationTitle(rooms.copy(id)?.terms.guestName ?? "Room")
+        .navigationBarTitleDisplayMode(.inline)
+        .disabled(rooms.working)
+        .overlay { if rooms.working { ProgressView() } }
+        .task { await rooms.refresh() }
+        .refreshable { await rooms.refresh() }
+        .confirmationDialog("Close this room?", isPresented: $confirmClose, titleVisibility: .visible) {
+            Button("Close room", role: .destructive) { act(.close) }
+                .accessibilityIdentifier("rooms.close.confirm")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Both assistants lose access and the room's copy of the messages is deleted. This can't be undone. The assistants' own apps may keep what they read.")
+        }
+        .confirmationDialog("Let your assistant read messages first?", isPresented: $confirmSeeFirstOff, titleVisibility: .visible) {
+            Button("Turn off with Face ID", role: .destructive) { act(.seeFirst(false)) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(RoomCopyText.seeFirstOff)
+        }
+        .alert("Invite another address", isPresented: $changeEmail) {
+            TextField("Email", text: $newEmail)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+            Button("Change with Face ID") {
+                act(.guestEmail(newEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()))
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The old invitation stops working.")
+        }
+    }
+
+    private func act(_ action: RoomAction) {
+        Task { await rooms.perform(action, room: id) }
+    }
+
+    @ViewBuilder
+    private func content(_ copy: RoomCopy, _ state: RoomState) -> some View {
+        let ended = state.ended || copy.hasEnded()
+        if ended {
+            Section { Text("This room has ended.").font(BrandFont.headline) }.brandRow()
+        }
+        RoomChecksSection(copy: copy, state: state) { act($0) }
+        if state.needsContinue, !ended {
+            Section {
+                Button { act(.resume(delivered: state.delivered)) } label: { Label("Continue", systemImage: "faceid") }
+                    .accessibilityIdentifier("rooms.continue")
+            } footer: {
+                Text("Ten messages went out since you last looked, so both assistants are waiting for you.")
+            }
+            .brandRow()
+        }
+        if !state.drafts.isEmpty, !ended {
+            Section("Waiting for your approval") {
+                ForEach(state.drafts) { draft in
+                    NavigationLink {
+                        RoomApprovalView(rooms: rooms, room: id, draft: draft)
+                    } label: {
+                        Text(verbatim: draft.text).lineLimit(2)
+                    }
+                    .accessibilityIdentifier("rooms.draft")
+                }
+            }
+            .brandRow()
+        }
+        if !state.messages.isEmpty {
+            Section("Conversation") {
+                ForEach(state.messages) { message in
+                    RoomMessageRow(message: message, guest: copy.terms.guestName, ended: ended) { act($0) }
+                }
+            }
+            .brandRow()
+        }
+        details(copy, state)
+        if !ended { controls(copy, state) }
+    }
+
+    private func details(_ copy: RoomCopy, _ state: RoomState) -> some View {
+        Section("Room") {
+            LabeledContent("For", value: copy.terms.purpose)
+            LabeledContent("Invited address", value: copy.terms.guestEmail)
+            LabeledContent("Rules", value: copy.rulebook.title)
+            LabeledContent("Ends", value: copy.endsAt.formatted(date: .abbreviated, time: .shortened))
+        }
+        .brandRow()
+    }
+
+    @ViewBuilder
+    private func controls(_ copy: RoomCopy, _ state: RoomState) -> some View {
+        Section {
+            Toggle("See your guest's messages first", isOn: Binding(
+                get: { state.seeFirst },
+                set: { on in if on { act(.seeFirst(true)) } else { confirmSeeFirstOff = true } }
+            ))
+            .accessibilityIdentifier("rooms.seeFirst")
+        } footer: {
+            Text((state.seeFirst ? RoomCopyText.seeFirstOn : RoomCopyText.seeFirstOff) + " A change applies to new messages only.")
+        }
+        .brandRow()
+        Section {
+            if copy.confirmed == nil {
+                if let link = state.invitation { RoomInvitationLink(room: copy, link: link) }
+                Button("Invite another address") {
+                    newEmail = ""
+                    changeEmail = true
+                }
+            }
+            let choices = copy.extensions()
+            if !choices.isEmpty {
+                Menu("Extend") {
+                    ForEach(choices, id: \.hours) { choice in
+                        Button("By \(roomLength(choice.hours))") { act(.extend(endsAt: Int(choice.endsAt.timeIntervalSince1970))) }
+                    }
+                }
+                .accessibilityIdentifier("rooms.extend")
+            }
+            Button("Close room", role: .destructive) { confirmClose = true }
+                .accessibilityIdentifier("rooms.close")
+        } footer: {
+            Text("A room can run for 14 days at most.")
+        }
+        .brandRow()
+    }
+}
+
+/// One message. The other side's text is shown as plain text and marked as
+/// coming from outside.
+private struct RoomMessageRow: View {
+    let message: RoomMessage
+    let guest: String
+    let ended: Bool
+    let act: (RoomAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BrandSpace.xs) {
+            HStack {
+                Text(message.side == .yours ? "Your assistant" : "\(guest)'s assistant")
+                    .font(BrandFont.footnote.weight(.semibold))
+                    .foregroundStyle(message.side == .yours ? BrandColor.primaryText : BrandColor.foreground)
+                Spacer()
+                Text(message.sentAt.formatted(date: .omitted, time: .shortened))
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.mutedForeground)
+            }
+            Text(verbatim: message.text)
+                .font(BrandFont.body)
+                .fixedSize(horizontal: false, vertical: true)
+            if message.side == .guest { handling }
+        }
+        .padding(.vertical, BrandSpace.xs)
+    }
+
+    @ViewBuilder
+    private var handling: some View {
+        switch message.handling {
+        case .passed:
+            Text("Your assistant can read this.").font(BrandFont.caption).foregroundStyle(BrandColor.mutedForeground)
+        case .kept:
+            Text("Kept from your assistant.").font(BrandFont.caption).foregroundStyle(BrandColor.mutedForeground)
+        case .waiting where !ended:
+            HStack {
+                Button("Pass to your assistant") { act(.pass(message: message.id)) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("rooms.pass")
+                Button("Keep") { act(.keep(message: message.id)) }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Keep from your assistant")
+                    .accessibilityIdentifier("rooms.keep")
+            }
+        case .waiting:
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - Connection checks
+
+/// Who is on each side and how that was checked. It names each check and
+/// claims nothing beyond it.
+struct RoomChecksSection: View {
+    let copy: RoomCopy
+    let state: RoomState
+    let act: (RoomAction) -> Void
+
+    var body: some View {
+        if state.isConnected(copy), let handshake = copy.confirmed {
+            Section {
+                Text("Connection checks complete")
+                    .font(BrandFont.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("rooms.checks.complete")
+                if let words = try? handshake.words() {
+                    LabeledContent("Room words", value: words.joined(separator: ", "))
+                        .accessibilityIdentifier("rooms.words")
+                }
+                side("Your side", ["Your approval key", "Grok account connected", matched(handshake.yourAssistant)])
+                side(copy.terms.guestName, ["Invited email verified", "Grok account connected", matched(handshake.guestAssistant)])
+                NavigationLink("What was checked?") { RoomChecksHelpView() }
+            } footer: {
+                Text("These checks do not verify who else can use either account or whether messages are safe.")
+            }
+            .brandRow()
+        } else {
+            Section {
+                Text(state.paused == nil ? "Connection checks" : "Paused")
+                    .font(BrandFont.headline)
+                    .accessibilityAddTraits(.isHeader)
+                if let paused = state.paused {
+                    Text(verbatim: paused).foregroundStyle(BrandColor.warning)
+                }
+                ForEach(state.checks) { check in
+                    Label(check.title, systemImage: check.done ? "checkmark.circle.fill" : "circle.dashed")
+                        .foregroundStyle(check.done ? BrandColor.foreground : BrandColor.mutedForeground)
+                        .accessibilityValue(check.done ? "Done" : "Missing")
+                }
+                if let words = state.assistantWords {
+                    VStack(alignment: .leading, spacing: BrandSpace.sm) {
+                        Text("Ask your assistant to check in to the room. Does it answer with these two words?")
+                        Text(verbatim: words.joined(separator: " "))
+                            .font(BrandFont.title)
+                            .accessibilityIdentifier("rooms.assistantWords")
+                        HStack {
+                            Button("They match") { act(.wordsMatch(true)) }
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier("rooms.wordsMatch")
+                            Button("They don't") { act(.wordsMatch(false)) }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                }
+                if state.handshake != nil {
+                    Button { act(.confirmHandshake) } label: { Label("Finish the checks", systemImage: "faceid") }
+                        .accessibilityIdentifier("rooms.checks.finish")
+                }
+                NavigationLink("What is checked?") { RoomChecksHelpView() }
+            } footer: {
+                Text("No message can be sent until every check is done and you finish them with Face ID.")
+            }
+            .brandRow()
+        }
+    }
+
+    private func matched(_ assistant: RoomHandshake.Assistant) -> String {
+        let time = Date(timeIntervalSince1970: TimeInterval(assistant.wordsMatchedAt))
+        return "Words matched \(time.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private func side(_ title: String, _ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(BrandFont.subheadline.weight(.semibold))
+            ForEach(lines, id: \.self) { Text($0).font(BrandFont.subheadline).foregroundStyle(BrandColor.mutedForeground) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct RoomChecksHelpView: View {
+    private let checks: [(String, String)] = [
+        ("Your approval key", "The room was opened with the key on this iPhone, which needs Face ID or your passcode."),
+        ("Invited email verified", "Your guest signed in to Last1 ID with the address you invited."),
+        ("Grok account connected", "The owner of each account allowed it in Last1 ID. The room records which app signed in."),
+        ("Words matched", "Each of you saw the same two words in your assistant's chat and here, or on the room's page."),
+        ("Room words", "Four words made from all of the above. If you are on a call, compare them. The same words mean you are both looking at the same room."),
+    ]
+    private let limits = [
+        "They don't show that a message is true or harmless.",
+        "They don't show who else can use either account, or which bot in it wrote a message.",
+        "Messages are not end-to-end encrypted. The room service can read them while the room is open.",
+        "They rely on the room service being honest about what it shows your guest.",
+        "Grok handles the messages for both assistants and may keep copies that closing the room does not delete.",
+    ]
+
+    var body: some View {
+        List {
+            Section("What was checked") {
+                ForEach(checks, id: \.0) { title, text in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(BrandFont.headline)
+                        Text(text).font(BrandFont.subheadline).foregroundStyle(BrandColor.mutedForeground)
+                    }
+                }
+            }
+            .brandRow()
+            Section("What these checks can't show") {
+                ForEach(limits, id: \.self) { Text($0).font(BrandFont.subheadline) }
+            }
+            .brandRow()
+        }
+        .brandList()
+        .navigationTitle("Connection checks")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Approve one message
+
+/// Shows the exact text and signs it with Face ID. Approve stays off until the
+/// end of the text has been on the screen.
+struct RoomApprovalView: View {
+    @ObservedObject var rooms: RoomsModel
+    let room: UUID
+    /// Fixed when the screen opens, so what is signed is what was shown.
+    let draft: RoomDraft
+    @State private var sawEnd = false
+    @State private var refusing = false
+    @State private var note = ""
+    @Environment(\.dismiss) private var dismiss
+
+    private var copy: RoomCopy? { rooms.copy(room) }
+    private var problem: String? {
+        guard let copy, let state = rooms.states[room] else { return "This iPhone did not open that room." }
+        guard state.drafts.contains(draft) else { return "This request is no longer waiting." }
+        return state.problem(with: draft, copy: copy)
+    }
+    private var marked: [String] { RoomText.mixedAlphabetWords(draft.text).map { String(draft.text[$0]) } }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: BrandSpace.md) {
+                if let copy {
+                    VStack(alignment: .leading, spacing: BrandSpace.xs) {
+                        Text("To \(copy.terms.guestName) and their assistant")
+                            .font(BrandFont.title)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(verbatim: copy.terms.purpose).foregroundStyle(BrandColor.mutedForeground)
+                        Text("\(draft.text.count.formatted()) characters. This is exactly what will be sent.")
+                            .font(BrandFont.footnote)
+                            .foregroundStyle(BrandColor.mutedForeground)
+                            .accessibilityIdentifier("rooms.approval.length")
+                    }
+                }
+                if rooms.book.approvalsToday() >= RoomBook.manyApprovals {
+                    warning("You have approved \(rooms.book.approvalsToday()) messages today. Take a moment before the next one.")
+                }
+                if !marked.isEmpty {
+                    warning("Some words mix alphabets, which can make one word look like another: \(marked.joined(separator: ", "))")
+                        .accessibilityIdentifier("rooms.approval.mixed")
+                }
+                VStack(alignment: .leading, spacing: BrandSpace.md) {
+                    Text(Self.text(draft.text))
+                        .font(BrandFont.body)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("rooms.approval.text")
+                    Text("End of message")
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .onScrollVisibilityChange(threshold: 0.9) { visible in if visible { sawEnd = true } }
+                }
+                .brandCard()
+            }
+            .foregroundStyle(BrandColor.foreground)
+            .padding(BrandSpace.md)
+        }
+        .brandScreen()
+        .safeAreaInset(edge: .bottom) { buttons }
+        .navigationTitle("Approve message")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Refuse this message?", isPresented: $refusing) {
+            TextField("Note for your assistant (optional)", text: $note)
+            Button("Refuse", role: .destructive) {
+                Task { if await rooms.perform(.refuse(proposal: draft.id, note: RoomText.normalized(note)), room: room) { dismiss() } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your assistant can write it again. Every version needs its own approval.")
+        }
+    }
+
+    private var buttons: some View {
+        VStack(spacing: BrandSpace.sm) {
+            if let problem = rooms.message ?? problem {
+                Text(problem)
+                    .font(BrandFont.footnote)
+                    .foregroundStyle(BrandColor.danger)
+                    .accessibilityIdentifier("rooms.approval.problem")
+            } else if !sawEnd {
+                Text("Scroll to the end to approve.")
+                    .font(BrandFont.footnote)
+                    .foregroundStyle(BrandColor.mutedForeground)
+            }
+            HStack(spacing: BrandSpace.sm) {
+                Button("Refuse") { refusing = true }
+                    .buttonStyle(BrandSecondaryButtonStyle())
+                    .accessibilityIdentifier("rooms.refuse")
+                Button {
+                    Task { if await rooms.approve(draft, room: room) { dismiss() } }
+                } label: {
+                    Label("Approve", systemImage: "faceid")
+                }
+                .buttonStyle(BrandPrimaryButtonStyle())
+                .disabled(!sawEnd || problem != nil)
+                .accessibilityIdentifier("rooms.approve")
+            }
+        }
+        .disabled(rooms.working)
+        .padding(BrandSpace.md)
+        .background(.bar)
+    }
+
+    private func warning(_ text: String) -> some View {
+        Label { Text(verbatim: text) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+            .font(BrandFont.subheadline)
+            .foregroundStyle(BrandColor.warning)
+    }
+
+    /// The text itself, with nothing read as formatting. Words that mix
+    /// alphabets are underlined and coloured.
+    static func text(_ plain: String) -> AttributedString {
+        var out = AttributedString()
+        var index = plain.startIndex
+        for range in RoomText.mixedAlphabetWords(plain) {
+            out += AttributedString(String(plain[index..<range.lowerBound]))
+            var word = AttributedString(String(plain[range]))
+            word.swiftUI.underlineStyle = .single
+            word.swiftUI.foregroundColor = BrandColor.warning
+            out += word
+            index = range.upperBound
+        }
+        return out + AttributedString(String(plain[index...]))
+    }
+}
+
+// MARK: - From an alert or a link
+
+/// Opens the room, or the exact message to approve, that an alert or a link in
+/// your assistant's chat names.
+struct RoomLinkSheet: View {
+    @ObservedObject var rooms: RoomsModel
+    let link: RoomLink
+    let close: () -> Void
+    @State private var loaded = false
+
+    private var draft: RoomDraft? { rooms.states[link.room]?.drafts.first { $0.id == link.proposal } }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let draft {
+                    RoomApprovalView(rooms: rooms, room: link.room, draft: draft)
+                } else if loaded {
+                    RoomView(rooms: rooms, id: link.room)
+                } else {
+                    ProgressView()
+                }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
+        }
+        .task {
+            await rooms.refresh()
+            loaded = true
+        }
+    }
+}

@@ -55,6 +55,8 @@
 	<string>Last1 Wallet uses the camera to read a QR code. The scan stays on this device.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Confirm it is you before Last1 Wallet unlocks or signs on this iPhone.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Last1 Wallet saves a picture of your 24 recovery words to Photos when you ask it to. It can't see your photos.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>app.last1.wallet.status-refresh</string>

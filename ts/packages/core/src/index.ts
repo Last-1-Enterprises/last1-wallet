@@ -79,3 +79,5 @@ export type {
   StatusCacheEntry,
   VerifyResult,
 } from "./types.js";
+export { normalizeRoomText, roomTextCommitment, roomTextProblem, ROOM_TEXT_MAX_CHARACTERS } from "./room/text.js";
+export { encodeRoomRecord, roomKeyDigest, roomKeyFingerprint, roomWords, ROOM_RECORDS, type RoomValue } from "./room/record.js";
