@@ -20,11 +20,14 @@ struct BackupContents: Codable, Equatable, Sendable {
     var missingPasswords = 0
     /// Two-factor codes saved with those passwords.
     var codes = 0
+    /// Passkeys for other sites. Nil in records older apps saved.
+    var passkeys: Int?
+    var missingPasskeys: Int?
     var credentials = 0
     var profiles = 0
     var accounts = 0
 
-    var isPartial: Bool { missingPasswords > 0 }
+    var isPartial: Bool { missingPasswords > 0 || (missingPasskeys ?? 0) > 0 }
 
     /// "12 passwords, 1 credential and 1 Last1 ID". Passwords are always named,
     /// so an empty vault says so.
@@ -35,6 +38,7 @@ struct BackupContents: Codable, Equatable, Sendable {
         return [
             count(passwords, "password", "passwords") ?? "no passwords",
             count(codes, "two-factor code", "two-factor codes"),
+            count(passkeys ?? 0, "passkey", "passkeys"),
             count(credentials, "credential", "credentials"),
             count(profiles, "AutoFill profile", "AutoFill profiles"),
             count(accounts, "Last1 ID", "Last1 IDs"),
@@ -43,6 +47,10 @@ struct BackupContents: Codable, Equatable, Sendable {
 
     var missingPasswordsText: String? {
         guard isPartial else { return nil }
+        if let missingPasskeys, missingPasskeys > 0 {
+            let total = missingPasswords + missingPasskeys
+            return "\(total) saved \(total == 1 ? "passkey" : "passwords and passkeys") can't be read on this iPhone, so \(total == 1 ? "it is" : "they are") not in your backup. See Automatic backup on the Me tab."
+        }
         return missingPasswords == 1
             ? "1 saved password can't be read on this iPhone, so it is not in your backup. See Automatic backup on the Me tab."
             : "\(missingPasswords) saved passwords can't be read on this iPhone, so they are not in your backup. See Automatic backup on the Me tab."
@@ -400,9 +408,10 @@ extension WalletModel {
         }
     }
 
-    /// Sites whose saved password is gone from this iPhone.
+    /// Sites whose saved password or passkey is gone from this iPhone.
     func sitesWithMissingPasswords() -> [String] {
         PasswordVault(environment: passkeyStore.environment).missingPasswords().map(\.site)
+            + ((try? passkeyStore.allForBackup().missing) ?? []).map(\.relyingPartyID)
     }
 
     /// Background time from iOS. A cold background launch has not opened the
@@ -496,6 +505,7 @@ extension WalletModel {
         parts += PasswordVault(environment: passkeyFolder).list().map {
             "login|\($0.id)|\($0.site)|\($0.username)|\($0.updatedAt.timeIntervalSince1970)"
         }
+        parts += ((try? passkeyStore.list()) ?? []).filter(\.isBackedUp).map { "passkey|\($0.id)|\($0.displayName)" }
         // Only filled profiles are in a backup. The id is left out: a book that
         // was never saved gets a new random one each time it is loaded.
         parts += AutofillProfileStore(directory: passkeyFolder.directory).loadBook().profiles.filter { !$0.profile.isEmpty }.map {

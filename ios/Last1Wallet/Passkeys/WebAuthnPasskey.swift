@@ -4,11 +4,13 @@ import Foundation
 enum WebAuthnFlags {
     static let userPresent: UInt8 = 0x01
     static let userVerified: UInt8 = 0x04
+    static let backupEligible: UInt8 = 0x08
+    static let backedUp: UInt8 = 0x10
     static let attestedCredentialData: UInt8 = 0x40
 }
 
 enum WebAuthnPasskey {
-    /// Stable AAGUID for Last1 Wallet ML-DSA-65 passkeys. SHA-256 of a fixed label, first 16 bytes.
+    /// Stable AAGUID for every Last1 Wallet passkey. SHA-256 of a fixed label, first 16 bytes.
     static var aaguid: Data {
         let hash = SHA256.hash(data: Data(PasskeySharing.aaguidLabel.utf8))
         return Data(hash.prefix(16))
@@ -18,8 +20,21 @@ enum WebAuthnPasskey {
         Data(SHA256.hash(data: Data(rpID.utf8)))
     }
 
-    /// RFC 9964 AKP COSE_Key for ML-DSA-65: `{1: 7, 3: -49, -1: pub}`.
+    /// COSE_Key. ML-DSA-65 is an RFC 9964 AKP key: `{1: 7, 3: -49, -1: pub}`.
+    /// ES256 is an RFC 9053 EC2 key on P-256: `{1: 2, 3: -7, -1: 1, -2: x, -3: y}`.
     static func encodeCOSEKey(publicKey: Data, algorithm: Int = PasskeyAlgorithm.mlDSA65) throws -> Data {
+        if algorithm == PasskeyAlgorithm.es256 {
+            guard publicKey.count == 64 else {
+                throw PasskeyError(code: "cose", message: "ES256 public keys are 64 bytes.")
+            }
+            return CBORCodec.encode(.map([
+                .int(1): .int(2),
+                .int(3): .int(algorithm),
+                .int(-1): .int(1),
+                .int(-2): .bytes(Data(publicKey.prefix(32))),
+                .int(-3): .bytes(Data(publicKey.suffix(32))),
+            ]))
+        }
         guard publicKey.count == PasskeyAlgorithm.publicKeyByteCount else {
             throw PasskeyError(
                 code: "cose",
@@ -27,7 +42,7 @@ enum WebAuthnPasskey {
             )
         }
         guard algorithm == PasskeyAlgorithm.mlDSA65 else {
-            throw PasskeyError(code: "alg_unsupported", message: "Last1 Wallet encodes ML-DSA-65 (COSE -49) only.")
+            throw PasskeyError(code: "alg_unsupported", message: "Last1 Wallet encodes ML-DSA-65 (COSE -49) and ES256 (COSE -7) keys only.")
         }
         let map: [CBOR: CBOR] = [
             .int(1): .int(7),
@@ -83,17 +98,20 @@ enum WebAuthnPasskey {
         rpID: String,
         credentialID: Data,
         publicKey: Data,
+        algorithm: Int = PasskeyAlgorithm.mlDSA65,
         signCount: UInt32 = 0,
         userPresent: Bool = true,
-        userVerified: Bool = true
+        userVerified: Bool = true,
+        backedUp: Bool = false
     ) throws -> Data {
         var flags: UInt8 = WebAuthnFlags.attestedCredentialData
         if userPresent { flags |= WebAuthnFlags.userPresent }
         if userVerified { flags |= WebAuthnFlags.userVerified }
+        if backedUp { flags |= WebAuthnFlags.backupEligible | WebAuthnFlags.backedUp }
         let attested = try AttestedCredentialData(
             aaguid: aaguid,
             credentialID: credentialID,
-            coseKey: encodeCOSEKey(publicKey: publicKey)
+            coseKey: encodeCOSEKey(publicKey: publicKey, algorithm: algorithm)
         )
         return try authenticatorData(rpID: rpID, flags: flags, signCount: signCount, attested: attested)
     }
@@ -102,11 +120,13 @@ enum WebAuthnPasskey {
         rpID: String,
         signCount: UInt32,
         userPresent: Bool = true,
-        userVerified: Bool = true
+        userVerified: Bool = true,
+        backedUp: Bool = false
     ) throws -> Data {
         var flags: UInt8 = 0
         if userPresent { flags |= WebAuthnFlags.userPresent }
         if userVerified { flags |= WebAuthnFlags.userVerified }
+        if backedUp { flags |= WebAuthnFlags.backupEligible | WebAuthnFlags.backedUp }
         return try authenticatorData(rpID: rpID, flags: flags, signCount: signCount)
     }
 

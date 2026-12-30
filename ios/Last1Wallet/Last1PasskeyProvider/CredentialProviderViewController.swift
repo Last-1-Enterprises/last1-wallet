@@ -98,9 +98,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         let algorithms = coseAlgorithmInts(request.supportedAlgorithms)
         let rpID = identity.relyingPartyIdentifier
         let userName = identity.userName
+        let algorithm: Int
         do {
             try PasskeyAlgorithm.refuseWalletRelyingParty(rpID)
-            try PasskeyAlgorithm.requireMLDSA65(supportedAlgorithms: algorithms)
+            algorithm = try PasskeyAlgorithm.choose(rpID: rpID, supportedAlgorithms: algorithms)
         } catch let error as PasskeyError where error.code == "wallet_rp" {
             show(PasskeyProviderScreen(
                 model: PasskeyProviderModel(
@@ -116,7 +117,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         } catch let error as PasskeyError {
             show(PasskeyProviderScreen(
                 model: PasskeyProviderModel(
-                    mode: .error(title: "This site is not lattice-only", message: error.message, rpID: rpID),
+                    mode: .error(title: "Last1 Wallet can't make this passkey", message: error.message, rpID: rpID),
                     onCancel: { [weak self] in self?.fail(error.message) }
                 )
             ))
@@ -127,7 +128,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         }
         show(PasskeyProviderScreen(
             model: PasskeyProviderModel(
-                mode: .register(rpID: rpID, userName: userName, algorithms: algorithms),
+                mode: .register(rpID: rpID, userName: userName, algorithm: algorithm),
                 onCancel: { [weak self] in self?.cancel() },
                 onConfirm: { [weak self] in
                     self?.completeRegistration(request: request, identity: identity, algorithms: algorithms)
@@ -175,7 +176,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         } else {
             record = try? store.record(credentialID: identity.credentialID)
         }
-        guard let record else {
+        guard let record, record.relyingPartyID == identity.relyingPartyIdentifier else {
             fail("That passkey is not on this device.")
             return
         }
@@ -279,6 +280,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                     userHandle: identity.userHandle,
                     clientDataHash: request.clientDataHash,
                     supportedAlgorithms: algorithms,
+                    excludedCredentialIDs: (request.excludedCredentials ?? []).map(\.credentialID),
                     authenticationContext: context
                 )
                 PasskeyIdentitySync.save(result.record)
@@ -291,6 +293,8 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 await extensionContext.completeRegistrationRequest(using: credential)
             } catch let error as PasskeyError where error.code == "wallet_rp" {
                 showWalletRPRefusal(rpID: identity.relyingPartyIdentifier)
+            } catch let error as PasskeyError where error.code == "excluded" {
+                fail(error.message, code: .matchedExcludedCredential)
             } catch let error as PasskeyError {
                 fail(error.message)
             } catch {
@@ -311,7 +315,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         }
         Task { @MainActor in
             do {
-                try PasskeyAlgorithm.refuseClassicalAssertion(coseAlgorithm: record.coseAlgorithm)
+                try PasskeyAlgorithm.requireUsable(rpID: record.relyingPartyID, coseAlgorithm: record.coseAlgorithm)
                 let context = try await PasskeyUserVerification.evaluate(rpID: record.relyingPartyID)
                 let result = try PasskeyProviderCeremony.assert(
                     store: store,
@@ -379,10 +383,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         extensionContext.cancelRequest(withError: error)
     }
 
-    private func fail(_ message: String) {
+    private func fail(_ message: String, code: ASExtensionError.Code = .failed) {
         let error = NSError(
             domain: ASExtensionErrorDomain,
-            code: ASExtensionError.failed.rawValue,
+            code: code.rawValue,
             userInfo: [NSLocalizedDescriptionKey: message]
         )
         extensionContext.cancelRequest(withError: error)

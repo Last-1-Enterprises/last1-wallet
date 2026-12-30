@@ -5,7 +5,7 @@ import SwiftUI
 final class PasskeyProviderModel: ObservableObject {
     enum Mode {
         case configuration
-        case register(rpID: String, userName: String, algorithms: [Int])
+        case register(rpID: String, userName: String, algorithm: Int)
         case assert(record: PasskeyRecord)
         case pick(records: [PasskeyRecord], serviceIdentifiers: [String])
         case error(title: String, message: String, rpID: String)
@@ -66,23 +66,25 @@ struct PasskeyProviderScreen: View {
     private var content: some View {
         switch model.mode {
         case .configuration:
-            Text("Last1 Wallet is a post-quantum passkey provider.")
+            Text("Last1 Wallet saves your passkeys and passwords.")
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.foreground)
-            Text("It creates ML-DSA-65 passkeys (COSE -49) only. It will not create ES256, EdDSA, or RSA credentials. Enable it under Settings, Passwords, AutoFill, then create a passkey on a site that asks for -49, such as last1.id. It can also fill your AutoFill profile into any text field: long-press the field, tap AutoFill, then Passwords.")
+            Text("When a site offers a passkey or security key, choose Last1 Wallet. Each passkey is post-quantum if the site accepts that, and the standard kind if not. It can also fill your AutoFill profile into any text field: long-press the field, tap AutoFill, then Passwords.")
                 .font(BrandFont.body)
                 .foregroundStyle(BrandColor.mutedForeground)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Done") { model.onConfirm?() }
                 .buttonStyle(BrandPrimaryButtonStyle())
-        case .register(let rpID, let userName, _):
+        case .register(let rpID, let userName, let algorithm):
             Text("Create a Last1 passkey")
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.foreground)
             labeled("Site", rpID)
             labeled("Account", userName.isEmpty ? "This site did not send a user name." : userName)
-            labeled("Algorithm", "ML-DSA-65 (COSE -49)")
-            Text("The private key stays in the Secure Enclave on this iPhone. Face ID or the device passcode confirms it is you.")
+            labeled("Type", PasskeyAlgorithm.label(algorithm))
+            Text(PasskeyAlgorithm.isLast1(rpID)
+                ? "The private key stays in the Secure Enclave on this iPhone. Face ID or the device passcode confirms it is you."
+                : "Face ID or the device passcode confirms it is you each time. This passkey is saved in your encrypted backup, so you can use it on a new iPhone.")
                 .font(BrandFont.footnote)
                 .foregroundStyle(BrandColor.mutedForeground)
                 .fixedSize(horizontal: false, vertical: true)
@@ -98,7 +100,7 @@ struct PasskeyProviderScreen: View {
                 .foregroundStyle(BrandColor.foreground)
             labeled("Site", record.relyingPartyID)
             labeled("Account", record.title)
-            labeled("Algorithm", "ML-DSA-65 (COSE -49)")
+            labeled("Type", PasskeyAlgorithm.label(record.coseAlgorithm))
             Button("Continue") {
                 model.busy = true
                 model.onConfirm?()
@@ -113,7 +115,7 @@ struct PasskeyProviderScreen: View {
                 labeled("Site", first)
             }
             if records.isEmpty && model.logins.isEmpty {
-                Text("No ML-DSA-65 passkey on this device matches that site.")
+                Text("No passkey on this iPhone matches that site.")
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.mutedForeground)
                     .fixedSize(horizontal: false, vertical: true)

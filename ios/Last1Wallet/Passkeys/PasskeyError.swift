@@ -21,4 +21,7 @@ enum PasskeySharing {
 enum PasskeyKeyBackend: String, Codable, Sendable {
     case secureEnclave
     case simulatorSoftware
+    /// A software key in this iPhone's keychain. It goes in the encrypted
+    /// backup, so a new iPhone can use it.
+    case keychain
 }

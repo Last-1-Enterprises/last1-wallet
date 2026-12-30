@@ -89,6 +89,7 @@ final class WalletQRTests: XCTestCase {
         let request = try VerifierRequestCode.qr(book.issue(now: 1_700_000_000))
         XCTAssertEqual(WalletQR.scan(request), .request(request))
         XCTAssertEqual(WalletQR.scan("https://example.test/other"), .message("This isn't a Last1 code."))
+        XCTAssertEqual(WalletQR.scan("FIDO:/0131824"), .passkey(try XCTUnwrap(URL(string: "FIDO:/0131824"))))
         XCTAssertEqual(
             WalletQR.scan("openid-credential-offer://?credential_offer_uri=https://auth.last1.id/offers/1"),
             .message("That is a credential offer. Add Last1 ID with Get my Last1 ID credential.")

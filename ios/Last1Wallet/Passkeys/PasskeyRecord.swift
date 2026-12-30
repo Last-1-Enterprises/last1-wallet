@@ -21,6 +21,9 @@ struct PasskeyRecord: Codable, Equatable, Identifiable, Sendable {
         return relyingPartyID
     }
 
+    /// In the encrypted backup, rather than tied to this iPhone's Secure Enclave.
+    var isBackedUp: Bool { backend == .keychain }
+
     static func identifier(_ credentialID: Data) -> String {
         credentialID.base64URL
     }

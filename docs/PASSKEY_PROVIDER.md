@@ -1,10 +1,24 @@
 # Last1 Wallet passkey provider
 
-Last1 Wallet can replace a third-party password manager for post-quantum passkeys. The Credential Provider Extension shows up under iOS Settings > Passwords > AutoFill. It creates ML-DSA-65 passkeys only (COSE alg -49, RFC 9964). It will not create ES256, EdDSA, or RSA credentials.
+Last1 Wallet can save and use passkeys for any site, in place of a password manager or a hardware security key. The Credential Provider Extension shows up under iOS Settings > General > AutoFill & Passwords.
+
+| Site | Key made | Where the private key is |
+| --- | --- | --- |
+| Last1 ID (`last1.id` and its subdomains) | ML-DSA-65 (COSE -49, RFC 9964) only | Secure Enclave, this iPhone only, never backed up |
+| Any other site that accepts -49 | ML-DSA-65 | Keychain, and the encrypted backup |
+| Any other site | ES256 (COSE -7) | Keychain, and the encrypted backup |
+
+It does not create EdDSA or RSA credentials. Site passkeys set the backup eligible and backed up flags and always send a signature counter of 0, because the same key can be on two iPhones after a restore. Face ID or the passcode is asked for on every use.
 
 This is separate from the wallet's own Face ID unlock on this iPhone (`docs/M2_3_FACE_ID.md`). The wallet does not register a platform passkey for `wallet.last1.id`. The provider is what last1.id and other relying parties see when the iPhone asks which passkey manager to use. If iOS still asks this provider for `wallet.last1.id`, the sheet tells the person to use Face ID on this iPhone.
 
-Last1 ID is moving to lattice-only WebAuthn (`supportedAlgorithmIDs: [-49, -50]`, attestation `fmt` `none`). This wallet mints -49 only. If a site's `pubKeyCredParams` has no -49 (and no other lattice alg -48/-50), registration is refused with a clear error instead of falling back.
+Last1 ID uses lattice-only WebAuthn (`supportedAlgorithmIDs: [-49, -50]`, attestation `fmt` `none`). If a last1.id page's `pubKeyCredParams` has no -49, registration is refused instead of falling back.
+
+## Use it from a computer
+
+The browser shows a QR code (`FIDO:/...`) under "Use your phone or tablet". Scan it with the iPhone's Camera, then choose Last1 Wallet. Bluetooth must be on for both. iOS runs that exchange and calls the extension like any other request. The wallet's own Scan button hands the code to iOS, and says to use the Camera if iOS won't take it.
+
+Test on a real iPhone, for a site that uses the passkey as a second factor: add it from a computer, sign out, and sign in again with it.
 
 ## Enable it on an iPhone
 
@@ -31,15 +45,15 @@ Use a last1.id build that advertises lattice-only passkeys. A production last1.i
 4. Sign in again with that passkey. Last1 Wallet should assert. last1.id verifies `authenticatorData || SHA-256(clientDataJSON)` with the AKP COSE key (`kty` 7, `alg` -49, `pub` 1952 bytes).
 5. In Last1 Wallet > Security > Passkeys, the `last1.id` row should appear. Rename it. Delete it with the confirmation dialog, then confirm last1.id can no longer use that credential.
 
-If the site only sends ES256 (`-7`) or RS256 (`-257`), the extension shows that Last1 Wallet does not create those credentials. Do not fall back.
+If a last1.id page only sends ES256 (`-7`) or RS256 (`-257`), the extension refuses. Do not fall back there.
 
 ## What the build contains
 
 - App extension `Last1PasskeyProvider` (`app.last1.wallet.passkey`), deployment target iOS 26.
 - Shared app group `group.app.last1.wallet` and keychain access group `$(AppIdentifierPrefix)app.last1.wallet`.
-- Secure Enclave `CryptoKit.SecureEnclave.MLDSA65` on device. The simulator has no enclave, so unit tests use software `MLDSA65` and skip if the simulator is older than iOS 26.
+- For Last1 ID, Secure Enclave `CryptoKit.SecureEnclave.MLDSA65` on device. The simulator has no enclave, so unit tests use software `MLDSA65` and skip if the simulator is older than iOS 26.
 - Attestation `fmt` `none`. User verification is Face ID or the device passcode on every create and assert.
-- Passkeys are device-bound. They are not in the 24-word backup.
+- Last1 ID passkeys are device-bound and not in the backup. Passkeys for other sites are in it.
 
 ## Entitlements
 
@@ -68,5 +82,6 @@ That one key then signs in two ways:
 ## Out of scope here
 
 - Hosted `POST /oauth/token/verify`. The wallet verifies ML-DSA-65 on device.
-- Syncing passkeys to a new iPhone.
-- ML-DSA-87 (`-50`) key generation. The provider recognizes `-48`/`-50` as lattice so it will not fall back to ES256, but it still only mints `-49`.
+- Live syncing between two iPhones. A restore copies site passkeys once.
+- Importing passkeys from another password manager.
+- ML-DSA-44 and ML-DSA-87 (`-48`, `-50`) key generation.

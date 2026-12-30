@@ -79,7 +79,7 @@ struct PasswordImportSheet: View {
         }
         if batch.passkeysSkipped > 0 {
             message(
-                "\(batch.passkeysSkipped) \(batch.passkeysSkipped == 1 ? "passkey stays" : "passkeys stay") in \(batch.source). Last1 Wallet makes only post-quantum passkeys, so it does not take classical ones. Keep using \(batch.source) for those, or sign in with a password.",
+                "\(batch.passkeysSkipped) \(batch.passkeysSkipped == 1 ? "passkey stays" : "passkeys stay") in \(batch.source). Importing passkeys isn't supported yet. Keep \(batch.source) until you have added a new Last1 Wallet passkey on each of those sites.",
                 color: BrandColor.mutedForeground
             )
         }

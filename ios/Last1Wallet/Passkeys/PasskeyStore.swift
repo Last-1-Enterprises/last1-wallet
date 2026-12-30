@@ -109,6 +109,34 @@ final class PasskeyStore: @unchecked Sendable {
         try readKeychain(account: PasskeyRecord.identifier(credentialID))
     }
 
+    /// Passkeys for the backup, each with its key. Secure Enclave ones are left
+    /// out because their keys can't leave this iPhone. Throws when the list or a
+    /// key can't be read right now, such as while the iPhone is locked, so a
+    /// backup never goes out quietly without them. A passkey whose key is gone
+    /// from the keychain for good is in `missing`.
+    func allForBackup() throws -> (saved: [(record: PasskeyRecord, key: Data)], missing: [PasskeyRecord]) {
+        var saved: [(record: PasskeyRecord, key: Data)] = []
+        var missing: [PasskeyRecord] = []
+        for record in try list() where record.isBackedUp {
+            if let key = try readKeychainIfPresent(account: record.id) {
+                saved.append((record, key))
+            } else {
+                missing.append(record)
+            }
+        }
+        return (saved, missing)
+    }
+
+    /// Puts a passkey from a backup back. False when it is already here.
+    func restore(_ record: PasskeyRecord, key: Data) throws -> Bool {
+        guard try self.record(credentialID: record.credentialID) == nil else { return false }
+        // Deleting the app removes the list but iOS keeps keychain items, so a
+        // reinstall can find this passkey's old key still there.
+        try deleteKeychain(account: record.id)
+        try insert(record, keyBlob: key)
+        return true
+    }
+
     func reset() {
         lock.lock()
         defer { lock.unlock() }
@@ -168,13 +196,22 @@ final class PasskeyStore: @unchecked Sendable {
     }
 
     private func readKeychain(account: String) throws -> Data {
+        guard let data = try? readKeychainIfPresent(account: account) else {
+            throw PasskeyError(code: "not_found", message: "The passkey key is not in the keychain.")
+        }
+        return data
+    }
+
+    /// Nil when the item is gone. Throws when it exists but can't be read now.
+    private func readKeychainIfPresent(account: String) throws -> Data? {
         var query = baseQuery(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = item as? Data else {
-            throw PasskeyError(code: "not_found", message: "The passkey key is not in the keychain.")
+            throw PasskeyError(code: "keychain", message: "A passkey can't be read right now (\(status)).")
         }
         return data
     }
