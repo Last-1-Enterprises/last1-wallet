@@ -13,6 +13,11 @@ struct PasswordsView: View {
     @State private var csvImport: IdentifiedBatch?
     @State private var csvError: String?
     @ObservedObject private var desktop = DesktopCenter.shared
+    let onNewEmail: () -> Void
+
+    init(onNewEmail: @escaping () -> Void) {
+        self.onNewEmail = onNewEmail
+    }
 
     private var shown: [LoginRecord] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -92,6 +97,8 @@ struct PasswordsView: View {
                         .accessibilityIdentifier("passwords.add.password")
                     Button("Add two-factor code", systemImage: "qrcode.viewfinder") { addingCode = true }
                         .accessibilityIdentifier("passwords.add.code")
+                    Button("New email address", systemImage: "envelope.badge.shield.half.filled", action: onNewEmail)
+                        .accessibilityIdentifier("passwords.add.email")
                 } label: {
                     Label("Add", systemImage: "plus")
                 }

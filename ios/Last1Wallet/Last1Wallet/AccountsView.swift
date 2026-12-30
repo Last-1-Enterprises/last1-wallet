@@ -161,7 +161,7 @@ struct SiteAccountView: View {
                 } header: {
                     Text("Relay address")
                 } footer: {
-                    Text("Cutting off stops the site's mail at once. You can turn it back on in the Relay tab.")
+                    Text("Cutting off stops the site's mail at once. You can turn it back on in the Logins tab, under Emails.")
                 }
                 .listRowBackground(BrandColor.card)
             }

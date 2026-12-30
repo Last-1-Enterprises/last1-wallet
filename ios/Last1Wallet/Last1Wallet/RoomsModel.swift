@@ -22,6 +22,8 @@ final class RoomsModel: ObservableObject {
     let keys: RoomKeyStore
     /// Without one, only the keys and alerts show.
     var service: (any RoomService)?
+    /// The practice room: made-up people, nothing sent.
+    var isPractice = false
     private var loadedBook = false
 
     init(store: RoomStore = .live, keys: RoomKeyStore = RoomKeyStore(), service: (any RoomService)? = nil) {
@@ -65,6 +67,9 @@ final class RoomsModel: ObservableObject {
             message = walletScreenMessage(error, fallback: "This iPhone could not make its room keys.")
         }
     }
+
+    /// Messages and drafts that wait for the person, in every open room.
+    var waitingCount: Int { states.values.filter { !$0.ended }.map(\.waitingCount).reduce(0, +) }
 
     var hasKeys: Bool { RoomKeyRole.allCases.allSatisfy { publicKeys[$0] != nil } }
 

@@ -1,34 +1,12 @@
+import Contacts
+import ContactsUI
 import Last1WalletCore
 import SwiftUI
-
-/// On the Me tab, for accounts that Last1 ID lets use rooms.
-struct RoomsSection: View {
-    @ObservedObject var model: WalletModel
-    @ObservedObject private var access = RoomAccess.shared
-
-    var body: some View {
-        if let account = access.account(in: model.last1Accounts) {
-            Section {
-                NavigationLink {
-                    RoomsView(model: model, account: account)
-                } label: {
-                    Label("Rooms", systemImage: "bubble.left.and.bubble.right")
-                        .font(BrandFont.body)
-                        .foregroundStyle(BrandColor.foreground)
-                        .frame(minHeight: BrandSpace.tap)
-                }
-                .accessibilityIdentifier("me.rooms")
-            } footer: {
-                Text("A temporary place where your assistant and a guest's assistant write to each other. You approve every message yours sends.")
-                    .font(BrandFont.footnote)
-            }
-            .listRowBackground(BrandColor.card)
-        }
-    }
-}
+import UIKit
 
 // MARK: - List
 
+/// Rooms tab, for accounts that Last1 ID lets use rooms.
 struct RoomsView: View {
     @ObservedObject var model: WalletModel
     let account: Last1Account
@@ -56,13 +34,24 @@ struct RoomsView: View {
                         .disabled(!rooms.hasKeys)
                         .accessibilityIdentifier("rooms.new")
                 } footer: {
-                    if !rooms.hasKeys { Text("Make this iPhone's room keys first.") }
+                    Text(rooms.hasKeys
+                         ? "A temporary place where your assistant and a guest's assistant write to each other. You approve every message yours sends."
+                         : "Make this iPhone's room keys first.")
                 }
                 .brandRow()
                 if !open.isEmpty {
                     Section("Open") { ForEach(open) { row($0) } }.brandRow()
                 }
             }
+            Section {
+                NavigationLink { PracticeRoomView() } label: {
+                    Label("Practice room", systemImage: "graduationcap")
+                }
+                .accessibilityIdentifier("rooms.practice")
+            } footer: {
+                Text("Try a room with a made-up guest. Nothing is sent.")
+            }
+            .brandRow()
             Section("This iPhone") {
                 NavigationLink { RoomAlertsView(model: model, account: account) } label: {
                     Label("Alerts", systemImage: "bell")
@@ -155,6 +144,41 @@ struct RoomProblem: View {
     }
 }
 
+// MARK: - Practice
+
+/// A whole room with a made-up guest, on this iPhone only.
+struct PracticeRoomView: View {
+    @StateObject private var rooms = RoomsModel.practice()
+    @State private var room: UUID?
+
+    var body: some View {
+        if let room {
+            RoomView(rooms: rooms, id: room)
+        } else {
+            List {
+                Section {
+                    Text("Practice what happens in a room: finish the connection checks, read what your assistant wants to send, approve or refuse it, and pass on a reply.")
+                        .font(BrandFont.body)
+                    Text("Sam Lee and both assistants are made up. Nothing leaves this iPhone.")
+                        .font(BrandFont.body)
+                    Button {
+                        Task { room = await rooms.startPractice() }
+                    } label: {
+                        Label("Start", systemImage: "faceid")
+                    }
+                    .disabled(rooms.working)
+                    .accessibilityIdentifier("rooms.practice.start")
+                }
+                .brandRow()
+                RoomProblem(rooms: rooms)
+            }
+            .brandList()
+            .navigationTitle("Practice room")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
 // MARK: - New room
 
 struct NewRoomView: View {
@@ -167,7 +191,15 @@ struct NewRoomView: View {
     @State private var confirmNoAlerts = false
     @State private var askingForAlerts = false
     @State private var opened: RoomCopy?
+    @State private var pickingContact = false
+    @State private var showsOptions = false
     @Environment(\.dismiss) private var dismiss
+
+    private var canSavePurpose: Bool {
+        let text = RoomText.normalized(terms.purpose)
+        return !text.isEmpty && text.count <= RoomTerms.maxPurposeLength
+            && !rooms.book.purposes.contains { $0.caseInsensitiveCompare(text) == .orderedSame }
+    }
 
     private var problem: String? {
         do { try terms.normalized().check(); return nil } catch { return (error as? WalletError)?.message }
@@ -206,7 +238,7 @@ struct NewRoomView: View {
     @ViewBuilder
     private var formSections: some View {
         if !rooms.book.people.isEmpty {
-            Section("People from earlier rooms") {
+            Section {
                 ForEach(rooms.book.people.prefix(5)) { person in
                     Button {
                         terms.guestName = person.name
@@ -214,7 +246,16 @@ struct NewRoomView: View {
                     } label: {
                         LabeledContent(person.name, value: person.email)
                     }
+                    .accessibilityIdentifier("rooms.new.person")
                 }
+                .onDelete { offsets in
+                    let gone = Set(offsets.map { rooms.book.people[$0].email })
+                    try? rooms.update { $0.people.removeAll { gone.contains($0.email) } }
+                }
+            } header: {
+                Text("Recent guests")
+            } footer: {
+                Text("Swipe left to remove one.")
             }
             .brandRow()
         }
@@ -227,6 +268,12 @@ struct NewRoomView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("rooms.new.email")
+            Button { pickingContact = true } label: { Label("Choose from Contacts", systemImage: "person.crop.circle.badge.plus") }
+                .accessibilityIdentifier("rooms.new.contact")
+                .background(EmailContactPicker(isPresented: $pickingContact) { name, email in
+                    if !name.isEmpty { terms.guestName = name }
+                    terms.guestEmail = email.lowercased()
+                })
         } header: {
             Text("Guest")
         } footer: {
@@ -237,6 +284,16 @@ struct NewRoomView: View {
             TextField("Agree on a date for the January call", text: $terms.purpose)
                 .accessibilityLabel("What the room is for")
                 .accessibilityIdentifier("rooms.new.purpose")
+            NavigationLink {
+                RoomPurposesView(rooms: rooms) { terms.purpose = $0 }
+            } label: {
+                Label("Choose from your list", systemImage: "list.bullet")
+            }
+            .accessibilityIdentifier("rooms.new.purposes")
+            if canSavePurpose {
+                Button { try? rooms.update { $0.addPurpose(terms.purpose) } } label: { Label("Save this to your list", systemImage: "plus") }
+                    .accessibilityIdentifier("rooms.new.purpose.save")
+            }
         } header: {
             Text("What it is for")
         } footer: {
@@ -244,22 +301,24 @@ struct NewRoomView: View {
         }
         .brandRow()
         Section {
-            Picker("Open for", selection: $terms.hours) {
-                ForEach(RoomTerms.lengths, id: \.self) { Text(roomLength($0)).tag($0) }
-            }
-            if rooms.rulebooks.count > 1 {
-                Picker("Rules", selection: $rulebook) {
-                    ForEach(rooms.rulebooks) { Text($0.title).tag(Optional($0)) }
+            DisclosureGroup(isExpanded: $showsOptions) {
+                Picker("Open for", selection: $terms.hours) {
+                    ForEach(RoomTerms.lengths, id: \.self) { Text(roomLength($0)).tag($0) }
                 }
-            } else if let rulebook {
-                LabeledContent("Rules", value: rulebook.title)
+                if rooms.rulebooks.count > 1 {
+                    Picker("Rules", selection: $rulebook) {
+                        ForEach(rooms.rulebooks) { Text($0.title).tag(Optional($0)) }
+                    }
+                }
+                Toggle("See your guest's messages first", isOn: $terms.seeFirst)
+                    .accessibilityIdentifier("rooms.new.seeFirst")
+            } label: {
+                LabeledContent("Options", value: "Open for \(roomLength(terms.hours))")
             }
-            LabeledContent("Your assistant's messages", value: "You approve each one")
-            LabeledContent("Content", value: "Plain text")
-            Toggle("See your guest's messages first", isOn: $terms.seeFirst)
-                .accessibilityIdentifier("rooms.new.seeFirst")
+            .accessibilityIdentifier("rooms.new.options")
         } footer: {
-            Text(terms.seeFirst ? RoomCopyText.seeFirstOn : RoomCopyText.seeFirstOff)
+            Text("You approve each message your assistant sends. Messages are plain text\(rulebook.map { ", checked against these rules: \($0.title)" } ?? ""). "
+                 + (terms.seeFirst ? RoomCopyText.seeFirstOn : RoomCopyText.seeFirstOff))
         }
         .brandRow()
         Section {
@@ -308,6 +367,112 @@ struct NewRoomView: View {
     }
 }
 
+/// What rooms are for: ready-made lines and the person's own. All of them can
+/// be deleted.
+struct RoomPurposesView: View {
+    @ObservedObject var rooms: RoomsModel
+    let onPick: (String) -> Void
+    @State private var typed = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    TextField("Add your own", text: $typed)
+                        .onSubmit(add)
+                        .accessibilityIdentifier("rooms.purposes.new")
+                    Button("Add", action: add)
+                        .disabled(RoomText.normalized(typed).isEmpty || typed.count > RoomTerms.maxPurposeLength)
+                        .accessibilityIdentifier("rooms.purposes.add")
+                }
+            }
+            .brandRow()
+            Section {
+                ForEach(rooms.book.purposes, id: \.self) { purpose in
+                    Button(purpose) {
+                        onPick(purpose)
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("rooms.purposes.row")
+                }
+                .onDelete { offsets in try? rooms.update { $0.removePurposes(at: offsets) } }
+            } footer: {
+                Text("Tap one to use it. Swipe left to delete it. The list stays on this iPhone.")
+            }
+            .brandRow()
+            if !RoomBook.readyPurposes.allSatisfy(rooms.book.purposes.contains) {
+                Section {
+                    Button("Bring back the ready-made ones") { try? rooms.update { $0.restoreReadyPurposes() } }
+                        .accessibilityIdentifier("rooms.purposes.restore")
+                }
+                .brandRow()
+            }
+        }
+        .brandList()
+        .navigationTitle("What it is for")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { EditButton() }
+    }
+
+    private func add() {
+        try? rooms.update { $0.addPurpose(typed) }
+        typed = ""
+    }
+}
+
+/// The system contact picker, for one email address. iOS runs it outside the
+/// app, so there is no Contacts permission: the wallet sees only what is picked.
+private struct EmailContactPicker: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    let onPick: (_ name: String, _ email: String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
+
+    func updateUIViewController(_ host: UIViewController, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.onPick = onPick
+        guard isPresented else { return }
+        Task { @MainActor in
+            isPresented = false
+            guard host.presentedViewController == nil else { return }
+            let picker = CNContactPickerViewController()
+            picker.delegate = coordinator
+            picker.displayedPropertyKeys = [CNContactEmailAddressesKey]
+            picker.predicateForEnablingContact = NSPredicate(format: "emailAddresses.@count > 0")
+            // One address: a tap on the person is enough. Several: the card opens to choose.
+            picker.predicateForSelectionOfContact = NSPredicate(format: "emailAddresses.@count == 1")
+            picker.predicateForSelectionOfProperty = NSPredicate(format: "key == 'emailAddresses'")
+            host.present(picker, animated: true)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, CNContactPickerDelegate {
+        var onPick: (String, String) -> Void = { _, _ in }
+
+        /// UIKit calls these on the main thread. Only the copied text crosses over.
+        nonisolated func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+            guard let email = contact.emailAddresses.first.map({ $0.value as String }) else { return }
+            pick(Self.name(contact), email)
+        }
+
+        nonisolated func contactPicker(_ picker: CNContactPickerViewController, didSelect contactProperty: CNContactProperty) {
+            guard let email = contactProperty.value as? String else { return }
+            pick(Self.name(contactProperty.contact), email)
+        }
+
+        private nonisolated func pick(_ name: String, _ email: String) {
+            MainActor.assumeIsolated { onPick(name, email) }
+        }
+
+        private nonisolated static func name(_ contact: CNContact) -> String {
+            [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+    }
+}
+
 func roomLength(_ hours: Int) -> String {
     hours == 168 ? "7 days" : "\(hours) hours"
 }
@@ -343,6 +508,18 @@ struct RoomView: View {
 
     var body: some View {
         List {
+            if rooms.isPractice {
+                Section {
+                    Text("Practice: Sam Lee and both assistants are made up, and nothing leaves this iPhone.")
+                        .font(BrandFont.footnote)
+                        .accessibilityIdentifier("rooms.practice.notice")
+                    if rooms.states[id]?.assistantWords != nil {
+                        Text("In a real room, your assistant tells you two words. Here, tap They match.")
+                            .font(BrandFont.footnote)
+                    }
+                }
+                .brandRow()
+            }
             if let copy = rooms.copy(id) {
                 if let state = rooms.states[id] {
                     content(copy, state)
@@ -460,7 +637,7 @@ struct RoomView: View {
         }
         .brandRow()
         Section {
-            if copy.confirmed == nil {
+            if copy.confirmed == nil, !rooms.isPractice {
                 if let link = state.invitation { RoomInvitationLink(room: copy, link: link) }
                 Button("Make a new invitation") {
                     newEmail = copy.terms.guestEmail
@@ -637,7 +814,7 @@ struct RoomChecksHelpView: View {
         "They don't show who else can use either account, or which bot in it wrote a message.",
         "Messages are not end-to-end encrypted. The room service can read them while the room is open.",
         "They rely on the room service being honest about what it shows your guest.",
-        "Grok handles the messages for both assistants and may keep copies that closing the room does not delete.",
+        "Each assistant's provider, such as Grok, handles the messages and may keep copies that closing the room does not delete.",
     ]
 
     var body: some View {
@@ -699,6 +876,7 @@ struct RoomApprovalView: View {
                             .accessibilityIdentifier("rooms.approval.length")
                     }
                 }
+                if rooms.isPractice { warning("This is practice. Nothing is sent.") }
                 if rooms.book.approvalsToday() >= RoomBook.manyApprovals {
                     warning("You have approved \(rooms.book.approvalsToday()) messages today. Take a moment before the next one.")
                 }

@@ -146,6 +146,7 @@ struct ReceivedEventsView: View {
                 account: account.identityId
             )
             message = nil
+            await RoomAccess.shared.refreshIfDue(model.last1Accounts, store: model.passkeyStore, context: unlocked)
         } catch {
             // The saved list stays as it was. The next try asks for Face ID again.
             context = nil

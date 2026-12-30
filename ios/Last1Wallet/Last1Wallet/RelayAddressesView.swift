@@ -2,12 +2,14 @@ import LocalAuthentication
 import SwiftUI
 import UIKit
 
-/// Relay tab: a different email address for each site,
+/// Logins tab, Emails: a different email address for each site,
 /// forwarded to the Last1 ID email. Pause one to stop its mail, or delete
 /// it for good.
 struct RelayAddressesView: View {
     @ObservedObject var model: WalletModel
     var cache = RelayAliasCache.live
+    /// True when the + menu asked for a new address. Read once.
+    @Binding var startNew: Bool
 
     @State private var accountID: String?
     @State private var context: LAContext?
@@ -122,11 +124,11 @@ struct RelayAddressesView: View {
         .overlay { if loading { ProgressView() } }
         .brandScreen()
         .navigationTitle("Relay addresses")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
         .sheet(isPresented: $creating) {
             NavigationStack {
-                NewRelayAddressView { site, label in
+                NewRelayAddressView(forwardsTo: account?.label) { site, label in
                     await create(site: site, label: label)
                 }
             }
@@ -152,6 +154,12 @@ struct RelayAddressesView: View {
             // Screenshot demo: show the saved addresses without Face ID or Last1 ID.
             if DebugDemoData.isOn, account != nil, context == nil { context = LAContext() }
             #endif
+        }
+        .task {
+            guard startNew else { return }
+            startNew = false
+            if context == nil { await unlock() }
+            if context != nil { creating = true }
         }
     }
 
@@ -245,7 +253,7 @@ struct RelayAddressesView: View {
         do {
             context = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
             await reload()
-            if let context { await RoomAccess.shared.refreshIfDue(account, store: model.passkeyStore, context: context) }
+            if let context { await RoomAccess.shared.refreshIfDue(model.last1Accounts, store: model.passkeyStore, context: context) }
         } catch {
             message = passkeyFlowMessage(error, fallback: "Face ID did not unlock relay addresses.")
         }
@@ -313,6 +321,8 @@ struct RelayAddressesView: View {
 
 /// Asks what the new address is for. Both lines are optional.
 struct NewRelayAddressView: View {
+    /// The account whose email gets the mail.
+    let forwardsTo: String?
     let onCreate: (String, String) async -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var site = ""
@@ -331,7 +341,7 @@ struct NewRelayAddressView: View {
                 TextField("Note (optional)", text: $label)
                     .accessibilityIdentifier("relay.label")
             } footer: {
-                Text("The site and note help you tell your addresses apart. Last1 ID keeps them with the address.")
+                Text((forwardsTo.map { "Mail is forwarded to \($0). " } ?? "") + "The site and note help you tell your addresses apart. Last1 ID keeps them with the address.")
             }
             .listRowBackground(BrandColor.card)
             if let error {
