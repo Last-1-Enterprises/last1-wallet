@@ -45,6 +45,7 @@ struct OneTimeCodeSection: View {
                             onChange()
                         }
                     }
+                    .keepsOpenForCodeLinks()
                 }
                 .confirmationDialog("Remove this two-factor code?", isPresented: $confirmRemove, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) { remove() }
@@ -219,6 +220,73 @@ struct OneTimeCodeLink: Identifiable {
     }
 }
 
+/// Decides which screen shows a setup link. SwiftUI closes an open sheet, and
+/// loses what was typed in it, when the screen under it presents another one.
+/// So a link opens on top of the front sheet instead.
+@MainActor
+final class OneTimeCodeLinkCenter: ObservableObject {
+    static let shared = OneTimeCodeLinkCenter()
+
+    private struct Opened {
+        let link: OneTimeCodeLink
+        /// The sheet it is shown over. Nil is the app's main screen.
+        var host: UUID?
+    }
+
+    @Published private var opened: [Opened] = []
+    /// Open sheets, the front one last.
+    private var hosts: [UUID] = []
+
+    /// Shows a link over the front sheet. A newer link replaces one there.
+    func open(_ link: OneTimeCodeLink) {
+        let host = hosts.last
+        opened.removeAll { $0.host == host }
+        opened.append(Opened(link: link, host: host))
+    }
+
+    func link(over host: UUID?) -> OneTimeCodeLink? {
+        opened.last { $0.host == host }?.link
+    }
+
+    func close(over host: UUID?) {
+        opened.removeAll { $0.host == host }
+    }
+
+    func sheetOpened(_ host: UUID) {
+        if !hosts.contains(host) { hosts.append(host) }
+    }
+
+    /// A link that arrived while the sheet was closing goes to the one below.
+    func sheetClosed(_ host: UUID) {
+        hosts.removeAll { $0 == host }
+        for index in opened.indices where opened[index].host == host {
+            opened[index].host = hosts.last
+        }
+    }
+}
+
+extension View {
+    /// Put on the content of a sheet someone types in, so a setup link opens
+    /// over it and closing the link comes back to it.
+    func keepsOpenForCodeLinks() -> some View {
+        modifier(OneTimeCodeLinkHost())
+    }
+}
+
+private struct OneTimeCodeLinkHost: ViewModifier {
+    @ObservedObject private var center = OneTimeCodeLinkCenter.shared
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { center.sheetOpened(id) }
+            .onDisappear { center.sheetClosed(id) }
+            .sheet(item: Binding(get: { center.link(over: id) }, set: { if $0 == nil { center.close(over: id) } })) { link in
+                NewOneTimeCodeView(vault: PasswordVault(environment: .live), link: link) { center.close(over: id) }
+            }
+    }
+}
+
 extension Notification.Name {
     /// A code was saved from a sheet that the login screens don't own.
     static let oneTimeCodeSaved = Notification.Name("last1.oneTimeCodeSaved")
@@ -316,6 +384,7 @@ private struct OneTimeCodeLoginPicker: View {
                     addingLogin = false
                 }
             }
+            .keepsOpenForCodeLinks()
         }
     }
 

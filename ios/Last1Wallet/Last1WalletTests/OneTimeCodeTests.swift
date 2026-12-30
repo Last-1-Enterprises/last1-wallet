@@ -102,6 +102,45 @@ final class OneTimeCodeTests: XCTestCase {
         XCTAssertNil(OneTimeCodeLink(url: try XCTUnwrap(URL(string: "https://wallet.last1.id/oauth/callback?code=1"))))
     }
 
+    @MainActor
+    func testASetupLinkOpensOverTheFrontSheet() throws {
+        func link(_ name: String) throws -> OneTimeCodeLink {
+            try XCTUnwrap(OneTimeCodeLink(url: try XCTUnwrap(URL(string: "otpauth://totp/\(name)?secret=MZXW6YTBOI"))))
+        }
+        let center = OneTimeCodeLinkCenter()
+        let (first, second, third) = (try link("first"), try link("second"), try link("third"))
+        let (form, inner) = (UUID(), UUID())
+
+        // Nothing is open: the main screen shows it, and a form opened later doesn't take it.
+        center.open(first)
+        center.sheetOpened(form)
+        XCTAssertEqual(center.link(over: nil)?.id, first.id)
+        XCTAssertNil(center.link(over: form))
+        center.close(over: nil)
+
+        // A form is open: the main screen has nothing to show, so the form stays.
+        center.open(first)
+        XCTAssertNil(center.link(over: nil))
+        XCTAssertEqual(center.link(over: form)?.id, first.id)
+
+        // A form inside that sheet takes the next link, and the first one stays under it.
+        center.sheetOpened(inner)
+        center.open(second)
+        XCTAssertEqual(center.link(over: form)?.id, first.id)
+        XCTAssertEqual(center.link(over: inner)?.id, second.id)
+        center.open(third)
+        XCTAssertEqual(center.link(over: inner)?.id, third.id)
+
+        // Closing goes back one sheet at a time and never drops a link.
+        center.close(over: form)
+        center.sheetClosed(inner)
+        XCTAssertEqual(center.link(over: form)?.id, third.id)
+        center.close(over: form)
+        center.sheetClosed(form)
+        XCTAssertNil(center.link(over: nil))
+        XCTAssertNil(center.link(over: form))
+    }
+
     func testVaultKeepsACodeWithItsLogin() throws {
         let vault = makeVault()
         defer { PasskeyStore(environment: vault.environment).reset() }

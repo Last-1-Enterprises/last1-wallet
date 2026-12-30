@@ -8,7 +8,6 @@ struct Last1WalletApp: App {
     @StateObject private var model: WalletModel
     @UIApplicationDelegateAdaptor(WalletAppDelegate.self) private var appDelegate
     @State private var passwordExchange: CredentialExchangeRequest?
-    @State private var codeLink: OneTimeCodeLink?
 
     init() {
         let model = WalletModel()
@@ -21,12 +20,12 @@ struct Last1WalletApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(model: model, passwordExchange: $passwordExchange, codeLink: $codeLink)
+            RootView(model: model, passwordExchange: $passwordExchange)
                 .onOpenURL { url in
                     // A site's two-factor setup link, when the wallet is
                     // chosen under "Set Up Codes In".
                     if let link = OneTimeCodeLink(url: url) {
-                        codeLink = link
+                        OneTimeCodeLinkCenter.shared.open(link)
                         return
                     }
                     // A computer's pairing QR (wallet.last1.id/pair) opens the pair sheet.
@@ -116,7 +115,7 @@ final class StatusRefreshCoordinator: @unchecked Sendable {
 private struct RootView: View {
     @ObservedObject var model: WalletModel
     @Binding var passwordExchange: CredentialExchangeRequest?
-    @Binding var codeLink: OneTimeCodeLink?
+    @ObservedObject private var codeLinks = OneTimeCodeLinkCenter.shared
     @ObservedObject private var desktop = DesktopCenter.shared
     @ObservedObject private var rooms = RoomsModel.shared
     @ObservedObject private var roomAccess = RoomAccess.shared
@@ -151,7 +150,7 @@ private struct RootView: View {
                 }
             }
             .sheet(item: codeLinkShown) { link in
-                NewOneTimeCodeView(vault: PasswordVault(environment: .live), link: link) { codeLink = nil }
+                NewOneTimeCodeView(vault: PasswordVault(environment: .live), link: link) { codeLinks.close(over: nil) }
             }
             .tint(BrandColor.primaryText)
             .preferredColorScheme(BrandAppearance.screenshotOverride ?? appearance.colorScheme)
@@ -206,8 +205,8 @@ private struct RootView: View {
     /// A two-factor setup link waits until the wallet is set up and open.
     private var codeLinkShown: Binding<OneTimeCodeLink?> {
         Binding(
-            get: { model.stage == .ready ? codeLink : nil },
-            set: { if $0 == nil { codeLink = nil } }
+            get: { model.stage == .ready ? codeLinks.link(over: nil) : nil },
+            set: { if $0 == nil { codeLinks.close(over: nil) } }
         )
     }
 

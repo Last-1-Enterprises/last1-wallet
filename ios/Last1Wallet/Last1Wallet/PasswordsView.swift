@@ -105,9 +105,11 @@ struct PasswordsView: View {
                     reload()
                 }
             }
+            .keepsOpenForCodeLinks()
         }
         .sheet(isPresented: $addingCode) {
             NewOneTimeCodeView(vault: vault) { addingCode = false }
+                .keepsOpenForCodeLinks()
         }
         .onReceive(NotificationCenter.default.publisher(for: .oneTimeCodeSaved)) { _ in reload() }
         .fileImporter(isPresented: $choosingCSV, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
@@ -118,6 +120,7 @@ struct PasswordsView: View {
                 csvImport = nil
                 reload()
             }
+            .keepsOpenForCodeLinks()
         }
         .onAppear(perform: reload)
         // A login saved from Chrome is approved in a sheet over this screen,
@@ -243,6 +246,7 @@ struct LoginDetailView: View {
                     onChange()
                 }
             }
+            .keepsOpenForCodeLinks()
         }
         .confirmationDialog("Delete this password?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { delete() }
