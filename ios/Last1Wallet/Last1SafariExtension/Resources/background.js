@@ -69,15 +69,17 @@ async function handle(message, sender) {
     const key = pendingKey(sender);
     const saved = (await store.get(key))[key];
     await store.remove(key);
+    // The offer has the username now, so the first step isn't needed again.
+    if (saved) await store.remove(identifierKey(sender));
     if (!saved || saved.host !== host || Date.now() - saved.at > PENDING_MS) return { ok: true, login: null };
     return { ok: true, login: { username: saved.username, password: saved.password } };
   }
   if (action === "forget") {
-    await store.remove(pendingKey(sender));
+    await store.remove([pendingKey(sender), identifierKey(sender)]);
     return { ok: true };
   }
   return { ok: false, code: "action", message: "Unknown request." };
 }
 
 browser.runtime.onMessage.addListener((message, sender) => handle(message, sender));
-browser.tabs?.onRemoved?.addListener((tabId) => browser.storage.session.remove(`pending:${tabId}`));
+browser.tabs?.onRemoved?.addListener((tabId) => browser.storage.session.remove([`pending:${tabId}`, `identifier:${tabId}`]));

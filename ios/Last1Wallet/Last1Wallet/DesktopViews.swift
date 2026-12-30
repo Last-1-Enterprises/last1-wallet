@@ -30,8 +30,8 @@ struct DesktopPairSheet: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("desktop.pair.title")
                 Text(done
-                     ? "When Chrome on that computer asks for a login, Last1 Wallet shows the site here and fills it only after Face ID."
-                     : "Chrome on this computer will be able to ask this iPhone for logins. Each one needs your Face ID here, and passwords are never stored on the computer. Pair only a computer in front of you. If someone sent you this code, don't pair.")
+                     ? "When Chrome on that computer asks for a login, a code or your details, Last1 Wallet shows the site here and sends it only after Face ID."
+                     : "Chrome on this computer will be able to ask this iPhone for logins, two-factor codes, your details and your list of accounts. Each one needs your Face ID here, and passwords are never stored on the computer. It will also show when a program or a Parley room is waiting for you. Pair only a computer in front of you. If someone sent you this code, don't pair.")
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.mutedForeground)
                     .fixedSize(horizontal: false, vertical: true)
@@ -111,6 +111,8 @@ struct DesktopRequestsSheet: View {
     let close: () -> Void
     var vault = PasswordVault()
     var pairings = DesktopPairingStore.live
+    var profiles = AutofillProfileStore.live
+    var aliases = RelayAliasCache.live
 
     @State private var context: LAContext?
     @State private var requests: [DesktopRequest] = []
@@ -145,8 +147,9 @@ struct DesktopRequestsSheet: View {
                 ForEach(requests) { request in
                     DesktopRequestRow(
                         request: request,
-                        logins: logins(for: request),
-                        state: request.kind == .fill ? "" : saveState(request),
+                        logins: request.logins(in: vault.list()),
+                        profiles: request.kind == .profile ? filledProfiles : [],
+                        state: saveState(request),
                         outcome: answered[request.id],
                         answer: { choice in
                             Task { await answer(request, choice) }
@@ -185,10 +188,8 @@ struct DesktopRequestsSheet: View {
         return model.last1Accounts.filter { ids.contains($0.identityId) }
     }
 
-    private func logins(for request: DesktopRequest) -> [LoginRecord] {
-        vault.list()
-            .filter { PasswordVault.matches(site: $0.site, host: request.host) }
-            .sorted { ($0.lastUsedAt ?? $0.updatedAt) > ($1.lastUsedAt ?? $1.updatedAt) }
+    private var filledProfiles: [NamedAutofillProfile] {
+        profiles.loadBook().profiles.filter { !$0.profile.isEmpty }
     }
 
     private func saveState(_ request: DesktopRequest) -> String {
@@ -235,7 +236,7 @@ struct DesktopRequestsSheet: View {
         }
     }
 
-    /// Sends the sealed answer. Approving a fill or saving needs Face ID again.
+    /// Sends the sealed answer. Anything that sends or saves something needs Face ID again.
     private func answer(_ request: DesktopRequest, _ choice: DesktopAnswer) async {
         guard let account = model.last1Accounts.first(where: { $0.identityId == request.pairing.identityId }) else { return }
         loading = true
@@ -256,6 +257,26 @@ struct DesktopRequestsSheet: View {
                 let record = try vault.save(site: request.host, username: username, password: password)
                 LoginIdentitySync.save(record)
                 body = ["status": "saved"]
+            case .sendCode(let loginID):
+                signing = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
+                guard let record = vault.record(id: loginID), PasswordVault.matches(site: record.site, host: request.host) else {
+                    throw WalletError(code: "site", message: "That login isn't saved for this site.")
+                }
+                body = ["status": "approved", "username": record.username, "code": try vault.code(id: loginID).code()]
+            case .sendProfile(let profileID):
+                signing = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
+                guard let item = filledProfiles.first(where: { $0.id == profileID }) else { return }
+                body = DesktopReplies.profile(item)
+            case .makeRelay:
+                let fresh = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
+                signing = fresh
+                let made = try await RelayClient(account: account, store: model.passkeyStore, context: fresh)
+                    .create(site: request.host, label: nil)
+                aliases.save([made] + aliases.load(account: account.identityId), account: account.identityId, label: account.label)
+                body = ["status": "approved", "address": made.address]
+            case .sendList:
+                signing = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
+                body = DesktopReplies.list(logins: vault.list(), aliases: aliases.load(account: account.identityId))
             case .alreadySaved:
                 body = ["status": "saved"]
             case .noLogin:
@@ -269,7 +290,9 @@ struct DesktopRequestsSheet: View {
             let status = body["status"] as? String ?? ""
             answered[request.id] = delivered
                 ? (status == "approved" ? "Sent to \(request.computer)." : status == "saved" ? "Saved." : "Answered.")
-                : "That request expired. Try again on the computer."
+                : request.kind == .relay && status == "approved"
+                    ? "The address was made, but the computer stopped waiting. It's on the Relay tab."
+                    : "That request expired. Try again on the computer."
             message = nil
         } catch {
             message = passkeyFlowMessage(error, fallback: "The answer could not be sent.")
@@ -283,6 +306,14 @@ enum DesktopAnswer: Sendable {
     case approve(loginID: String)
     /// Save the login the computer sent (after Face ID).
     case save
+    /// Send the current two-factor code of this login (after Face ID).
+    case sendCode(loginID: String)
+    /// Send the details in this AutoFill profile (after Face ID).
+    case sendProfile(id: String)
+    /// Make a relay address for the site and send it (after Face ID).
+    case makeRelay
+    /// Send sites, usernames and relay addresses (after Face ID).
+    case sendList
     case alreadySaved
     case noLogin
     case decline
@@ -291,6 +322,7 @@ enum DesktopAnswer: Sendable {
 private struct DesktopRequestRow: View {
     let request: DesktopRequest
     let logins: [LoginRecord]
+    let profiles: [NamedAutofillProfile]
     let state: String
     let outcome: String?
     let answer: (DesktopAnswer) -> Void
@@ -337,18 +369,70 @@ private struct DesktopRequestRow: View {
                         .accessibilityIdentifier("desktop.request.save")
                     }
                     Button("Don't save", role: .destructive) { answer(.decline) }
+                case .code:
+                    if logins.isEmpty {
+                        Text("No two-factor code is saved for \(request.host).")
+                            .font(BrandFont.body)
+                        Button("Tell the computer") { answer(.noLogin) }
+                    }
+                    ForEach(logins) { login in
+                        faceIDButton("Send the code for \(login.username.isEmpty ? login.site : login.username)", id: "desktop.request.code") {
+                            answer(.sendCode(loginID: login.id))
+                        }
+                    }
+                    Button("Decline", role: .destructive) { answer(.decline) }
+                case .profile:
+                    if profiles.isEmpty {
+                        Text("Your AutoFill profile is empty. Add your details on the Me tab.")
+                            .font(BrandFont.body)
+                        Button("Tell the computer") { answer(.noLogin) }
+                    }
+                    ForEach(profiles) { item in
+                        faceIDButton("Send \(item.title)", id: "desktop.request.profile") { answer(.sendProfile(id: item.id)) }
+                    }
+                    Button("Decline", role: .destructive) { answer(.decline) }
+                case .relay:
+                    faceIDButton("Make a relay address", id: "desktop.request.relay") { answer(.makeRelay) }
+                    Button("Decline", role: .destructive) { answer(.decline) }
+                case .list:
+                    faceIDButton("Send the list", id: "desktop.request.list") { answer(.sendList) }
+                    Button("Decline", role: .destructive) { answer(.decline) }
                 }
             }
         } header: {
-            Text(request.kind == .fill
-                 ? "\(request.computer) wants to sign in to \(request.host)"
-                 : "\(request.computer) signed in to \(request.host)")
+            Text(heading)
         } footer: {
-            if outcome == nil, request.kind == .fill {
-                Text("Approve only if you're signing in on that computer right now.")
+            if outcome == nil, let explanation {
+                Text(explanation)
             }
         }
         .listRowBackground(BrandColor.card)
+    }
+
+    private func faceIDButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: "faceid") }
+            .accessibilityIdentifier(id)
+    }
+
+    private var heading: String {
+        switch request.kind {
+        case .fill: return "\(request.computer) wants to sign in to \(request.host)"
+        case .save: return "\(request.computer) signed in to \(request.host)"
+        case .code: return "\(request.computer) wants the two-factor code for \(request.host)"
+        case .profile: return "\(request.computer) wants to fill your details on \(request.host)"
+        case .relay: return "\(request.computer) wants a relay address for \(request.host)"
+        case .list: return "\(request.computer) wants to show your accounts"
+        }
+    }
+
+    private var explanation: String? {
+        switch request.kind {
+        case .fill, .code: return "Approve only if you're signing in on that computer right now."
+        case .save: return nil
+        case .profile: return "Sends the name, contact details, address and birthday saved in the profile you pick. Approve only if you're filling in a form on that computer right now."
+        case .relay: return "Mail to the new address is forwarded to your Last1 ID email."
+        case .list: return "Sends your saved sites, usernames and relay addresses. No passwords. The list stays in that Chrome until you remove it or unpair."
+        }
     }
 }
 
@@ -366,7 +450,7 @@ struct DesktopComputersView: View {
     var body: some View {
         List {
             Section {
-                Text("Install the free Last1 extension from the Chrome Web Store in Chrome on your computer, click its icon and choose Pair with my iPhone. Scan the code with the iPhone Camera. Chrome then asks this iPhone for each login, and fills it after Face ID here.")
+                Text("Install the free Last1 extension from the Chrome Web Store in Chrome on your computer, click its icon and choose Pair with my iPhone. Scan the code with the iPhone Camera. Chrome then asks this iPhone for each login, code or form, and fills it after Face ID here.")
                     .font(BrandFont.footnote)
                     .foregroundStyle(BrandColor.mutedForeground)
                     .fixedSize(horizontal: false, vertical: true)

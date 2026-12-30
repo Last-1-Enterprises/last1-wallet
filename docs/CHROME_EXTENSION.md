@@ -19,7 +19,26 @@ along and can't read them. Protocol: `docs/DESKTOP_APPROVAL.md` in last1.id.
   to save it; the phone asks for Face ID before storing it. Chrome says it is
   waiting for the iPhone, then that the login is saved, or offers Try again.
 - **Strong passwords** are made in the browser.
-- Signup details and relay addresses stay iPhone-only for now.
+- **Forms.** On a signup or address form, "Fill my details" asks the phone.
+  The person picks an AutoFill profile there, and only that one is sent.
+- **Two-factor codes.** In a code box, "Fill my two-factor code" asks the phone
+  for the current code. It is its own request, never sent along with a password.
+- **Relay addresses.** Email fields on signup pages offer the ones in the list,
+  and "Make a new address for this site", which the phone approves.
+- **Accounts.** The popup lists sites, usernames and relay addresses once the
+  person sends the list from the phone. Passwords and two-factor secrets are
+  never in it. It is kept in the extension's own storage, which web pages and
+  content scripts can't read, until the person removes it or unpairs. A page
+  learns only about logins for its own site.
+- **Waiting.** Once a minute the extension asks Last1 ID what is waiting:
+  program milestones and Parley room alerts. The icon shows how many. Chrome
+  notifications are off until the person turns them on, and don't name the
+  program, because others may see the screen.
+- **Shortcut.** Alt+Shift+L opens the popup.
+
+Forms, codes, new relay addresses and the list need a wallet that knows those
+requests (the version after 1.3). An older one never shows them, and Chrome then
+says to update. Notices need only auth.last1.id.
 
 Content scripts (`formlogic.js`, `content.js`) and icons are shared with the
 Safari extension in `ios/Last1Wallet/Last1SafariExtension/Resources`.
@@ -42,8 +61,8 @@ and pick `browser/chrome/dist`.
   (`browser/chrome/test/vectors.json`, which the wallet's tests check too).
 - `npm run test:browsers` includes `browser/chrome/test/extension.spec.mjs`,
   which loads the built extension in Chromium against a stand-in for
-  auth.last1.id and the phone: pairing, an approved fill, a declined fill and a
-  save.
+  auth.last1.id and the phone: pairing, an approved fill, a declined fill, a
+  save, the accounts list, a form, a two-factor code and the waiting tab.
 
 ## The wallet side
 
@@ -92,7 +111,7 @@ status (EU Digital Services Act) with the company's address and phone.
 ### Store listing
 
 - **Name**: Last1 (from the manifest)
-- **Summary** (132 max, from the manifest description): Fill logins saved in Last1 Wallet on your iPhone. Each fill is approved on the phone with Face ID.
+- **Summary** (132 max, from the manifest description): Your Last1 Wallet in Chrome: fill logins, codes and forms from your iPhone, see your accounts, and know what is waiting for you.
 - **Category**: Productivity > Tools (or Privacy & Security if offered)
 - **Language**: English (United States)
 - **Description**:
@@ -110,8 +129,17 @@ status (EU Digital Services Act) with the company's address and phone.
 > SAVE NEW LOGINS
 > After you sign in with a login your phone doesn't have yet, Last1 offers to save it on the iPhone, again with Face ID.
 >
-> STRONG PASSWORDS
-> Make a strong password for a new account right in the page.
+> FILL FORMS AND CODES
+> Fill your name, email, phone and address on a signup form, or the two-factor code saved with a login. You approve each one on your iPhone.
+>
+> SEE YOUR ACCOUNTS
+> Send your list of sites, usernames and relay email addresses from your iPhone, then search it in Chrome. Passwords are never in the list.
+>
+> NEW ACCOUNTS
+> Make a strong password and a relay email address right in the page.
+>
+> KNOW WHAT IS WAITING
+> The Last1 icon shows when a program milestone or a Parley room needs you. Chrome notifications are optional.
 >
 > PRIVATE BY DESIGN
 > No tracking, no ads, no analytics. Unpair any time from the extension or from Last1 Wallet (Me > Computers).
@@ -123,12 +151,14 @@ status (EU Digital Services Act) with the company's address and phone.
 
 ### Privacy practices tab
 
-- **Single purpose**: Fill and save website logins in Chrome using the logins stored in the Last1 Wallet iPhone app, with each fill approved on the phone.
-- **storage**: Keeps the pairing key and token for the paired iPhone, and the pending pairing offer, in the extension's own storage.
+- **Single purpose**: Use the Last1 Wallet iPhone app from Chrome: fill and save what it holds, with each request approved on the phone, and see what is waiting there.
+- **storage**: Keeps the pairing key and token for the paired iPhone, the pending pairing offer, and the list of sites, usernames and relay addresses the user chose to send, in the extension's own storage.
+- **alarms**: Checks once a minute whether something is waiting for the user.
+- **notifications** (optional, asked for when the user turns it on): Tells the user that a program milestone or a Parley room is waiting.
 - **Host permission `https://auth.last1.id/*`**: The extension's only server: it sends sealed pairing and login requests through Last1 ID to the user's iPhone and reads the sealed replies.
-- **Content scripts on `https://*/*`**: Login forms can be on any https site. The content script finds username and password fields, shows the Last1 logo button, fills the login the user approved on their phone, and offers to save a new login after sign-in. It reads only form fields and the tab's host name.
+- **Content scripts on `https://*/*`**: Login forms can be on any https site. The content script finds username and password fields, shows the Last1 logo button, fills the login, code or details the user approved on their phone, and offers to save a new login after sign-in. It reads only form fields and the tab's host name.
 - **Remote code**: No. All code ships in the package; the CSP allows scripts only from the extension.
-- **Data usage**: check **Authentication information** (logins filled or saved, sealed end to end) and **Personally identifiable information** (the Last1 ID the browser is paired with). Leave everything else unchecked. Tick all three certifications (no sale, no unrelated use, no creditworthiness).
+- **Data usage**: check **Authentication information** (logins filled or saved, sealed end to end) and **Personally identifiable information** (the Last1 ID the browser is paired with, and the name, email, phone, address and birthday filled in forms, sealed end to end and not kept). Leave everything else unchecked. Tick all three certifications (no sale, no unrelated use, no creditworthiness).
 - **Privacy policy URL**: `https://last1.id/privacy#chrome`
 
 ### Distribution

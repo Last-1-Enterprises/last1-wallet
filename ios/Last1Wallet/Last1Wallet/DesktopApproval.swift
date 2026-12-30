@@ -230,14 +230,25 @@ struct DesktopRequest: Identifiable, Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case fill
         case save(username: String, password: String)
+        /// The two-factor code for this site.
+        case code
+        /// Details from an AutoFill profile, for a form.
+        case profile
+        /// A new relay address for this site.
+        case relay
+        /// Sites, usernames and relay addresses, to show on the computer. No passwords.
+        case list
     }
 
     var id: String
     var rid: String
     var pairing: DesktopPairing
     var computer: String
+    /// Empty for a list, which isn't about one site.
     var host: String
     var kind: Kind
+    /// The login the person picked on the computer, if they picked one there.
+    var wantedUsername: String?
 
     static let maxAge: TimeInterval = 2 * 60
 
@@ -247,13 +258,23 @@ struct DesktopRequest: Identifiable, Equatable, Sendable {
               let body = try? DesktopCrypto.open(pending.sealedRequest, key: key, purpose: "request"),
               (body["v"] as? Int) == 1,
               let rid = body["rid"] as? String, !rid.isEmpty, rid.count <= 64,
-              let rawHost = body["host"] as? String, let host = PasswordVault.host(from: rawHost),
               let at = body["at"] as? Double,
               abs(now.timeIntervalSince1970 * 1000 - at) <= maxAge * 1000 else {
             return nil
         }
+        let type = body["type"] as? String
+        if type == "list" {
+            return DesktopRequest(id: pending.id, rid: rid, pairing: pairing, computer: pairing.label, host: "", kind: .list)
+        }
+        guard let rawHost = body["host"] as? String, let host = PasswordVault.host(from: rawHost) else { return nil }
         let kind: Kind
-        switch body["type"] as? String {
+        switch type {
+        case "code":
+            kind = .code
+        case "profile":
+            kind = .profile
+        case "relay":
+            kind = .relay
         case "fill":
             kind = .fill
         case "save":
@@ -263,7 +284,17 @@ struct DesktopRequest: Identifiable, Equatable, Sendable {
         default:
             return nil
         }
-        return DesktopRequest(id: pending.id, rid: rid, pairing: pairing, computer: pairing.label, host: host, kind: kind)
+        return DesktopRequest(id: pending.id, rid: rid, pairing: pairing, computer: pairing.label, host: host, kind: kind, wantedUsername: body["username"] as? String)
+    }
+
+    /// Logins saved for this site, last used first. The one picked on the
+    /// computer comes before the rest.
+    func logins(in all: [LoginRecord]) -> [LoginRecord] {
+        let sorted = all
+            .filter { PasswordVault.matches(site: $0.site, host: host) && (kind != .code || $0.hasCode == true) }
+            .sorted { ($0.lastUsedAt ?? $0.updatedAt) > ($1.lastUsedAt ?? $1.updatedAt) }
+        guard let wantedUsername, case .fill = kind else { return sorted }
+        return sorted.filter { $0.username == wantedUsername } + sorted.filter { $0.username != wantedUsername }
     }
 
     func sealReply(_ reply: [String: Any]) throws -> String {
@@ -274,6 +305,50 @@ struct DesktopRequest: Identifiable, Equatable, Sendable {
         body["v"] = 1
         body["rid"] = rid
         return try DesktopCrypto.seal(body, key: key, purpose: "reply|\(id)")
+    }
+}
+
+/// What the phone sends a computer, apart from a login itself.
+enum DesktopReplies {
+    /// Bytes of JSON that still fit in one sealed reply (90,000 characters).
+    static let maxListBytes = 65_000
+    private static let maxRelayBytes = 20_000
+
+    /// Sites, usernames and relay addresses. Never a password or a two-factor
+    /// secret: `code` only says that a login has one. When they don't all fit,
+    /// the logins used most recently are sent and `total` counts them all.
+    static func list(logins: [LoginRecord], aliases: [RelayAlias], maxBytes: Int = maxListBytes) -> [String: Any] {
+        let relays = fitting(aliases.map { alias -> [String: Any] in
+            ["address": alias.address, "title": alias.title, "site": alias.site ?? "", "on": alias.enabled]
+        }, bytes: min(maxRelayBytes, maxBytes / 2))
+        let recent = logins.sorted { ($0.lastUsedAt ?? $0.updatedAt) > ($1.lastUsedAt ?? $1.updatedAt) }
+        let sent = fitting(recent.map { login -> [String: Any] in
+            ["site": login.site, "username": login.username, "code": login.hasCode == true]
+        }, bytes: maxBytes - relays.bytes)
+        return ["status": "approved", "logins": sent.rows, "relays": relays.rows, "total": logins.count]
+    }
+
+    /// The first rows that fit.
+    private static func fitting(_ rows: [[String: Any]], bytes limit: Int) -> (rows: [[String: Any]], bytes: Int) {
+        var kept: [[String: Any]] = []
+        var used = 0
+        for row in rows {
+            let size = ((try? JSONSerialization.data(withJSONObject: row))?.count ?? limit) + 1
+            guard used + size <= limit else { break }
+            kept.append(row)
+            used += size
+        }
+        return (kept, used)
+    }
+
+    /// One AutoFill profile, the one the person picked.
+    static func profile(_ item: NamedAutofillProfile) -> [String: Any] {
+        var fields: [String: String] = [:]
+        for field in AutofillField.allCases {
+            let value = item.profile.filled(field)
+            if !value.isEmpty { fields[field.rawValue] = value }
+        }
+        return ["status": "approved", "profiles": [["name": item.title, "fields": fields] as [String: Any]]]
     }
 }
 

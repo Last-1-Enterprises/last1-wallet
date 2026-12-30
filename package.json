@@ -15,7 +15,7 @@
     "test:browsers": "npm run build -w @last1/wallet-core && npm run build:chrome && playwright test",
     "generate-vectors": "npm run build -w @last1/wallet-core && node scripts/generate-vectors.mjs && node scripts/generate-room-vectors.mjs",
     "build:chrome": "node browser/chrome/build.mjs",
-    "test:chrome": "node --test browser/chrome/test/desktopCrypto.test.mjs"
+    "test:chrome": "node --test browser/chrome/test/desktopCrypto.test.mjs browser/chrome/test/accounts.test.mjs"
   },
   "devDependencies": {
     "@noble/post-quantum": "^0.7.1",

@@ -12,9 +12,14 @@ import {
   sha256,
   strongPassword,
 } from "./desktopCrypto.js";
+import { cleanList, hasCodeFor, loginsFor, normalHost, withLogin } from "./accounts.js";
+import { checkNotices, clearNotices, dismissNotice, watchNotices } from "./notices.js";
 
 const API = "https://auth.last1.id";
 const POLL_MS = 1500;
+// Most answers come within seconds. After that, ask less often.
+const SLOW_POLL_MS = 3000;
+const SLOW_AFTER_MS = 20 * 1000;
 const ANSWER_WAIT_MS = 2 * 60 * 1000;
 const PENDING_MS = 2 * 60 * 1000;
 const IDENTIFIER_MS = 10 * 60 * 1000;
@@ -29,6 +34,13 @@ async function pairing() {
   return saved && saved.key && saved.token ? saved : null;
 }
 
+/** Forgets the pairing and everything that came through it. */
+async function forgetPairing() {
+  await local.remove(["pairing", "list"]);
+  await session.clear();
+  await clearNotices();
+}
+
 async function api(path, { method = "GET", body, token } = {}) {
   const headers = { Accept: "application/json" };
   if (body) headers["Content-Type"] = "application/json";
@@ -36,7 +48,8 @@ async function api(path, { method = "GET", body, token } = {}) {
   const res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
   const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
   if (res.status === 401 && token) {
-    await local.remove("pairing");
+    // Only if it's still this pairing: a new one may have replaced it.
+    if ((await pairing())?.token === token) await forgetPairing();
     throw new Error("This browser was unpaired. Pair it with Last1 Wallet again.");
   }
   if (!res.ok && res.status !== 404) throw new Error(data.error || "Last1 couldn't be reached.");
@@ -71,10 +84,11 @@ async function checkPairing() {
   const key = await keyFromPairing(fromB64url(data.kem_ciphertext), fromB64url(offer.dk), ek);
   const hello = await open(key, "hello", data.sealed_hello);
   if (hello.v !== 1 || typeof hello.token !== "string") throw new Error("The phone's answer couldn't be read.");
+  await forgetPairing();
   await local.set({
     pairing: { key: b64url(key), token: hello.token, account: String(hello.account || ""), label: offer.label, at: Date.now() },
   });
-  await session.remove("offer");
+  watchNotices(readNotices);
   return { state: "paired", account: hello.account || "" };
 }
 
@@ -87,7 +101,16 @@ async function unpair() {
       // Unpair locally even if the server can't be reached.
     }
   }
-  await local.remove("pairing");
+  await forgetPairing();
+}
+
+async function readNotices() {
+  const saved = await pairing();
+  if (!saved) return null;
+  const { status, data } = await api("/api/desktop/notices", { token: saved.token });
+  // Unpaired, or paired again, while this was on its way.
+  if ((await pairing())?.token !== saved.token) return null;
+  return status === 200 && Array.isArray(data.notices) ? data.notices : [];
 }
 
 // ---- Asking the phone ---------------------------------------------------------
@@ -102,9 +125,9 @@ async function askPhone(request) {
   const sealedRequest = await seal(key, "request", { v: 1, rid, at: Date.now(), ...request });
   const { data } = await api("/api/desktop/requests", { method: "POST", token: saved.token, body: { sealed_request: sealedRequest } });
   const id = data.id;
-  const until = Date.now() + ANSWER_WAIT_MS;
-  while (Date.now() < until) {
-    await sleep(POLL_MS);
+  const asked = Date.now();
+  while (Date.now() - asked < ANSWER_WAIT_MS) {
+    await sleep(Date.now() - asked > SLOW_AFTER_MS ? SLOW_POLL_MS : POLL_MS);
     // An extension API call keeps Chrome from stopping the service worker while it waits.
     await chrome.runtime.getPlatformInfo();
     const { status, data: poll } = await api(`/api/desktop/requests/${id}`, { token: saved.token });
@@ -115,7 +138,49 @@ async function askPhone(request) {
       return reply;
     }
   }
-  throw new Error("Your iPhone didn't answer in time. Try again, then open Last1 Wallet and go to Me > Computers > Check login requests.");
+  throw new Error("Your iPhone didn't answer in time. Try again, then open Last1 Wallet and go to Me > Computers > Check login requests."
+    + (NEEDS_NEW_WALLET.has(request.type) ? " If nothing is there, update Last1 Wallet." : ""));
+}
+
+// Older wallets don't know these requests and never show them.
+const NEEDS_NEW_WALLET = new Set(["code", "profile", "relay", "list"]);
+
+const DECLINED = { ok: false, message: "Declined on your iPhone." };
+
+// ---- The list of accounts ---------------------------------------------------
+
+/** Sites, usernames and relay addresses, once the person has sent them here. */
+async function savedList() {
+  const { list } = await local.get("list");
+  return list || null;
+}
+
+let syncing = null;
+
+/** Asks the phone for the list. It never holds a password. */
+function syncList() {
+  syncing ||= (async () => {
+    const before = await pairing();
+    await session.set({ sync: { state: "waiting", at: Date.now() } });
+    try {
+      const reply = await askPhone({ type: "list" });
+      if (reply.status !== "approved") throw new Error(DECLINED.message);
+      if ((await pairing())?.token !== before?.token) throw new Error("This browser was paired again. Try once more.");
+      await local.set({ list: { ...cleanList(reply), at: Date.now() } });
+      await session.remove("sync");
+    } catch (error) {
+      await session.set({ sync: { state: "failed", message: error?.message || "Your iPhone couldn't be asked." } });
+    } finally {
+      syncing = null;
+    }
+  })();
+  return syncing;
+}
+
+/** Keeps the list right after a fill or save, without asking the phone again. */
+async function noteLogin(host, username) {
+  const list = await savedList();
+  if (list) await local.set({ list: withLogin(list, host, username) });
 }
 
 // ---- Content script requests ----------------------------------------------
@@ -146,20 +211,55 @@ async function handle(message, sender) {
   switch (action) {
     case "logins": {
       if (!(await pairing())) return { ok: false, message: "Pair Chrome with Last1 Wallet first: click the Last1 icon in the toolbar." };
-      return { ok: true, logins: [{ id: "phone", username: "Ask my iPhone for this site's login", site: host }] };
+      const known = loginsFor(await savedList(), host);
+      return {
+        ok: true,
+        logins: [
+          ...known.map((login) => ({ id: `phone:${login.username}`, username: login.username, site: login.site })),
+          { id: "phone", username: known.length ? "Another login on my iPhone" : "Ask my iPhone for this site's login", site: host },
+        ],
+      };
     }
     case "password": {
-      const reply = await askPhone({ type: "fill", host });
+      const picked = typeof message.id === "string" && message.id.startsWith("phone:") ? { username: message.id.slice(6, 262) } : {};
+      const reply = await askPhone({ type: "fill", host, ...picked });
       if (reply.status !== "approved" || typeof reply.password !== "string") {
-        return { ok: false, message: reply.status === "none" ? "No login is saved for this site in Last1 Wallet." : "Declined on your iPhone." };
+        return { ok: false, message: reply.status === "none" ? "No login is saved for this site in Last1 Wallet." : DECLINED.message };
       }
       await rememberFilled(host, reply.username || "", reply.password);
+      await noteLogin(host, reply.username || "");
       return { ok: true, username: reply.username || "", password: reply.password };
     }
-    case "profile":
-      return { ok: false, message: "Filling your details works in Safari on iPhone. In Chrome, Last1 fills logins." };
-    case "aliases":
-      return { ok: true, aliases: [] };
+    case "profile": {
+      const reply = await askPhone({ type: "profile", host });
+      if (reply.status === "none") return { ok: false, message: "Add your details in Last1 Wallet first: Me > AutoFill profile." };
+      if (reply.status !== "approved" || !Array.isArray(reply.profiles)) return DECLINED;
+      return { ok: true, profiles: reply.profiles };
+    }
+    case "code": {
+      const reply = await askPhone({ type: "code", host });
+      if (reply.status === "none") return { ok: false, message: "No two-factor code is saved for this site in Last1 Wallet." };
+      if (reply.status !== "approved" || typeof reply.code !== "string" || !/^\d{4,10}$/.test(reply.code)) return DECLINED;
+      return { ok: true, code: reply.code };
+    }
+    case "hasCode": {
+      if (!(await pairing())) return { ok: true, hasCode: false };
+      const list = await savedList();
+      return { ok: true, hasCode: !list || hasCodeFor(list, host) };
+    }
+    case "aliases": {
+      const list = await savedList();
+      const aliases = (list?.relays || []).filter((relay) => relay.on);
+      return { ok: true, aliases, canCreate: Boolean(await pairing()) };
+    }
+    case "newAlias": {
+      const reply = await askPhone({ type: "relay", host });
+      if (reply.status !== "approved" || typeof reply.address !== "string" || !reply.address.includes("@")) return DECLINED;
+      const list = await savedList();
+      const relay = { address: reply.address, title: normalHost(host), site: normalHost(host), on: true };
+      if (list) await local.set({ list: { ...list, relays: [relay, ...list.relays] } });
+      return { ok: true, address: reply.address };
+    }
     case "generate":
       return { ok: true, password: strongPassword() };
     case "exists": {
@@ -175,6 +275,7 @@ async function handle(message, sender) {
       const reply = await askPhone({ type: "save", host, username, password });
       if (reply.status !== "saved") return { ok: false, message: "Not saved. It was declined on your iPhone." };
       await rememberFilled(host, username, password);
+      await noteLogin(host, username);
       return { ok: true, state: "saved" };
     }
     case "identifier": {
@@ -197,11 +298,13 @@ async function handle(message, sender) {
       const k = `pending:${sender.tab.id}`;
       const saved = (await session.get(k))[k];
       await session.remove(k);
+      // The offer has the username now, so the first step isn't needed again.
+      if (saved) await session.remove(`identifier:${sender.tab.id}`);
       if (!saved || saved.host !== host || Date.now() - saved.at > PENDING_MS) return { ok: true, login: null };
       return { ok: true, login: { username: saved.username, password: saved.password } };
     }
     case "forget":
-      await session.remove(`pending:${sender.tab.id}`);
+      await session.remove([`pending:${sender.tab.id}`, `identifier:${sender.tab.id}`]);
       return { ok: true };
     default:
       return { ok: false, code: "action", message: "Unknown request." };
@@ -219,6 +322,18 @@ async function handleOwn(message) {
       return { ok: true, ...(await startPairing(message.name)) };
     case "checkPairing":
       return { ok: true, ...(await checkPairing()) };
+    case "syncList":
+      // The popup may close while the person picks up their phone.
+      syncList();
+      return { ok: true };
+    case "checkNotices":
+      await checkNotices(readNotices);
+      return { ok: true };
+    case "dismissNotice":
+      await dismissNotice(String(message.id || ""));
+      return { ok: true };
+    case "generate":
+      return { ok: true, password: strongPassword() };
     case "unpair":
       await unpair();
       return { ok: true };
@@ -238,5 +353,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => session.remove([`pending:${tabId}`, `identifier:${tabId}`]));
 
+watchNotices(readNotices);
+
 // Content scripts read the session area too in Chrome unless told not to.
 session.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+// The local area holds the pairing key and the list of accounts.
+local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });

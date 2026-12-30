@@ -18,17 +18,22 @@ function fakeBrowser({ filled, made, phone }) {
   const saved = [];
   let pending = null;
   let identifier = "";
+  globalThis.last1ViaPhone = phone; // Chrome's shim.js sets this.
   globalThis.__asked = asked;
   globalThis.__saved = saved;
   globalThis.browser = {
     runtime: {
+      onMessage: { addListener() {} },
       sendMessage: async (message) => {
         asked.push(message.action);
         switch (message.action) {
           case "logins": return { ok: true, logins: [{ id: "L1", username: "me@example.com", site: "shop.example" }] };
           case "password": return { ok: true, username: "me@example.com", password: filled };
           case "profile": return { ok: true, profiles: [{ id: "P", name: "Personal", fields: { givenName: "Ana", familyName: "Lee", email: "ana@example.com", phone: "5551234" } }] };
-          case "aliases": return { ok: true, aliases: [{ address: "k7f2q9x3bc@last1mail.com", title: "shop.example" }] };
+          case "aliases": return { ok: true, aliases: [{ address: "k7f2q9x3bc@last1mail.com", title: "shop.example" }], canCreate: phone };
+          case "newAlias": return { ok: true, address: "new1@last1mail.com" };
+          case "hasCode": return { ok: true, hasCode: phone };
+          case "code": return { ok: true, code: "042917" };
           case "generate": return { ok: true, password: made };
           case "exists": return { ok: true, state: "new", phone };
           case "save":
@@ -101,6 +106,31 @@ test("no button on a search field", async ({ page }) => {
   await open(page, LOGIN);
   await page.click("input[name=q]");
   await expect(button(page)).toHaveCount(0);
+});
+
+test("Safari: no two-factor button and no new relay addresses, which need the iPhone app", async ({ page }) => {
+  await open(page, `<input id="code" autocomplete="one-time-code">${SIGNUP}`);
+  await page.click("#code");
+  await expect(button(page)).toHaveCount(0);
+  await page.click("#email");
+  await button(page).click();
+  await expect(menuItem(page, "k7f2q9x3bc@last1mail.com")).toBeVisible();
+  await expect(menuItem(page, "Make a new address")).toHaveCount(0);
+});
+
+test("Chrome: makes a relay address, and fills a code split over six boxes", async ({ page }) => {
+  const boxes = `<input id="d0" autocomplete="one-time-code" maxlength="1">${`<input class="d" maxlength="1">`.repeat(5)}`;
+  await open(page, `<form id="codes">${boxes}</form><input id="cvv" name="security_code">${SIGNUP}`, { phone: true });
+  await page.click("#email");
+  await button(page).click();
+  await menuItem(page, "Make a new address").click();
+  await expect(page.locator("#email")).toHaveValue("new1@last1mail.com");
+  await page.click("#cvv");
+  await expect(button(page)).toHaveCount(0);
+  await page.click("#d0");
+  await button(page).click();
+  await menuItem(page, "two-factor code").click();
+  await expect.poll(() => page.$$eval("#codes input", (all) => all.map((box) => box.value).join(""))).toBe("042917");
 });
 
 test("signup: fills details, a relay address and a strong password", async ({ page }) => {
