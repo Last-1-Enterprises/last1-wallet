@@ -461,26 +461,39 @@ final class DesktopCenter: NSObject, ObservableObject {
     }
 }
 
+/// These use completion handlers on purpose. Swift calls the handler of an
+/// `async` version from a background thread, and iOS stops the app for that
+/// when the person taps a notification.
 extension DesktopCenter: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        // An alert about a room shows as a banner. Tapping it opens the room.
-        if RoomAlert(userInfo: notification.request.content.userInfo) != nil { return [.banner, .sound] }
-        await MainActor.run { DesktopCenter.shared.showRequests = true }
-        return []
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let isRoom = RoomAlert(userInfo: notification.request.content.userInfo) != nil
+        nonisolated(unsafe) let done = completionHandler
+        Task { @MainActor in
+            // An alert about a room shows as a banner. Tapping it opens the room.
+            if !isRoom { DesktopCenter.shared.showRequests = true }
+            done(isRoom ? [.banner, .sound] : [])
+        }
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        if let alert = RoomAlert(userInfo: response.notification.request.content.userInfo) {
-            await MainActor.run { if let link = alert.link { RoomsModel.shared.link = link } }
-            return
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let alert = RoomAlert(userInfo: response.notification.request.content.userInfo)
+        nonisolated(unsafe) let done = completionHandler
+        Task { @MainActor in
+            if let alert {
+                if let link = alert.link { RoomsModel.shared.link = link }
+            } else {
+                DesktopCenter.shared.showRequests = true
+            }
+            done()
         }
-        await MainActor.run { DesktopCenter.shared.showRequests = true }
     }
 }
 

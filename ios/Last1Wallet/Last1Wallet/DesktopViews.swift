@@ -220,7 +220,6 @@ struct DesktopRequestsSheet: View {
             for account in pairedAccounts {
                 let client = DesktopClient(account: account, store: model.passkeyStore, context: context)
                 await DesktopCenter.shared.sendPushTokenIfNeeded(client, account: account)
-                await RoomAccess.shared.refreshIfDue(account, store: model.passkeyStore, context: context)
                 for pending in try await client.pending() {
                     // A request that can't be opened with this phone's key, or
                     // is too old, is never shown.
@@ -231,6 +230,7 @@ struct DesktopRequestsSheet: View {
             }
             requests = found
             message = nil
+            await RoomAccess.shared.refreshIfDue(model.last1Accounts, store: model.passkeyStore, context: context)
         } catch {
             message = passkeyFlowMessage(error, fallback: "Last1 ID could not be reached.")
         }
@@ -291,7 +291,7 @@ struct DesktopRequestsSheet: View {
             answered[request.id] = delivered
                 ? (status == "approved" ? "Sent to \(request.computer)." : status == "saved" ? "Saved." : "Answered.")
                 : request.kind == .relay && status == "approved"
-                    ? "The address was made, but the computer stopped waiting. It's on the Relay tab."
+                    ? "The address was made, but the computer stopped waiting. It's on the Logins tab, under Emails."
                     : "That request expired. Try again on the computer."
             message = nil
         } catch {

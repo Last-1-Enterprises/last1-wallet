@@ -61,7 +61,6 @@ struct AccountSections: View {
             }
             .listRowBackground(BrandColor.card)
         }
-        RoomsSection(model: model)
         Section {
             Button(role: .destructive) {
                 confirmDeleteAccount = true

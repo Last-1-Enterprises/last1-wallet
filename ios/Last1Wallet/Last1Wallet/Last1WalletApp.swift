@@ -13,7 +13,9 @@ struct Last1WalletApp: App {
         let model = WalletModel()
         _model = StateObject(wrappedValue: model)
         StatusRefreshCoordinator.shared.model = model
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: StatusRefreshTask.identifier, using: nil) { task in
+        // iOS calls this on a background queue. Without @Sendable the closure would
+        // belong to the main thread, like this init, and the app would stop there.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: StatusRefreshTask.identifier, using: nil) { @Sendable task in
             StatusRefreshCoordinator.shared.start(task)
         }
     }
