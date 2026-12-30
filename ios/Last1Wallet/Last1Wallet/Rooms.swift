@@ -92,6 +92,9 @@ struct RoomBook: Codable, Equatable, Sendable {
     var rooms: [RoomCopy] = []
     var approvals: [RoomApprovalEntry] = []
     var people: [RoomPerson] = []
+    /// What rooms are for, to pick from. Nil until the person changes the list,
+    /// so a ready-made one they deleted stays deleted.
+    var savedPurposes: [String]?
     /// Names this iPhone in the list of phones that get alerts.
     var deviceID = UUID()
     /// The account and push token last given to Last1 ID.
@@ -109,6 +112,29 @@ struct RoomBook: Codable, Equatable, Sendable {
     mutating func remember(_ approval: RoomApprovalEntry) {
         approvals.removeAll { $0.proposal == approval.proposal }
         approvals.insert(approval, at: 0)
+    }
+
+    static let readyPurposes = [
+        "Find a time to meet", "Agree on a date for a call", "Share a project update", "Get a quote", "Go over a document",
+    ]
+
+    var purposes: [String] { savedPurposes ?? Self.readyPurposes }
+
+    /// Adds one at the top. The same words, in any case, are kept once.
+    mutating func addPurpose(_ typed: String) {
+        let text = RoomText.normalized(typed)
+        guard !text.isEmpty, text.count <= RoomTerms.maxPurposeLength else { return }
+        savedPurposes = [text] + purposes.filter { $0.caseInsensitiveCompare(text) != .orderedSame }
+    }
+
+    mutating func removePurposes(at offsets: IndexSet) {
+        savedPurposes = purposes.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+    }
+
+    /// Puts the ready-made ones back after the person's own.
+    mutating func restoreReadyPurposes() {
+        let own = purposes
+        savedPurposes = own + Self.readyPurposes.filter { !own.contains($0) }
     }
 
     /// Drops rooms and approvals after a year.

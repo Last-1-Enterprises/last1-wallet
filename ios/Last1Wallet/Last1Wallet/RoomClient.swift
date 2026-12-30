@@ -116,6 +116,10 @@ struct RoomClient: RoomService {
         if (200..<300).contains(status) { return data }
         struct Problem: Decodable { var error: String, message: String }
         guard status < 500, let problem = try? JSONDecoder().decode(Problem.self, from: data) else { throw Unreachable() }
+        // Only the list is asked for without anything else that could be wrong.
+        if method == "GET", problem.error == "bad_signature" {
+            throw WalletError(code: Self.refused, message: "Parley doesn't know this iPhone yet. Share its keys once, under Room keys.")
+        }
         throw WalletError(code: Self.refused, message: problem.message)
     }
 

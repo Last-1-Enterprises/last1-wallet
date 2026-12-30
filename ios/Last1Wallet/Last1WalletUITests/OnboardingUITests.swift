@@ -446,7 +446,9 @@ final class BrandScreenshotUITests: XCTestCase {
         XCTAssertTrue(element(app, "passwords.importCSV").waitForExistence(timeout: 5))
         if style == "light" { try addCodeFromTheAddMenu(app) }
 
-        openTab(app, "Relay")
+        // Rooms only shows for accounts that may use them.
+        XCTAssertFalse(app.tabBars.buttons["Rooms"].exists)
+        app.buttons["Emails"].tap()
         XCTAssertTrue(element(app, "relay.signIn").waitForExistence(timeout: 5))
 
         openTab(app, "ID")
@@ -566,7 +568,7 @@ private func openVerify(_ app: XCUIApplication) {
     verify.tap()
 }
 
-/// The tab bar sits at the bottom of the open wallet: ID, Logins, Relay, Me.
+/// The tab bar sits at the bottom of the open wallet: ID, Logins, Accounts, Me.
 private func openTab(_ app: XCUIApplication, _ title: String) {
     let tab = app.tabBars.buttons[title]
     XCTAssertTrue(tab.waitForExistence(timeout: 5), title)

@@ -74,18 +74,29 @@ final class RoomAccess: ObservableObject {
         defaults.set(allowed.sorted(), forKey: Self.allowedKey)
     }
 
-    /// Asks at most twice a day, and only while a screen that just used Face ID
-    /// for a signed request is open, so rooms never cause an extra prompt.
-    func refreshIfDue(_ account: Last1Account, store: PasskeyStore, context: LAContext, now: Date = Date()) async {
+    /// After a yes, twice a day is enough. After a no, a person who was just
+    /// allowed should not have to wait half a day.
+    static func isDue(last: Double?, allowed: Bool, now: Date) -> Bool {
+        guard let last else { return true }
+        return now.timeIntervalSince1970 - last >= (allowed ? 12 * 3_600 : 10 * 60)
+    }
+
+    /// Asks for every signed-in account, and only while a screen that just used
+    /// Face ID for a signed request is open, so rooms never cause an extra prompt.
+    func refreshIfDue(_ accounts: [Last1Account], store: PasskeyStore, context: LAContext, now: Date = Date()) async {
         #if DEBUG
         if DebugDemoData.isOn { return }
         #endif
-        var checked = defaults.dictionary(forKey: Self.checkedKey) as? [String: Double] ?? [:]
-        if let last = checked[account.identityId], now.timeIntervalSince1970 - last < 12 * 3_600 { return }
-        guard let features = try? await WalletDevicesClient(account: account, store: store, context: context).features() else { return }
-        set(account.identityId, allowed: features.contains(Self.feature))
-        checked[account.identityId] = now.timeIntervalSince1970
-        defaults.set(checked, forKey: Self.checkedKey)
+        for account in accounts {
+            let last = (defaults.dictionary(forKey: Self.checkedKey) as? [String: Double])?[account.identityId]
+            guard Self.isDue(last: last, allowed: allowed.contains(account.identityId), now: now),
+                  let features = try? await WalletDevicesClient(account: account, store: store, context: context).features() else { continue }
+            set(account.identityId, allowed: features.contains(Self.feature))
+            // Read again: another screen may have asked while this one waited.
+            var checked = defaults.dictionary(forKey: Self.checkedKey) as? [String: Double] ?? [:]
+            checked[account.identityId] = now.timeIntervalSince1970
+            defaults.set(checked, forKey: Self.checkedKey)
+        }
     }
 
     func forget() {
@@ -209,6 +220,19 @@ struct RoomKeysView: View {
     var body: some View {
         List {
             if rooms.hasKeys {
+                Section {
+                    Text("Parley has to know this iPhone before you can open a room. Send both keys to the person who sets up Parley for you. You do this once for each iPhone.")
+                        .font(BrandFont.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let text = sharedText {
+                        ShareLink(item: text) { Label("Share both keys", systemImage: "square.and.arrow.up") }
+                            .accessibilityIdentifier("rooms.keys.share")
+                    }
+                } footer: {
+                    Text("These are the public halves, so they are safe to send. The secret halves never leave this iPhone. Your guests don't need them.")
+                        .font(BrandFont.footnote)
+                }
+                .brandRow()
                 key(.approval, title: "Approval key", icon: "faceid",
                     text: "Needs Face ID or your passcode every time. It approves messages, and opens and extends rooms.")
                 key(.reading, title: "Reading key", icon: "eye",
@@ -233,6 +257,14 @@ struct RoomKeysView: View {
         .task { rooms.load() }
     }
 
+    /// Both public keys with their fingerprints, as one text.
+    private var sharedText: String? {
+        let parts = [(RoomKeyRole.approval, "Approval key"), (.reading, "Reading key")].compactMap { role, title in
+            rooms.publicKeys[role].map { "\(title)\n\(RoomKeyStore.fingerprint(role, publicKey: $0))\n\($0.base64URL)" }
+        }
+        return parts.count == RoomKeyRole.allCases.count ? parts.joined(separator: "\n\n") : nil
+    }
+
     @ViewBuilder
     private func key(_ role: RoomKeyRole, title: String, icon: String, text: String) -> some View {
         if let publicKey = rooms.publicKeys[role] {
@@ -248,7 +280,6 @@ struct RoomKeysView: View {
                     // Read out one character at a time.
                     .accessibilityLabel(Text(fingerprint).speechSpellsOutCharacters())
                     .accessibilityIdentifier("rooms.keys.\(role.rawValue)")
-                ShareLink("Share the public key", item: "\(title)\n\(fingerprint)\n\(publicKey.base64URL)")
             } footer: {
                 Text(text).font(BrandFont.footnote)
             }

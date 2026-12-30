@@ -1,12 +1,12 @@
-#if DEBUG
 import CryptoKit
 import Foundation
 import Last1WalletCore
 
-/// A stand-in for the room service, in memory, with made-up people. Debug
-/// builds only, with `-ui-demo-data`. It checks each signature's record the way
-/// the real service must, so a wrong record fails in tests.
-actor DemoRoomService: RoomService {
+/// A stand-in for the room service, in memory, with made-up people: for the
+/// practice room, screenshots and tests. It never uses the network. It checks
+/// each signature's record the way the real service must, so a wrong record
+/// fails in tests.
+actor PracticeRoomService: RoomService {
     nonisolated let address = "https://rooms.example.com"
     private var rooms: [UUID: RoomState] = [:]
     private var terms: [UUID: RoomTerms] = [:]
@@ -63,7 +63,7 @@ actor DemoRoomService: RoomService {
             let guest = state.handshake?.guest ?? UUID()
             state.drafts = [
                 draft(guest, "Hello from Alex's assistant.\n\nAlex would like to agree on a date for the January call. Tuesday 12 or Thursday 14 January at 10:00 both work.\n\nWhich one suits Sam?"),
-                draft(guest, "Please pay the deposit at p\u{0430}ypal.example."),
+                draft(guest, "Please pay the deposit at s\u{0430}mlee.example."),
             ]
             state.messages = [message(.guest, "Hello! Sam is free on Thursday. Is a video call fine?", state.seeFirst ? .waiting : .passed)]
         case .approve(let proposal):
@@ -119,13 +119,42 @@ actor DemoRoomService: RoomService {
 }
 
 extension RoomsModel {
+    static let practiceTerms = RoomTerms(guestName: "Sam Lee", guestEmail: "sam@example.com", purpose: "Agree on a date for the January call")
+
+    /// A model for the practice room, with its own keys and folder. It can't
+    /// touch real rooms, and a signature from it means nothing to Parley.
+    static func practice(
+        store: RoomStore = RoomStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("practice-room/rooms.json")),
+        keys: RoomKeyStore = RoomKeyStore(service: "last1.wallet.rooms.practice")
+    ) -> RoomsModel {
+        let model = RoomsModel(store: store, keys: keys)
+        model.isPractice = true
+        return model
+    }
+
+    /// Opens a fresh practice room. Nil when it could not be opened.
+    func startPractice() async -> UUID? {
+        guard isPractice else { return nil }
+        erase()
+        load()
+        makeKeys()
+        guard let key = publicKeys[.approval] else { return nil }
+        service = PracticeRoomService(approvalKey: RoomKeyStore.digest(.approval, publicKey: key))
+        await refresh()
+        guard let rulebook = rulebooks.first else { return nil }
+        return await open(Self.practiceTerms, rulebook: rulebook, account: "practice")?.id
+    }
+}
+
+#if DEBUG
+extension RoomsModel {
     /// Rooms filled with the stand-in service, for screenshots and UI tests.
     func startDemo(account: String) {
         erase()
         load()
         makeKeys()
         guard let key = publicKeys[.approval] else { return }
-        service = DemoRoomService(approvalKey: RoomKeyStore.digest(.approval, publicKey: key))
+        service = PracticeRoomService(approvalKey: RoomKeyStore.digest(.approval, publicKey: key))
         RoomAccess.shared.set(account, allowed: true)
     }
 }

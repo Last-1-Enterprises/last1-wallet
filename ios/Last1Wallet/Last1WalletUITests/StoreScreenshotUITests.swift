@@ -38,7 +38,7 @@ final class StoreScreenshotUITests: XCTestCase {
         settle()
         try saveShot("03-logins")
 
-        openTab(app, "Relay")
+        app.buttons["Emails"].tap()
         XCTAssertTrue(element(app, "relay.row").firstMatch.waitForExistence(timeout: 10))
         settle()
         try saveShot("05-relay")
@@ -92,7 +92,7 @@ final class StoreScreenshotUITests: XCTestCase {
         settle()
         try saveShot("03-logins-dark")
 
-        openTab(app, "Relay")
+        app.buttons["Emails"].tap()
         XCTAssertTrue(element(app, "relay.row").firstMatch.waitForExistence(timeout: 10))
         settle()
         try saveShot("05-relay-dark")

@@ -25,7 +25,7 @@ final class RoomsTests: XCTestCase {
         model.load()
         model.makeKeys()
         let key = try XCTUnwrap(model.publicKeys[.approval])
-        model.service = DemoRoomService(approvalKey: RoomKeyStore.digest(.approval, publicKey: key))
+        model.service = PracticeRoomService(approvalKey: RoomKeyStore.digest(.approval, publicKey: key))
         return model
     }
 
@@ -67,7 +67,7 @@ final class RoomsTests: XCTestCase {
             XCTAssertTrue(done, "\(action) \(model.message ?? "")")
         }
         XCTAssertTrue(try XCTUnwrap(model.copy(room)).hasEnded())
-        let kinds = await (model.service as? DemoRoomService)?.signedKinds
+        let kinds = await (model.service as? PracticeRoomService)?.signedKinds
         XCTAssertEqual(kinds, [.open, .handshake, .approval, .seeFirstOff])
 
         // The saved book holds no message text.
@@ -282,6 +282,30 @@ final class RoomsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: store.url), Data("broken".utf8))
     }
 
+    func testPurposesCanBeAddedDeletedAndBroughtBack() throws {
+        var book = RoomBook()
+        XCTAssertEqual(book.purposes, RoomBook.readyPurposes)
+        book.addPurpose("  Pick a venue ")
+        book.addPurpose("pick a venue")
+        book.addPurpose("   ")
+        XCTAssertEqual(book.purposes, ["pick a venue"] + RoomBook.readyPurposes)
+        book.removePurposes(at: IndexSet(1...RoomBook.readyPurposes.count))
+        XCTAssertEqual(book.purposes, ["pick a venue"])
+        // A deleted ready-made one stays deleted after saving.
+        let store = RoomStore(url: folder.appendingPathComponent("rooms/rooms.json"))
+        try store.save(book)
+        XCTAssertEqual(try store.load().purposes, ["pick a venue"])
+        book.removePurposes(at: [0])
+        XCTAssertEqual(book.purposes, [])
+        book.restoreReadyPurposes()
+        XCTAssertEqual(book.purposes, RoomBook.readyPurposes)
+        // A book saved before the list existed still opens.
+        var older = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(RoomBook())) as? [String: Any])
+        older["savedPurposes"] = nil
+        let read = try JSONDecoder().decode(RoomBook.self, from: JSONSerialization.data(withJSONObject: older))
+        XCTAssertEqual(read.purposes, RoomBook.readyPurposes)
+    }
+
     func testRoomsShowOnlyForAllowedAccounts() throws {
         let name = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
@@ -293,6 +317,37 @@ final class RoomsTests: XCTestCase {
         XCTAssertEqual(RoomAccess(defaults: defaults).account(in: [account]), account)
         access.set("one", allowed: false)
         XCTAssertNil(RoomAccess(defaults: defaults).account(in: [account]))
+    }
+
+    func testThePracticeRoomStartsOverAndLeavesRealRoomsAlone() async throws {
+        let real = try model()
+        let kept = try await openRoom(real)
+        let practice = RoomsModel.practice(
+            store: RoomStore(url: folder.appendingPathComponent("practice/rooms.json")),
+            keys: RoomKeyStore(service: "last1.wallet.rooms.test.practice.\(UUID().uuidString)")
+        )
+        let started = await practice.startPractice()
+        let first = try XCTUnwrap(started, practice.message ?? "")
+        XCTAssertNotEqual(practice.publicKeys[.approval], real.publicKeys[.approval])
+        let again = await practice.startPractice()
+        XCTAssertNotEqual(try XCTUnwrap(again), first)
+        XCTAssertEqual(practice.book.rooms.count, 1)
+        practice.erase()
+        XCTAssertEqual(try real.store.load().rooms.map(\.id), [kept])
+        XCTAssertNotNil(try real.keys.publicKey(.approval))
+        let refused = await real.startPractice()
+        XCTAssertNil(refused)
+        XCTAssertEqual(real.book.rooms.map(\.id), [kept])
+    }
+
+    func testAnAccountWithoutRoomsIsAskedAboutAgainSoon() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let ago = { (seconds: Double) in now.timeIntervalSince1970 - seconds }
+        XCTAssertTrue(RoomAccess.isDue(last: nil, allowed: false, now: now))
+        XCTAssertFalse(RoomAccess.isDue(last: ago(5 * 60), allowed: false, now: now))
+        XCTAssertTrue(RoomAccess.isDue(last: ago(10 * 60), allowed: false, now: now))
+        XCTAssertFalse(RoomAccess.isDue(last: ago(3_600), allowed: true, now: now))
+        XCTAssertTrue(RoomAccess.isDue(last: ago(12 * 3_600), allowed: true, now: now))
     }
 
     func testMarkedTextKeepsEveryCharacter() {
