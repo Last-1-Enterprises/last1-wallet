@@ -48,8 +48,8 @@ actor DemoRoomService: RoomService {
         }
         if action.needsApproval != (signed != nil) { throw WalletError(code: "room", message: "That needs the approval key.") }
         switch action {
-        case .wordsMatch(let match):
-            guard match else { throw WalletError(code: "room", message: "Your assistant may be connected to another account. Try the words again.") }
+        case .words(let words, let match):
+            guard match, words == state.assistantWords else { throw WalletError(code: "room", message: "Your assistant may be connected to another account. Try the words again.") }
             state.assistantWords = nil
             state.checks = state.checks.map { RoomCheck(title: $0.title, done: true) }
             let now = Int(Date().timeIntervalSince1970)
@@ -107,7 +107,10 @@ actor DemoRoomService: RoomService {
     }
 
     private func draft(_ guest: UUID, _ text: String) -> RoomDraft {
-        RoomDraft(id: UUID(), recipient: guest, text: text, salt: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), rulebook: Self.rules.digest)
+        RoomDraft(
+            id: UUID(), recipient: guest, text: text, salt: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), rulebook: Self.rules.digest,
+            reason: "You asked me to arrange this.", labels: text.contains("pay") ? ["Budget, fees or prices."] : []
+        )
     }
 
     private func message(_ side: RoomMessage.Side, _ text: String, _ handling: RoomMessage.Handling) -> RoomMessage {

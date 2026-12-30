@@ -46,6 +46,11 @@ struct RoomCopy: Codable, Equatable, Identifiable, Sendable {
         let latest = Int(now.timeIntervalSince1970) + 300
         let times = [handshake.emailVerifiedAt, handshake.yourAssistant.wordsMatchedAt, handshake.guestAssistant.wordsMatchedAt]
         if times.contains(where: { $0 <= 0 || $0 > latest }) { return "A check has no valid time." }
+        // You judge these by eye, so nothing in them may look like something else.
+        let shown = [handshake.yourAssistant, handshake.guestAssistant].flatMap { [$0.client, $0.returnAddress] }
+        if shown.contains(where: { $0.utf8.contains { !(0x21...0x7E).contains($0) } }) {
+            return "An assistant's app or return address has characters that could mislead you."
+        }
         if (try? handshake.bytes()) == nil { return "The room did not say which assistants are connected." }
         return nil
     }
@@ -158,6 +163,10 @@ struct RoomDraft: Equatable, Hashable, Identifiable, Sendable {
     var salt: Data
     /// SHA-256 of the rules the text was checked against.
     var rulebook: Data
+    /// Why your assistant wants to send it, in its own words.
+    var reason = ""
+    /// What the rules ask you to look at.
+    var labels: [String] = []
 }
 
 struct RoomMessage: Equatable, Identifiable, Sendable {
@@ -227,7 +236,8 @@ enum RoomAction: Equatable, Sendable {
     case refuse(proposal: UUID, note: String)
     case pass(message: UUID)
     case keep(message: UUID)
-    case wordsMatch(Bool)
+    /// The two words on the screen, and whether your assistant said them.
+    case words([String], match: Bool)
     case confirmHandshake
     case extend(endsAt: Int)
     case resume(delivered: Int)
@@ -238,7 +248,7 @@ enum RoomAction: Equatable, Sendable {
     var needsApproval: Bool {
         switch self {
         case .approve, .confirmHandshake, .extend, .resume, .guestEmail, .seeFirst(false): true
-        case .refuse, .pass, .keep, .wordsMatch, .seeFirst(true), .close: false
+        case .refuse, .pass, .keep, .words, .seeFirst(true), .close: false
         }
     }
 }

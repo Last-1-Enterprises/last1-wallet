@@ -43,7 +43,7 @@ final class RoomsTests: XCTestCase {
         // The checks can't be finished before the words match.
         var done = await model.perform(.confirmHandshake, room: room)
         XCTAssertFalse(done)
-        done = await model.perform(.wordsMatch(true), room: room)
+        done = await model.perform(.words(["amber", "river"], match: true), room: room)
         XCTAssertTrue(done, model.message ?? "")
         done = await model.perform(.confirmHandshake, room: room)
         XCTAssertTrue(done, model.message ?? "")
@@ -79,7 +79,7 @@ final class RoomsTests: XCTestCase {
     func testAChangedConnectionStopsApprovals() async throws {
         let model = try model()
         let room = try await openRoom(model)
-        await model.perform(.wordsMatch(true), room: room)
+        await model.perform(.words(["amber", "river"], match: true), room: room)
         await model.perform(.confirmHandshake, room: room)
         let copy = try XCTUnwrap(model.copy(room))
         var state = try XCTUnwrap(model.states[room])
@@ -118,6 +118,9 @@ final class RoomsTests: XCTestCase {
             { $0.guestAssistant.wordsMatchedAt = 0 },
             { $0.emailVerifiedAt = at + 86_400 },
             { $0.yourAssistant.returnAddress = "http://a.example" },
+            { $0.guestAssistant.returnAddress = "https://a.example/\u{202E}bc" },
+            { $0.guestAssistant.returnAddress = "https://\u{0430}.example/cb" },
+            { $0.yourAssistant.client = "c\u{200B}" },
             { $0.approvalKey = Data(repeating: 2, count: 32) },
         ]
         for (index, change) in changes.enumerated() {
@@ -148,6 +151,102 @@ final class RoomsTests: XCTestCase {
         XCTAssertTrue(try valid(read, reading))
         keys.deleteAll()
         XCTAssertNil(try keys.publicKey(.approval))
+    }
+
+    /// One room as the service writes it, and one call as the wallet signs it.
+    func testTheClientSignsEachCallAndReadsTheAnswer() async throws {
+        let reading = try keys.ensureKey(.reading)
+        let approval = try keys.ensureKey(.approval)
+        let room = UUID(), draft = UUID(), request = UUID()
+        let id = room.uuidString.lowercased()
+        let answer = """
+        {"room":"\(id)","ends_at":1800000000,"ended":false,"see_first":false,"paused":"Paused here.","needs_continue":true,"delivered":3,
+         "invitation":"http://not-secure.example/join","assistant_words":null,"checks":[{"title":"Your side: Words matched","done":true}],
+         "handshake":{"room":"\(id)","approval_fingerprint":"\(String(repeating: "0a", count: 32))","guest":"\(id)","guest_name":"Sam Lee",
+          "guest_email":"sam@example.com","email_verified_at":1,"your_client":"a","your_return_address":"https://a.example/cb","your_words_matched_at":2,
+          "guest_client":"b","guest_return_address":"https://b.example/cb","guest_words_matched_at":3},
+         "drafts":[{"id":"\(draft.uuidString.lowercased())","recipient":"\(id)","text":"Hello","salt":"\(Data(repeating: 255, count: 32).base64URL)",
+          "rulebook":"\(String(repeating: "ff", count: 32))","reason":"To say hello","labels":["Look at this."],"at":1}],
+         "messages":[{"id":"\(id)","side":"someone new","text":"Hi","sent_at":5,"handling":"something new"}],"history":[]}
+        """
+        let service = "https://rooms.example.com"
+        let client = RoomClient(address: service, keys: keys) { call in
+            func header(_ name: String) -> String { call.value(forHTTPHeaderField: "room-\(name)") ?? "" }
+            let body = call.httpBody ?? Data()
+            let record = try RoomRecord.request(
+                service: service, method: call.httpMethod ?? "", path: call.url?.path ?? "", body: body,
+                request: try XCTUnwrap(UUID(uuidString: header("request"))), signedAt: try XCTUnwrap(Int(header("signed-at")))
+            )
+            let signature = try XCTUnwrap(Data(base64URL: header("signature")))
+            XCTAssertTrue(try MLDSA65.PublicKey(rawRepresentation: reading).isValidSignature(signature, for: record.bytes))
+            XCTAssertEqual(header("key"), RoomKeyStore.digest(.reading, publicKey: reading).map { String(format: "%02x", $0) }.joined())
+            XCTAssertEqual(call.url?.path, "/wallet/rooms/\(id)/actions")
+            let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertEqual(sent["action"] as? String, "resume")
+            let signed = try XCTUnwrap(sent["approval"] as? [String: Any])
+            XCTAssertEqual(signed["request"] as? String, request.uuidString.lowercased())
+            XCTAssertEqual(signed["signed_at"] as? Int, 1_700_000_000)
+            XCTAssertEqual(signed["expires_at"] as? Int, 1_700_000_120)
+            return (Data(answer.utf8), 200)
+        }
+        let record = try RoomRecord.resume(service: service, room: room, request: request, delivered: 3, signedAt: 1_700_000_000)
+        let signed = SignedRoomRecord(record: record, signature: try keys.sign(record, reason: "Test"))
+        let state = try await client.perform(.resume(delivered: 3), room: room, signed: signed)
+        XCTAssertEqual(state.handshake?.approvalKey, Data(repeating: 10, count: 32))
+        XCTAssertEqual(state.handshake?.guestAssistant.wordsMatchedAt, 3)
+        XCTAssertEqual(state.drafts.first?.id, draft)
+        XCTAssertEqual(state.drafts.first?.labels, ["Look at this."])
+        XCTAssertNil(state.invitation)
+        // Anything the wallet doesn't know is treated as unread text from outside.
+        XCTAssertEqual(state.messages.first?.side, .guest)
+        XCTAssertEqual(state.messages.first?.handling, .waiting)
+        XCTAssertNotEqual(approval, reading)
+
+        // An action that needs Face ID is never sent without its signature.
+        do {
+            _ = try await client.perform(.resume(delivered: 3), room: room, signed: nil)
+            XCTFail("sent without a signature")
+        } catch let error as WalletError {
+            XCTAssertEqual(error.code, "room")
+        }
+    }
+
+    /// A room that may be open is never dropped from this iPhone.
+    func testOnlyAClearRefusalForgetsARoomBeingOpened() async throws {
+        let no = Data(#"{"error":"terms","message":"No."}"#.utf8)
+        let cases: [(name: String, answers: [(Data, Int)?], kept: Int)] = [
+            ("refused", [(no, 409)], 0),
+            ("an answer the wallet can't read", [(Data("{}".utf8), 200)], 1),
+            ("lost, then refused", [nil, (no, 429)], 1),
+            ("lost twice", [nil, nil], 1),
+        ]
+        for item in cases {
+            let model = RoomsModel(store: RoomStore(url: folder.appendingPathComponent("\(UUID().uuidString)/rooms.json")), keys: keys)
+            model.load()
+            model.makeKeys()
+            let answers = Answers(item.answers)
+            model.service = RoomClient(address: "https://rooms.example.com", keys: keys) { _ in
+                guard let answer = await answers.next() else { throw RoomClient.Unreachable() }
+                return answer
+            }
+            let rules = RoomRulebook(id: "general", title: "General", digest: Data(repeating: 1, count: 32))
+            let opened = await model.open(terms, rulebook: rules, account: "a")
+            XCTAssertNil(opened, item.name)
+            XCTAssertEqual(model.message?.contains("may be open"), item.kept == 1, item.name)
+            XCTAssertEqual(model.book.rooms.count, item.kept, item.name)
+        }
+    }
+
+    func testNotesWithHiddenCharactersAreNotShown() {
+        XCTAssertEqual(RoomClient.shown(""), "")
+        XCTAssertEqual(RoomClient.shown(" To say hello\n"), "To say hello")
+        XCTAssertFalse(RoomClient.shown("Safe\u{202E}elif").contains("elif"))
+    }
+
+    private actor Answers {
+        private var left: [(Data, Int)?]
+        init(_ answers: [(Data, Int)?]) { left = answers }
+        func next() -> (Data, Int)? { left.isEmpty ? nil : left.removeFirst() }
     }
 
     func testLinksAndAlertsCarryOnlyIds() throws {

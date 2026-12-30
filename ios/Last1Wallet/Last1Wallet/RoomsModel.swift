@@ -5,10 +5,12 @@ import SwiftUI
 /// The state behind the room screens.
 @MainActor
 final class RoomsModel: ObservableObject {
-    static let shared = RoomsModel()
+    static let shared = RoomsModel(service: RoomClient(keys: RoomKeyStore()))
 
     @Published private(set) var book = RoomBook()
     @Published private(set) var states: [UUID: RoomState] = [:]
+    /// Rooms from this iPhone that the service no longer lists. They ended.
+    @Published private(set) var gone: Set<UUID> = []
     @Published private(set) var rulebooks: [RoomRulebook] = []
     @Published private(set) var working = false
     @Published var message: String?
@@ -18,7 +20,7 @@ final class RoomsModel: ObservableObject {
 
     let store: RoomStore
     let keys: RoomKeyStore
-    /// Nil until the room service exists. Then only the keys and alerts show.
+    /// Without one, only the keys and alerts show.
     var service: (any RoomService)?
     private var loadedBook = false
 
@@ -76,6 +78,7 @@ final class RoomsModel: ObservableObject {
         store.delete()
         book = RoomBook()
         states = [:]
+        gone = []
         publicKeys = [:]
         link = nil
         message = nil
@@ -92,6 +95,7 @@ final class RoomsModel: ObservableObject {
             // A room this iPhone did not open is never shown.
             let found = try await service.states().filter { known.contains($0.room) }
             states = Dictionary(found.map { ($0.room, $0) }, uniquingKeysWith: { $1 })
+            gone = known.subtracting(found.map(\.room))
             for state in found { note(state) }
             rulebooks = try await service.rulebooks()
             message = nil
@@ -120,9 +124,12 @@ final class RoomsModel: ObservableObject {
             try self.update { $0.remember(copy) }
             do {
                 self.states[room] = try await service.open(room: room, terms: terms, rulebook: rulebook, signed: signed)
-            } catch {
+            } catch let error as WalletError where error.code == RoomClient.refused {
                 try? self.update { book in book.rooms.removeAll { $0.id == room } }
                 throw error
+            } catch {
+                // The room may be open, so this copy stays.
+                throw WalletError(code: "room", message: "The room may be open. Look for it in your list before you open another.")
             }
             return copy
         }
@@ -198,7 +205,7 @@ final class RoomsModel: ObservableObject {
                     try .seeFirstOff(service: address, room: room, request: UUID(), signedAt: at),
                     reason: "Let your assistant read new messages before you do."
                 )
-            case .refuse, .pass, .keep, .wordsMatch, .seeFirst(true), .close:
+            case .refuse, .pass, .keep, .words, .seeFirst(true), .close:
                 break
             }
             let next = try await service.perform(action, room: room, signed: signed)
