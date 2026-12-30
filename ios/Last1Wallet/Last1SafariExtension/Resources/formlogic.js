@@ -72,7 +72,26 @@
     return parts.join(" ").trim();
   }
 
+  // A box for a two-factor code. Card security codes are not these.
+  function isCodeField(el) {
+    if (!el || el.tagName !== "INPUT") return false;
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    if (!["", "text", "tel", "number", "password"].includes(type)) return false;
+    if ((el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/).includes("one-time-code")) return true;
+    if (type === "password") return false;
+    return /\b(otp|totp|mfa|2fa)\b|one.?time.?(code|pass)|two.?(factor|step)|verification.?code|authenticat(or|ion).?code/i.test(describesAs(el));
+  }
+
+  // Some sites use one box per digit.
+  function setCode(el, code) {
+    if (el.maxLength !== 1) return setValue(el, code);
+    const boxes = [...scopeOf(el).querySelectorAll("input")].filter((box) => box.maxLength === 1 && isVisible(box));
+    if (boxes.length !== code.length) return setValue(el, code[0]);
+    boxes.forEach((box, i) => setValue(box, code[i]));
+  }
+
   function fieldKind(el) {
+    if (el && el.tagName === "SELECT") return selectKind(el);
     if (!el || el.tagName !== "INPUT") return null;
     const type = (el.getAttribute("type") || "").toLowerCase();
     const tokens = (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/).filter(Boolean);
@@ -96,13 +115,21 @@
     return null;
   }
 
+  // Address forms often pick the state and country from a list.
+  function selectKind(el) {
+    const tokens = (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
+    const kind = tokens.map((token) => AUTOCOMPLETE[token]).find(Boolean)
+      || (HINTS.find(([name, pattern]) => (name === "region" || name === "country") && pattern.test(describesAs(el))) || [])[0];
+    return kind === "region" || kind === "country" ? kind : null;
+  }
+
   // The form a field belongs to. Fields with no <form> share the page.
   function scopeOf(el) {
     return el.form || el.ownerDocument;
   }
 
   function fieldsIn(scope) {
-    const inputs = scope.querySelectorAll ? scope.querySelectorAll("input") : [];
+    const inputs = scope.querySelectorAll ? scope.querySelectorAll("input, select") : [];
     const out = [];
     for (const el of inputs) {
       if (scope.nodeType === 9 && el.form) continue; // formless scope: skip fields that have a form
@@ -212,11 +239,24 @@
 
   // Sets a value the way typing does, so React and Vue forms see it.
   function setValue(el, value) {
+    if (el.tagName === "SELECT") return setChoice(el, value);
     const proto = Object.getPrototypeOf(el);
     const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set
       || Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLInputElement.prototype, "value").set;
     el.focus();
     setter.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  const US = ["us", "usa", "united states", "united states of america"];
+
+  function setChoice(el, value) {
+    const plain = (text) => (text || "").trim().toLowerCase().replace(/\./g, "");
+    const wanted = US.includes(plain(value)) ? US : [plain(value)];
+    const option = [...el.options].find((o) => !o.disabled && (wanted.includes(plain(o.value)) || wanted.includes(plain(o.textContent))));
+    if (!option) return;
+    el.value = option.value;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
@@ -235,7 +275,7 @@
     return values[kind] || "";
   }
 
-  const api = { PROFILE_KINDS, fieldKind, isVisible, fieldsIn, classify, describe, usernameField, unnamedField, usernameValue, identifierValue, passwordFields, setValue, profileValue };
+  const api = { PROFILE_KINDS, fieldKind, isCodeField, setCode, isVisible, fieldsIn, classify, describe, usernameField, unnamedField, usernameValue, identifierValue, passwordFields, setValue, profileValue };
   root.Last1Form = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

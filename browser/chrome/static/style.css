@@ -1,13 +1,59 @@
-:root { color-scheme: light dark; font: 15px system-ui, -apple-system, sans-serif; }
-body.popup { width: 280px; margin: 16px; }
+/* Cobalt Mono, as in the wallet (Brand.swift). */
+:root {
+  color-scheme: light dark; font: 14px/1.4 system-ui, -apple-system, sans-serif;
+  --bg: #fdfdff; --card: #f1f1f8; --text: #0d0d12; --quiet: #5a5a72; --line: #e2e2ee;
+  --fill: #0f62fe; --on-fill: #fff; --error: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0a0c; --card: #16161c; --text: #f8f8fc; --quiet: #a1a1b5; --line: #2a2a35;
+    --fill: #8c71ff; --on-fill: #0a0a0c; --error: #ff8a80;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* Chrome sets extension pages to 75% text. */
+body { background: var(--bg); color: var(--text); font-size: 14px; }
+body.popup { width: 360px; margin: 0; padding: 14px; }
 body.page main { max-width: 420px; margin: 48px auto; padding: 0 16px; }
 h1 { font-size: 18px; margin: 0 0 12px; }
-p { margin: 0 0 10px; line-height: 1.4; }
+h2 { font-size: 15px; margin: 0 0 8px; overflow-wrap: anywhere; }
+h3 { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
+p { margin: 0 0 10px; }
+.quiet { color: var(--quiet); font-size: 12px; }
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+header h1 { margin: 0; }
+header .quiet { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 label { display: block; margin-bottom: 4px; font-weight: 600; }
-input { width: 100%; box-sizing: border-box; padding: 8px; margin-bottom: 12px; font: inherit; }
-button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 0; background: #0a5cff; color: #fff; cursor: pointer; }
-button.secondary { background: transparent; color: inherit; border: 1px solid currentColor; }
+input { width: 100%; padding: 8px 10px; margin-bottom: 10px; font: inherit; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+button { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 999px; border: 0;
+  background: var(--fill); color: var(--on-fill); cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+button.secondary, button.small { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+button.small { flex: none; padding: 4px 12px; font-size: 13px; }
+button.plain { background: none; color: inherit; padding: 2px 0; font-weight: 400; border-radius: 4px;
+  text-align: left; overflow-wrap: anywhere; }
+.tabs { display: flex; gap: 4px; padding: 3px; margin-bottom: 12px; background: var(--card); border-radius: 999px; }
+.tabs button { flex: 1; padding: 6px 4px; font-size: 13px; background: none; color: var(--quiet); }
+.tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.count { display: inline-block; min-width: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px;
+  background: var(--fill); color: var(--on-fill); font-size: 11px; line-height: 18px; }
+.list { display: grid; gap: 8px; margin-bottom: 10px; }
+.list:empty { display: none; }
+.scroll { max-height: 300px; overflow-y: auto; }
+.row, .group { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.row, .group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.words { min-width: 0; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.line { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; margin-top: 4px; }
+.group p { margin: 4px 0 0; }
+.group .actions { margin: 8px 0 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+footer { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
+footer button.plain { color: var(--quiet); font-size: 12px; }
 #qr { background: #fff; padding: 16px; display: inline-block; margin: 8px 0 12px; }
 #qr svg { display: block; width: 280px; height: 280px; }
-.hint { font-size: 13px; opacity: .75; }
-.error { color: #c62828; }
+.hint { font-size: 13px; color: var(--quiet); }
+.error { color: var(--error); margin: 0; }

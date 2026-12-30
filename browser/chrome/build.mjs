@@ -17,7 +17,7 @@ mkdirSync(join(out, "images"), { recursive: true });
 for (const file of ["toolbar-16.png", "toolbar-32.png", "icon-48.png", "icon-96.png", "icon-128.png"]) cpSync(join(safari, "images", file), join(out, "images", file));
 
 await build({
-  entryPoints: { background: join(here, "src/background.js"), pair: join(here, "src/pair.js") },
+  entryPoints: { background: join(here, "src/background.js"), pair: join(here, "src/pair.js"), popup: join(here, "src/popup.js") },
   outdir: out,
   bundle: true,
   format: "esm",

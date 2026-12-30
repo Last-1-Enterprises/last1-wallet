@@ -12,6 +12,8 @@
   window.__last1Loaded = true;
   const F = globalThis.Last1Form;
   const testing = Boolean(globalThis.__last1Test);
+  // Chrome (shim.js): the wallet is on the iPhone, so each answer takes a moment.
+  const viaPhone = Boolean(globalThis.last1ViaPhone);
   const send = (message) => browser.runtime.sendMessage(message);
 
   // ---- UI shell -----------------------------------------------------------
@@ -155,10 +157,25 @@
     return reply;
   }
 
+  /** Asks the wallet for something Face ID guards, and says so while an iPhone is asked. */
+  async function askWallet(message, onPhone = viaPhone) {
+    if (!onPhone) return ask(message);
+    showBanner("Approve on your iPhone", WAITING);
+    try {
+      return await ask(message);
+    } finally {
+      closeBanner();
+    }
+  }
+
   // ---- Menu contents -----------------------------------------------------
 
   async function buildMenu(container, info) {
     const kind = info.kind;
+    if (kind === "code") {
+      item(container, "Fill my two-factor code", fillCode);
+      return;
+    }
     if (kind === "login" || kind === "identifier") {
       await addLogins(container, info);
     }
@@ -191,7 +208,7 @@
 
   async function addRelay(container, info) {
     const reply = await ask({ action: "aliases" });
-    if (reply.aliases.length === 0) return;
+    if (reply.aliases.length === 0 && !reply.canCreate) return;
     const target = info.fields.find((f) => f.kind === "email");
     if (!target) return;
     title(container, "Hide my email");
@@ -201,16 +218,20 @@
         closeMenu();
       });
     }
+    if (reply.canCreate) {
+      item(container, "Make a new address for this site", async () => {
+        closeMenu();
+        const made = await askWallet({ action: "newAlias" });
+        F.setValue(target.el, made.address);
+      });
+    }
   }
 
   // ---- Filling -----------------------------------------------------------
 
   async function fillLogin(info, id) {
     closeMenu();
-    // Chrome asks the iPhone, which can take a while; Safari has Face ID right here.
-    if (id === "phone") showBanner("Approve on your iPhone", WAITING);
-    const reply = await ask({ action: "password", id });
-    if (id === "phone") closeBanner();
+    const reply = await askWallet({ action: "password", id }, viaPhone || id === "phone");
     const fields = F.describe(current.field).fields;
     const user = F.usernameField(fields);
     const unnamed = user ? null : F.unnamedField(fields);
@@ -222,9 +243,16 @@
     remember(fields);
   }
 
+  async function fillCode() {
+    const { field } = current;
+    closeMenu();
+    const reply = await askWallet({ action: "code" });
+    F.setCode(field, reply.code);
+  }
+
   async function fillProfile(info) {
     closeMenu();
-    const reply = await ask({ action: "profile" });
+    const reply = await askWallet({ action: "profile" });
     const profiles = reply.profiles;
     if (profiles.length === 1) return applyProfile(profiles[0]);
     // More than one profile: let them pick.
@@ -239,7 +267,8 @@
     const fields = F.describe(current.field).fields;
     for (const field of fields) {
       if (!F.PROFILE_KINDS.includes(field.kind)) continue;
-      if (field.el.value) continue; // never overwrite what they typed
+      // Never overwrite what they typed. A list starts on its first choice.
+      if (field.el.tagName === "SELECT" ? field.el.value && field.el.selectedIndex > 0 : field.el.value) continue;
       const value = F.profileValue(field.kind, profile.fields);
       if (value) F.setValue(field.el, value);
     }
@@ -378,9 +407,18 @@
 
   // ---- Focus tracking ----------------------------------------------------
 
+  // Two-factor codes: offered unless the wallet is known to have none for this site.
+  function showCodeButton(field) {
+    hideButton();
+    send({ action: "hasCode" }).then((reply) => {
+      if (reply && reply.ok && reply.hasCode && field.ownerDocument.activeElement === field) showButton(field, { kind: "code", fields: [] });
+    }).catch(() => {});
+  }
+
   document.addEventListener("focusin", (event) => {
     const field = event.target;
     if (!field || field.tagName !== "INPUT") return;
+    if (viaPhone && F.isCodeField(field)) { showCodeButton(field); return; }
     const info = F.describe(field);
     if (!info.kind || !F.fieldKind(field)) { hideButton(); return; }
     showButton(field, info);
@@ -397,6 +435,41 @@
   }, true);
 
   window.addEventListener("resize", () => { if (button && current) place(button, current.field, false); });
+
+  // ---- The toolbar popup (Chrome) ------------------------------------------
+
+  function firstField(kinds) {
+    const all = [document, ...document.forms].flatMap((scope) => F.fieldsIn(scope));
+    for (const kind of kinds) {
+      const found = all.find((f) => f.kind === kind && f.el.tagName === "INPUT");
+      if (found) return found.el;
+    }
+    return null;
+  }
+
+  const LOGIN_KINDS = ["password", "username", "email"];
+  // A sign-in page asks for a username or email too, so those alone aren't a form to fill.
+  const DETAIL_KINDS = F.PROFILE_KINDS.filter((kind) => kind !== "username" && kind !== "email");
+
+  function fromPopup(message) {
+    if (message.action === "page") {
+      return { ok: true, host: location.hostname, login: Boolean(firstField(LOGIN_KINDS)), details: Boolean(firstField(DETAIL_KINDS)) };
+    }
+    const login = message.action === "popupFill";
+    const field = login ? firstField(LOGIN_KINDS) : message.action === "popupProfile" ? firstField(DETAIL_KINDS) : null;
+    if (!field) return { ok: false, message: login ? "There's no login form on this page." : "There's no form to fill on this page." };
+    current = { field, info: F.describe(field) };
+    (login ? fillLogin(current.info, String(message.id || "phone")) : fillProfile(current.info)).catch(showError);
+    return { ok: true };
+  }
+
+  if (viaPhone) {
+    // Only the extension's own pages: a sender with no tab, or its own address.
+    browser.runtime.onMessage.addListener((message, sender, reply) => {
+      if (!message || sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL(""))) return;
+      reply(fromPopup(message));
+    });
+  }
 
   // A login submitted on the previous page of this tab.
   send({ action: "pending" }).then((reply) => {

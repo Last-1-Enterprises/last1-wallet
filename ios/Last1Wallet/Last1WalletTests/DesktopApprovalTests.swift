@@ -114,6 +114,66 @@ final class DesktopApprovalTests: XCTestCase {
         XCTAssertEqual(DesktopRequest.open(save, pairing: pairing(key), now: now)?.kind, .save(username: "bob", password: "pw-from-test"))
     }
 
+    private func login(_ site: String, _ username: String, used: TimeInterval, code: Bool = false) -> LoginRecord {
+        let date = Date(timeIntervalSince1970: used)
+        return LoginRecord(id: "\(site)/\(username)", site: site, username: username, createdAt: date, updatedAt: date, lastUsedAt: nil, hasCode: code)
+    }
+
+    func testCodeProfileRelayAndListRequests() throws {
+        let key = SymmetricKey(size: .bits256)
+        let now = Date()
+        let at = now.timeIntervalSince1970 * 1000
+        func open(_ body: [String: Any]) throws -> DesktopRequest? {
+            let full = body.merging(["v": 1, "rid": "r", "at": at]) { a, _ in a }
+            return DesktopRequest.open(try pending(key, full), pairing: pairing(key), now: now)
+        }
+        XCTAssertEqual(try open(["type": "code", "host": "shop.example"])?.kind, .code)
+        XCTAssertEqual(try open(["type": "profile", "host": "shop.example"])?.kind, .profile)
+        XCTAssertEqual(try open(["type": "relay", "host": "www.shop.example"])?.host, "shop.example")
+        XCTAssertEqual(try open(["type": "list"])?.kind, .list)
+        // Everything but the list is about one site.
+        for type in ["fill", "code", "profile", "relay"] { XCTAssertNil(try open(["type": type])) }
+
+        let all = [
+            login("shop.example", "old", used: 1, code: true),
+            login("shop.example", "new", used: 2),
+            login("notshop.example", "other", used: 3, code: true),
+        ]
+        XCTAssertEqual(try open(["type": "fill", "host": "shop.example"])?.logins(in: all).map(\.username), ["new", "old"])
+        XCTAssertEqual(try open(["type": "fill", "host": "shop.example", "username": "old"])?.logins(in: all).map(\.username), ["old", "new"])
+        XCTAssertEqual(try open(["type": "code", "host": "shop.example"])?.logins(in: all).map(\.username), ["old"])
+    }
+
+    func testTheListFitsOneReplyAndHoldsNoSecrets() throws {
+        let many = (0..<3000).map { login("site\($0).example", "person\($0)@example.com", used: TimeInterval($0), code: $0 == 2999) }
+        let alias = RelayAlias(id: "a", address: "k7f2@last1mail.com", site: "shop.example", label: nil, enabled: true, createdAt: nil, lastForwardedAt: nil, forwardedCount: 0)
+        let reply = DesktopReplies.list(logins: many, aliases: [alias])
+        let logins = try XCTUnwrap(reply["logins"] as? [[String: Any]])
+        XCTAssertEqual(reply["total"] as? Int, 3000)
+        XCTAssertGreaterThan(logins.count, 500)
+        XCTAssertLessThan(logins.count, 3000)
+        // Last used first, with only these fields.
+        XCTAssertEqual(logins.first?["site"] as? String, "site2999.example")
+        XCTAssertEqual(logins.first?["code"] as? Bool, true)
+        for row in logins { XCTAssertEqual(Set(row.keys), ["site", "username", "code"]) }
+        XCTAssertEqual((reply["relays"] as? [[String: Any]])?.first?["address"] as? String, "k7f2@last1mail.com")
+
+        let key = SymmetricKey(size: .bits256)
+        let request = DesktopRequest(id: "22222222-2222-2222-2222-222222222222", rid: "r", pairing: pairing(key), computer: "Mac", host: "", kind: .list)
+        // Last1 ID refuses a sealed reply over 90,000 characters.
+        XCTAssertLessThanOrEqual(try request.sealReply(reply).count, 90_000)
+    }
+
+    func testAProfileReplyHoldsOnlyFilledFields() throws {
+        var profile = AutofillProfile()
+        profile.set(.givenName, " Ana ")
+        profile.set(.city, "Austin")
+        let reply = DesktopReplies.profile(NamedAutofillProfile(name: "Work", profile: profile))
+        let sent = try XCTUnwrap((reply["profiles"] as? [[String: Any]])?.first)
+        XCTAssertEqual(sent["name"] as? String, "Work")
+        XCTAssertEqual(sent["fields"] as? [String: String], ["givenName": "Ana", "city": "Austin"])
+    }
+
     @MainActor
     func testANewlyPairedComputerNeedsThePushTokenAgain() {
         let one = DesktopCenter.pushMarker(identityId: "me", token: "ab", pairingIDs: ["p1"])

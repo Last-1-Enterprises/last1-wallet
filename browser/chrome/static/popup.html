@@ -6,17 +6,67 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="popup">
-  <h1>Last1</h1>
-  <div id="paired" hidden>
-    <p>Paired with <strong id="account"></strong>.</p>
-    <p>Click a login field and then the Last1 logo in it. Your iPhone asks for Face ID, then the login fills here. Passwords stay on the phone.</p>
-    <button id="unpair" class="secondary">Unpair this browser</button>
-  </div>
-  <div id="unpaired" hidden>
-    <p>Pair Chrome with Last1 Wallet on your iPhone to fill your saved logins.</p>
+  <header>
+    <img src="images/icon-48.png" alt="" width="28" height="28">
+    <h1>Last1</h1>
+    <span id="account" class="quiet"></span>
+  </header>
+
+  <main id="unpaired" hidden>
+    <p>Pair Chrome with Last1 Wallet on your iPhone to fill logins and forms, see your accounts, and know what is waiting for you.</p>
     <button id="pair">Pair with my iPhone</button>
-  </div>
+  </main>
+
+  <main id="paired" hidden>
+    <div class="tabs" role="tablist" aria-label="Last1">
+      <button role="tab" id="tab-site" aria-controls="panel-site" aria-selected="true">This site</button>
+      <button role="tab" id="tab-accounts" aria-controls="panel-accounts" aria-selected="false" tabindex="-1">Accounts</button>
+      <button role="tab" id="tab-waiting" aria-controls="panel-waiting" aria-selected="false" tabindex="-1">Waiting<span id="count" class="count" hidden></span></button>
+    </div>
+
+    <section role="tabpanel" id="panel-site" aria-labelledby="tab-site">
+      <h2 id="host"></h2>
+      <div id="site-logins" class="list"></div>
+      <div class="actions">
+        <button id="fill-details" class="secondary">Fill my details</button>
+        <button id="copy-password" class="secondary">Copy a strong password</button>
+      </div>
+      <p id="site-note" class="quiet" role="status"></p>
+    </section>
+
+    <section role="tabpanel" id="panel-accounts" aria-labelledby="tab-accounts" hidden>
+      <div id="no-list" hidden>
+        <p>See every site you have a login for, with its username and relay addresses. Your iPhone sends the list after Face ID.</p>
+        <p class="quiet">The list stays in this Chrome until you remove it or unpair. Passwords are never in it.</p>
+        <button class="sync">Get my list from my iPhone</button>
+      </div>
+      <div id="has-list" hidden>
+        <input id="search" type="search" placeholder="Search sites and usernames" aria-label="Search sites and usernames" autocomplete="off">
+        <div id="accounts" class="list scroll"></div>
+        <p id="list-info" class="quiet"></p>
+        <div class="actions">
+          <button class="sync secondary">Update from my iPhone</button>
+          <button id="remove-list" class="secondary">Remove from Chrome</button>
+        </div>
+      </div>
+      <p id="sync-note" role="status"></p>
+    </section>
+
+    <section role="tabpanel" id="panel-waiting" aria-labelledby="tab-waiting" hidden>
+      <div id="notices" class="list scroll"></div>
+      <div id="alerts-off" hidden>
+        <p class="quiet">Get a Chrome notification for program milestones and Parley rooms.</p>
+        <button id="alerts-on-button" class="secondary">Turn on notifications</button>
+      </div>
+      <div id="alerts-on" hidden>
+        <p class="quiet">Chrome notifications are on.</p>
+        <button id="alerts-off-button" class="secondary">Turn off notifications</button>
+      </div>
+    </section>
+
+    <footer><button id="unpair" class="plain">Unpair this browser</button></footer>
+  </main>
   <p id="error" class="error" role="alert"></p>
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
