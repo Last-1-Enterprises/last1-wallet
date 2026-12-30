@@ -669,6 +669,7 @@ private struct RoomMessageRow: View {
     let guest: String
     let ended: Bool
     let act: (RoomAction) -> Void
+    @State private var confirmPass = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpace.xs) {
@@ -698,13 +699,21 @@ private struct RoomMessageRow: View {
             Text("Kept from your assistant.").font(BrandFont.caption).foregroundStyle(BrandColor.mutedForeground)
         case .waiting where !ended:
             HStack {
-                Button("Pass to your assistant") { act(.pass(message: message.id)) }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("rooms.pass")
                 Button("Keep") { act(.keep(message: message.id)) }
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Keep from your assistant")
                     .accessibilityIdentifier("rooms.keep")
+                Button("Pass to your assistant") { confirmPass = true }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("rooms.pass")
+            }
+            // Passing on can't be undone, so one stray tap must not be enough.
+            .alert("Let your assistant read this?", isPresented: $confirmPass) {
+                Button("Pass it on") { act(.pass(message: message.id)) }
+                    .accessibilityIdentifier("rooms.pass.confirm")
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You can't take it back. Keep the message if it tells your assistant what to do.")
             }
         case .waiting:
             EmptyView()

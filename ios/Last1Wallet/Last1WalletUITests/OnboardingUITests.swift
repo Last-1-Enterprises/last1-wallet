@@ -94,6 +94,10 @@ final class OnboardingUITests: XCTestCase {
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 10) {
             allow.tap()
+            // iOS ignores a tap that lands while its question is still appearing.
+            if !allow.waitForNonExistence(timeout: 5) {
+                allow.tap()
+            }
         }
         let result = element(app, "recovery.screenshot.result")
         XCTAssertTrue(result.waitForExistence(timeout: 20))

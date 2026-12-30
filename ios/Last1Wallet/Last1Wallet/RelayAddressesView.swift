@@ -75,7 +75,7 @@ struct RelayAddressesView: View {
                     Button {
                         creating = true
                     } label: {
-                        Label("New relay address", systemImage: "plus.circle")
+                        Label("New email address", systemImage: "plus.circle")
                     }
                     .disabled(loading)
                     .accessibilityIdentifier("relay.new")
@@ -351,7 +351,7 @@ struct NewRelayAddressView: View {
             }
         }
         .brandList()
-        .navigationTitle("New relay address")
+        .navigationTitle("New email address")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

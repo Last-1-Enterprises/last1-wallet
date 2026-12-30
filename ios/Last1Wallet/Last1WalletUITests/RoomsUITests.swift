@@ -61,7 +61,14 @@ final class RoomsUITests: XCTestCase {
         XCTAssertTrue(approve.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         approve.tap()
 
+        // One tap must not pass a message on.
         tap(app.buttons["rooms.pass"], in: app)
+        // iOS lists an alert button twice, one inside the other.
+        let confirm = app.alerts.buttons["Pass it on"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Your assistant can read this."].exists)
+        try shot("rooms-pass-confirm")
+        confirm.tap()
         XCTAssertTrue(app.staticTexts["Your assistant can read this."].firstMatch.waitForExistence(timeout: 5))
         try shot("rooms-conversation")
     }
