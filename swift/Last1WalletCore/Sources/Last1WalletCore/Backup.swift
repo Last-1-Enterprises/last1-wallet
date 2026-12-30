@@ -217,6 +217,33 @@ public struct BackupLogin: Equatable, Sendable {
     }
 }
 
+/// A passkey the person saved for another site, with its private key. Only the
+/// version 2 file carries these, inside the sealed part. Credential holder keys
+/// and Last1 ID passkeys never go in. Older apps ignore them.
+public struct BackupPasskey: Equatable, Sendable {
+    public var credentialId: Data
+    public var site: String
+    public var userName: String
+    public var userHandle: Data
+    public var name: String
+    /// COSE number: -7 (ES256) or -49 (ML-DSA-65).
+    public var algorithm: Int
+    public var createdAt: Int
+    /// P-256 scalar or ML-DSA-65 seed, 32 bytes either way.
+    public var key: Data
+
+    public init(credentialId: Data, site: String, userName: String, userHandle: Data, name: String, algorithm: Int, createdAt: Int, key: Data) {
+        self.credentialId = credentialId
+        self.site = site
+        self.userName = userName
+        self.userHandle = userHandle
+        self.name = name
+        self.algorithm = algorithm
+        self.createdAt = createdAt
+        self.key = key
+    }
+}
+
 /// A Last1 ID account the wallet was signed in to. Only who it was is kept:
 /// passkeys stay on the old iPhone, so a restore asks to sign in again.
 /// Older apps that open a file with accounts ignore them.
@@ -279,6 +306,7 @@ public struct PortableBackupContents: Equatable, Sendable {
     public var exportedAt: Int
     public var credentials: [BackupCredential]
     public var logins: [BackupLogin]
+    public var passkeys: [BackupPasskey] = []
     public var accounts: [BackupAccount] = []
     public var autofillProfiles: [BackupAutofillProfile] = []
     public var deletionRequests: [BackupDeletionRequest] = []
@@ -304,6 +332,7 @@ public func portableBackupAAD(version: Int, walletID: String) -> Data {
 public func exportPortableBackup(
     credentials: [BackupCredential],
     logins: [BackupLogin] = [],
+    passkeys: [BackupPasskey] = [],
     accounts: [BackupAccount] = [],
     autofillProfiles: [BackupAutofillProfile] = [],
     deletionRequests: [BackupDeletionRequest] = [],
@@ -331,6 +360,7 @@ public func exportPortableBackup(
     let plaintext = try portablePlaintext(
         credentials: credentials,
         logins: logins,
+        passkeys: passkeys,
         accounts: accounts,
         autofillProfiles: autofillProfiles,
         deletionRequests: deletionRequests,
@@ -399,6 +429,13 @@ public func openPortableBackup(bundle: PortableBackup, key: BackupKey, walletID:
         }
         logins = try rows.map(parseBackupLogin)
     }
+    var passkeys: [BackupPasskey] = []
+    if let raw = parsed["passkeys"] {
+        guard let rows = raw as? [Any] else {
+            throw WalletError(code: "malformed", message: "backup payload is invalid")
+        }
+        passkeys = try rows.map(parseBackupPasskey)
+    }
     var accounts: [BackupAccount] = []
     if let raw = parsed["accounts"] {
         guard let rows = raw as? [Any] else {
@@ -424,6 +461,7 @@ public func openPortableBackup(bundle: PortableBackup, key: BackupKey, walletID:
         exportedAt: exportedAt,
         credentials: try rows.map(parseBackupCredential),
         logins: logins,
+        passkeys: passkeys,
         accounts: accounts,
         autofillProfiles: autofillProfiles,
         deletionRequests: deletionRequests,
@@ -553,6 +591,7 @@ private func backupPlaintext(credentials: [BackupCredential], exportedAt: Int) t
 private func portablePlaintext(
     credentials: [BackupCredential],
     logins: [BackupLogin],
+    passkeys: [BackupPasskey],
     accounts: [BackupAccount],
     autofillProfiles: [BackupAutofillProfile],
     deletionRequests: [BackupDeletionRequest],
@@ -569,6 +608,9 @@ private func portablePlaintext(
     // Left out when empty, so a file with no logins has exactly the old fields.
     if !logins.isEmpty {
         object["logins"] = logins.map(loginObject)
+    }
+    if !passkeys.isEmpty {
+        object["passkeys"] = passkeys.map(passkeyObject)
     }
     if !accounts.isEmpty {
         object["accounts"] = accounts.map(accountObject)
@@ -675,6 +717,45 @@ private func parseBackupLogin(_ value: Any) throws -> BackupLogin {
         throw WalletError(code: "malformed", message: "backup payload is invalid")
     }
     return BackupLogin(site: site, username: username, password: password, createdAt: createdAt, updatedAt: updatedAt, otpauth: object["otpauth"] as? String)
+}
+
+private func passkeyObject(_ passkey: BackupPasskey) -> [String: Any] {
+    [
+        "credentialId": passkey.credentialId.base64URLEncodedString(),
+        "site": passkey.site,
+        "userName": passkey.userName,
+        "userHandle": passkey.userHandle.base64URLEncodedString(),
+        "name": passkey.name,
+        "alg": passkey.algorithm,
+        "createdAt": passkey.createdAt,
+        // Not `d` or `priv`: `containsPrivateKey` keeps guarding against a
+        // credential's holder key slipping in. This key is here on purpose.
+        "passkeySecret": passkey.key.base64URLEncodedString(),
+    ]
+}
+
+private func parseBackupPasskey(_ value: Any) throws -> BackupPasskey {
+    guard let object = value as? [String: Any],
+          let credentialId = (object["credentialId"] as? String).flatMap({ Data(base64URLEncoded: $0) }), !credentialId.isEmpty,
+          let site = object["site"] as? String, !site.isEmpty,
+          let userName = object["userName"] as? String,
+          let userHandle = (object["userHandle"] as? String).flatMap({ Data(base64URLEncoded: $0) }),
+          let name = object["name"] as? String,
+          let algorithm = intValue(object["alg"]),
+          let createdAt = intValue(object["createdAt"]),
+          let key = (object["passkeySecret"] as? String).flatMap({ Data(base64URLEncoded: $0) }), key.count == 32 else {
+        throw WalletError(code: "malformed", message: "backup payload is invalid")
+    }
+    return BackupPasskey(
+        credentialId: credentialId,
+        site: site,
+        userName: userName,
+        userHandle: userHandle,
+        name: name,
+        algorithm: algorithm,
+        createdAt: createdAt,
+        key: key
+    )
 }
 
 private func parsePasskeyWrappedBackupKey(_ object: [String: Any]) throws -> PasskeyWrappedBackupKey {

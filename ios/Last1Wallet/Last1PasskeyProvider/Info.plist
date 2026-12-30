@@ -27,7 +27,7 @@
 	<key>Last1PasskeyKeychainAccessGroup</key>
 	<string>$(WALLET_PASSKEY_KEYCHAIN_ACCESS_GROUP)</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Confirm it is you before Last1 Wallet uses an ML-DSA-65 passkey on this device.</string>
+	<string>Confirm it is you before Last1 Wallet uses a passkey on this device.</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>

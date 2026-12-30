@@ -6,7 +6,7 @@ struct PasskeysView: View {
     var body: some View {
         List {
             Section {
-                BrandTip(systemImage: "person.badge.key.fill", text: "Last1 Wallet creates ML-DSA-65 passkeys (COSE -49) only. Enable the provider under Settings, Passwords, AutoFill, then create a passkey on a site that asks for -49.")
+                BrandTip(systemImage: "person.badge.key.fill", text: "Turn on Last1 Wallet in Settings, General, AutoFill & Passwords. Then add a passkey or security key on any site and choose Last1 Wallet. On a computer, pick the phone option and scan the site's QR code with your iPhone's Camera.")
                     .listRowBackground(Color.clear)
             }
             if model.savedPasskeys.isEmpty {
@@ -101,13 +101,13 @@ struct PasskeyDetailView: View {
                             .font(BrandFont.body)
                             .foregroundStyle(BrandColor.mutedForeground)
                     }
-                    LabeledContent("Algorithm") {
-                        Text("ML-DSA-65 (COSE -49)")
+                    LabeledContent("Type") {
+                        Text(PasskeyAlgorithm.label(record.coseAlgorithm))
                             .font(BrandFont.body)
                             .foregroundStyle(BrandColor.mutedForeground)
                     }
-                    LabeledContent("Key") {
-                        Text(record.backend == .secureEnclave ? "Secure Enclave" : "Simulator software key")
+                    LabeledContent("Kept") {
+                        Text(record.isBackedUp ? "This iPhone and your encrypted backup" : "This iPhone only")
                             .font(BrandFont.body)
                             .foregroundStyle(BrandColor.mutedForeground)
                     }
@@ -137,7 +137,7 @@ struct PasskeyDetailView: View {
                     .frame(minHeight: BrandSpace.tap)
                     .accessibilityIdentifier("passkeys.delete")
                 } footer: {
-                    Text("Deletes the ML-DSA-65 key from this iPhone. The site will not be signed out by this. You can create a new Last1 passkey there.")
+                    Text("Deletes this passkey from this iPhone and from new backups. Before you delete it, make sure you have another way to sign in to the site, and remove the passkey there too.")
                         .font(BrandFont.footnote)
                 }
                 .listRowBackground(BrandColor.card)
@@ -179,7 +179,7 @@ struct PasskeyDetailView: View {
             .accessibilityIdentifier("passkeys.delete.confirm")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes the ML-DSA-65 key from this iPhone. It cannot be undone.")
+            Text("If this is your only way in to \(record?.relyingPartyID ?? "the site"), you could be locked out. It cannot be undone.")
         }
     }
 }

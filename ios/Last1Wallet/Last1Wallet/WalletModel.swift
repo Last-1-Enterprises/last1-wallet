@@ -1238,8 +1238,10 @@ final class WalletModel: ObservableObject {
                 otpauth: item.code?.uri
             )
         }
+        // Passkeys for other sites, so a lost iPhone does not lock the person out.
+        let passkeys = try passkeyStore.allForBackup()
         // Which Last1 ID accounts were signed in, so a restore can ask for
-        // each again. Passkeys never leave this iPhone, so only who is kept.
+        // each again. Their passkeys never leave this iPhone, so only who is kept.
         let accounts = last1Accounts.map { BackupAccount(identityId: $0.identityId, email: $0.email, name: $0.name) }
             + accountsToRestore.map { BackupAccount(identityId: $0.identityId, email: $0.email, name: $0.name) }
         let profiles = autofillStore.loadBook().profiles.filter { !$0.profile.isEmpty }.map { item in
@@ -1265,6 +1267,18 @@ final class WalletModel: ObservableObject {
         let bundle = try exportPortableBackup(
             credentials: rows,
             logins: logins,
+            passkeys: passkeys.saved.map { item in
+                BackupPasskey(
+                    credentialId: item.record.credentialID,
+                    site: item.record.relyingPartyID,
+                    userName: item.record.userName,
+                    userHandle: item.record.userHandle,
+                    name: item.record.displayName,
+                    algorithm: item.record.coseAlgorithm,
+                    createdAt: Int(item.record.createdAt.timeIntervalSince1970),
+                    key: item.key
+                )
+            },
             accounts: accounts,
             autofillProfiles: profiles,
             deletionRequests: requests,
@@ -1278,6 +1292,8 @@ final class WalletModel: ObservableObject {
             passwords: logins.count,
             missingPasswords: passwords.missing.count,
             codes: logins.filter { $0.otpauth != nil }.count,
+            passkeys: passkeys.saved.count,
+            missingPasskeys: passkeys.missing.count,
             credentials: rows.count,
             profiles: profiles.count,
             accounts: accounts.count
@@ -1563,6 +1579,7 @@ final class WalletModel: ObservableObject {
             do { try saveRecovery(recovery) } catch { lostPieces = true }
         }
         let restoredLogins = restoreLogins(opened.logins)
+        let restoredPasskeys = restorePasskeys(opened.passkeys)
         let restoredProfiles = restoreProfiles(opened.autofillProfiles)
         restoreDeletionRequests(opened.deletionRequests)
         rememberAccountsToRestore(opened.accounts.map { RestoredAccount(identityId: $0.identityId, email: $0.email, name: $0.name) })
@@ -1574,6 +1591,12 @@ final class WalletModel: ObservableObject {
             + (restoredLogins > 0 ? " \(restoredLogins) saved \(restoredLogins == 1 ? "password was" : "passwords were") restored." : "")
             + (restoredProfiles > 0 ? " \(restoredProfiles) AutoFill \(restoredProfiles == 1 ? "profile was" : "profiles were") restored." : "")
             + (accountCount > 0 ? " Sign back in to your \(accountCount == 1 ? "Last1 ID" : "\(accountCount) Last1 IDs") on the Me tab." : "")
+        if restoredPasskeys.count > 0 {
+            notice?.append(" \(restoredPasskeys.count) \(restoredPasskeys.count == 1 ? "passkey was" : "passkeys were") restored.")
+        }
+        if !restoredPasskeys.failedSites.isEmpty {
+            notice?.append(" These sites' passkeys could not be restored: \(restoredPasskeys.failedSites.joined(separator: ", ")). Keep this backup and add a new passkey on each site.")
+        }
         if lostPieces {
             notice?.append(" Your recovery pieces could not be kept. Set them up again on the Me tab, under Recovery.")
         }
@@ -1597,6 +1620,41 @@ final class WalletModel: ObservableObject {
             count += 1
         }
         return count
+    }
+
+    /// Puts passkeys for other sites back. Returns how many, and the sites whose
+    /// passkey could not be restored. Last1 ID keys are never in a backup, so an
+    /// entry that claims to be one is ignored.
+    private func restorePasskeys(_ passkeys: [BackupPasskey]) -> (count: Int, failedSites: [String]) {
+        var count = 0
+        var failedSites: [String] = []
+        for item in passkeys where !PasskeyAlgorithm.isLast1(item.site) {
+            guard let publicKey = try? PasskeyKeyStore.publicKey(blob: item.key, algorithm: item.algorithm) else {
+                failedSites.append(item.site)
+                continue
+            }
+            let record = PasskeyRecord(
+                credentialID: item.credentialId,
+                relyingPartyID: item.site,
+                userName: item.userName,
+                userHandle: item.userHandle,
+                displayName: item.name,
+                coseAlgorithm: item.algorithm,
+                signCount: 0,
+                createdAt: Date(timeIntervalSince1970: TimeInterval(item.createdAt)),
+                backend: .keychain,
+                publicKey: publicKey
+            )
+            do {
+                guard try passkeyStore.restore(record, key: item.key) else { continue }
+                PasskeyIdentitySync.save(record)
+                count += 1
+            } catch {
+                failedSites.append(item.site)
+            }
+        }
+        if count > 0 { reloadSavedPasskeys() }
+        return (count, failedSites)
     }
 
     private var autofillStore: AutofillProfileStore {
@@ -1770,8 +1828,9 @@ final class WalletModel: ObservableObject {
             savedAt: health?.savedAt,
             savedCredentialIDs: Set(health?.credentialIDs ?? []),
             currentCredentialIDs: Set(credentials.map(\.credentialId)),
-            passwordsChangedAt: PasswordVault(environment: passkeyStore.environment).list()
-                .map { Int($0.updatedAt.timeIntervalSince1970) }.max(),
+            passwordsChangedAt: (PasswordVault(environment: passkeyStore.environment).list().map(\.updatedAt)
+                + ((try? passkeyStore.list()) ?? []).filter(\.isBackedUp).map(\.createdAt))
+                .map { Int($0.timeIntervalSince1970) }.max(),
             profilesChangedAt: filledProfiles.compactMap { $0.profile.updatedAt.map { Int($0.timeIntervalSince1970) } }.max(),
             profilesMissing: !filledProfiles.isEmpty && health?.includesProfiles != true,
             now: Int(Date().timeIntervalSince1970)

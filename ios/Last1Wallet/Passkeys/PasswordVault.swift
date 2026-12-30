@@ -32,9 +32,6 @@ struct VaultPasswords {
 /// this device only, behind the device passcode. Erase this wallet removes
 /// both, because `PasskeyStore.reset()` deletes every item under the same
 /// keychain service and the whole app-group folder.
-///
-/// Last1 Wallet saves passwords for other sites but never makes classical
-/// (ES256) passkeys for them: passkeys stay ML-DSA-65 only.
 final class PasswordVault: @unchecked Sendable {
     private let lock = NSLock()
     let environment: PasskeyEnvironment

@@ -15,7 +15,7 @@ final class PasskeyProviderTests: XCTestCase {
         XCTAssertEqual(decoded.publicKey, publicKey)
     }
 
-    func testCOSEKeyRefusesWrongLengthAndClassicalAlgs() {
+    func testCOSEKeyRefusesWrongLengths() {
         XCTAssertThrowsError(
             try WebAuthnPasskey.encodeCOSEKey(publicKey: Data(repeating: 1, count: 64), algorithm: PasskeyAlgorithm.mlDSA65)
         )
@@ -80,20 +80,116 @@ final class PasskeyProviderTests: XCTestCase {
         XCTAssertEqual(authData.count, 37)
     }
 
-    func testLatticeOnlyRegistrationPolicy() {
-        XCTAssertNoThrow(try PasskeyAlgorithm.requireMLDSA65(supportedAlgorithms: [-7, -49]))
-        XCTAssertNoThrow(try PasskeyAlgorithm.requireMLDSA65(supportedAlgorithms: [-49]))
-        XCTAssertThrowsError(try PasskeyAlgorithm.requireMLDSA65(supportedAlgorithms: [-7, -257])) { error in
-            let passkey = error as? PasskeyError
-            XCTAssertEqual(passkey?.code, "alg_unsupported")
-            XCTAssertTrue(passkey?.message.contains("COSE -49") == true)
-            XCTAssertTrue(passkey?.message.contains("ES256") == true)
+    func testPostQuantumWhereAcceptedStandardElsewhere() throws {
+        XCTAssertEqual(try PasskeyAlgorithm.choose(rpID: "example.com", supportedAlgorithms: [-7, -49]), -49)
+        XCTAssertEqual(try PasskeyAlgorithm.choose(rpID: "example.com", supportedAlgorithms: [-7, -257]), -7)
+        XCTAssertEqual(try PasskeyAlgorithm.choose(rpID: "example.com", supportedAlgorithms: []), -7)
+        XCTAssertThrowsError(try PasskeyAlgorithm.choose(rpID: "example.com", supportedAlgorithms: [-257])) { error in
+            XCTAssertEqual((error as? PasskeyError)?.code, "alg_unsupported")
         }
-        XCTAssertThrowsError(try PasskeyAlgorithm.requireMLDSA65(supportedAlgorithms: [-48, -50])) { error in
-            XCTAssertEqual((error as? PasskeyError)?.code, "alg_mismatch")
+    }
+
+    func testLast1IDNeverFallsBackToAStandardKey() {
+        for rpID in ["last1.id", "auth.last1.id", "LAST1.ID"] {
+            XCTAssertEqual(try PasskeyAlgorithm.choose(rpID: rpID, supportedAlgorithms: [-49, -7]), -49)
+            XCTAssertThrowsError(try PasskeyAlgorithm.choose(rpID: rpID, supportedAlgorithms: [-7, -257]))
+            XCTAssertThrowsError(try PasskeyAlgorithm.choose(rpID: rpID, supportedAlgorithms: []))
+            XCTAssertThrowsError(try PasskeyAlgorithm.requireUsable(rpID: rpID, coseAlgorithm: -7))
         }
-        XCTAssertThrowsError(try PasskeyAlgorithm.refuseClassicalAssertion(coseAlgorithm: -7))
-        XCTAssertNoThrow(try PasskeyAlgorithm.refuseClassicalAssertion(coseAlgorithm: -49))
+        XCTAssertFalse(PasskeyAlgorithm.isLast1("notlast1.id"))
+        XCTAssertNoThrow(try PasskeyAlgorithm.requireUsable(rpID: "example.com", coseAlgorithm: -7))
+    }
+
+    func testStandardPasskeyRegistersAndSignsIn() throws {
+        let store = makeStore()
+        defer { store.reset() }
+        let made = try PasskeyProviderCeremony.register(
+            store: store,
+            rpID: "dash.example.com",
+            userName: "pat",
+            userHandle: Data("pat".utf8),
+            clientDataHash: Data(repeating: 1, count: 32),
+            supportedAlgorithms: [-7, -257],
+            authenticationContext: nil
+        )
+        XCTAssertEqual(made.record.coseAlgorithm, -7)
+        XCTAssertTrue(made.record.isBackedUp)
+        let authData = try WebAuthnPasskey.decodeAttestationObject(made.attestationObject).authenticatorData
+        let parsed = try WebAuthnPasskey.parseAuthenticatorData(authData)
+        // User present, user verified, backup eligible, backed up, attested data.
+        XCTAssertEqual(parsed.flags, 0x5D)
+        let cose = try XCTUnwrap(parsed.attested).coseKey
+        // {1: 2, 3: -7, -1: 1, -2: x, -3: y}, the bytes a site expects.
+        let raw = made.record.publicKey
+        var expected = Data([0xA5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20])
+        expected.append(raw.prefix(32))
+        expected.append(Data([0x22, 0x58, 0x20]))
+        expected.append(raw.suffix(32))
+        XCTAssertEqual(cose, expected)
+
+        // Check a sign-in the way the site does.
+        let hash = Data(SHA256.hash(data: Data("client data".utf8)))
+        let signIn = try PasskeyProviderCeremony.assert(store: store, record: made.record, clientDataHash: hash, authenticationContext: nil)
+        let key = try P256.Signing.PublicKey(rawRepresentation: raw)
+        let signature = try P256.Signing.ECDSASignature(derRepresentation: signIn.signature)
+        XCTAssertTrue(key.isValidSignature(signature, for: signIn.authenticatorData + hash))
+        let signInData = try WebAuthnPasskey.parseAuthenticatorData(signIn.authenticatorData)
+        XCTAssertEqual(signInData.flags, 0x1D)
+        XCTAssertEqual(signInData.signCount, 0)
+    }
+
+    func testAnAccountThatAlreadyHasAPasskeyIsNotGivenASecond() throws {
+        let store = makeStore()
+        defer { store.reset() }
+        func register(excluding ids: [Data]) throws -> Data {
+            try PasskeyProviderCeremony.register(
+                store: store,
+                rpID: "example.com",
+                userName: "pat",
+                userHandle: Data("pat".utf8),
+                clientDataHash: Data(repeating: 1, count: 32),
+                supportedAlgorithms: [-7],
+                excludedCredentialIDs: ids,
+                authenticationContext: nil
+            ).credentialID
+        }
+        let first = try register(excluding: [Data(repeating: 9, count: 32)])
+        XCTAssertThrowsError(try register(excluding: [first])) { error in
+            XCTAssertEqual((error as? PasskeyError)?.code, "excluded")
+        }
+        XCTAssertEqual(try store.list().count, 1)
+    }
+
+    func testRestoreReplacesAKeyLeftBehindWhenTheAppWasDeleted() throws {
+        let store = makeStore()
+        defer { store.reset() }
+        let made = try PasskeyProviderCeremony.register(
+            store: store,
+            rpID: "example.com",
+            userName: "pat",
+            userHandle: Data("pat".utf8),
+            clientDataHash: Data(repeating: 1, count: 32),
+            supportedAlgorithms: [-7],
+            authenticationContext: nil
+        ).record
+        let key = try store.keyBlob(credentialID: made.credentialID)
+        XCTAssertFalse(try store.restore(made, key: key))
+
+        // Deleting the app takes the list and leaves the keychain item.
+        try FileManager.default.removeItem(at: store.environment.recordsURL)
+        XCTAssertTrue(try store.list().isEmpty)
+        XCTAssertEqual(try store.keyBlob(credentialID: made.credentialID), key)
+        XCTAssertTrue(try store.restore(made, key: key))
+        XCTAssertEqual(try store.list().map(\.credentialID), [made.credentialID])
+        XCTAssertEqual(try store.keyBlob(credentialID: made.credentialID), key)
+    }
+
+    private func makeStore() -> PasskeyStore {
+        PasskeyStore(environment: PasskeyEnvironment(
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true),
+            secItemService: "last1.wallet.test.passkeys.\(UUID().uuidString)",
+            keychainAccessGroup: nil
+        ))
     }
 
     func testWalletRelyingPartyIsRefusedWithFriendlyCopy() {

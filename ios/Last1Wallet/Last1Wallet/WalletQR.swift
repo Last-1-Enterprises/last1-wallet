@@ -27,6 +27,9 @@ enum WalletQR {
         case proof
         /// A computer's pairing code from the Last1 extension for Chrome.
         case pairComputer(DesktopPairLink)
+        /// A site's passkey code, shown by a browser on another device. iOS
+        /// handles it, and offers this wallet's AutoFill extension.
+        case passkey(URL)
         /// A recovery piece someone asks this person to keep.
         case recoveryPiece(String)
         case message(String)
@@ -35,6 +38,10 @@ enum WalletQR {
     static func scan(_ text: String) -> ScanResult {
         if let link = DesktopPairLink(text: text) {
             return .pairComputer(link)
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("fido:/"), let url = URL(string: trimmed) {
+            return .passkey(url)
         }
         if RecoveryCode.looksLike(text) {
             return .recoveryPiece(text)

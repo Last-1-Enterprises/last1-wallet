@@ -3,8 +3,12 @@ import Foundation
 import LocalAuthentication
 import Security
 
-/// Generates and signs ML-DSA-65 passkeys. Device builds use the Secure Enclave.
-/// The simulator has no enclave, so it uses CryptoKit `MLDSA65` and labels the backend.
+/// Generates passkey keys and signs with them.
+///
+/// The Last1 ID passkey is ML-DSA-65 in the Secure Enclave. The simulator has
+/// no enclave, so it uses CryptoKit `MLDSA65` and labels the backend. Passkeys
+/// for other sites are software keys in the keychain, because they go in the
+/// encrypted backup and an enclave key can't leave the iPhone.
 enum PasskeyKeyStore {
     static var backend: PasskeyKeyBackend {
         #if targetEnvironment(simulator)
@@ -25,17 +29,57 @@ enum PasskeyKeyStore {
         #endif
     }
 
+    /// A key for another site. It can be backed up.
+    static func generateForSite(algorithm: Int) throws -> (publicKey: Data, blob: Data, backend: PasskeyKeyBackend) {
+        switch algorithm {
+        case PasskeyAlgorithm.es256:
+            let key = P256.Signing.PrivateKey()
+            return (key.publicKey.rawRepresentation, key.rawRepresentation, .keychain)
+        case PasskeyAlgorithm.mlDSA65:
+            guard #available(iOS 26.0, *) else {
+                throw PasskeyError(code: "os", message: "ML-DSA-65 passkeys need iOS 26.")
+            }
+            let key = try generateSoftware()
+            return (key.publicKey, key.blob, .keychain)
+        default:
+            throw PasskeyError(code: "alg_unsupported", message: "Last1 Wallet can't make this kind of passkey.")
+        }
+    }
+
+    /// The public half of a backed-up key, for putting it back on a new iPhone.
+    static func publicKey(blob: Data, algorithm: Int) throws -> Data {
+        switch algorithm {
+        case PasskeyAlgorithm.es256:
+            return try P256.Signing.PrivateKey(rawRepresentation: blob).publicKey.rawRepresentation
+        case PasskeyAlgorithm.mlDSA65:
+            guard #available(iOS 26.0, *) else {
+                throw PasskeyError(code: "os", message: "ML-DSA-65 passkeys need iOS 26.")
+            }
+            return Data(try MLDSA65.PrivateKey(seedRepresentation: blob, publicKey: nil).publicKey.rawRepresentation)
+        default:
+            throw PasskeyError(code: "alg_unsupported", message: "Last1 Wallet can't use this kind of passkey.")
+        }
+    }
+
     static func sign(
         blob: Data,
         backend: PasskeyKeyBackend,
+        algorithm: Int = PasskeyAlgorithm.mlDSA65,
         message: Data,
         authenticationContext: LAContext?
     ) throws -> Data {
+        if algorithm == PasskeyAlgorithm.es256 {
+            guard backend == .keychain, let key = try? P256.Signing.PrivateKey(rawRepresentation: blob) else {
+                throw PasskeyError(code: "keychain", message: "The passkey's key could not be loaded.")
+            }
+            // WebAuthn wants the DER form of an ES256 signature.
+            return try key.signature(for: message).derRepresentation
+        }
         guard #available(iOS 26.0, *) else {
             throw PasskeyError(code: "os", message: "ML-DSA-65 passkeys need iOS 26.")
         }
         switch backend {
-        case .simulatorSoftware:
+        case .simulatorSoftware, .keychain:
             return try signSoftware(blob: blob, message: message)
         case .secureEnclave:
             #if targetEnvironment(simulator)

@@ -92,6 +92,47 @@ final class AutomaticBackupTests: XCTestCase {
         XCTAssertEqual(try files().count, 2)
     }
 
+    func testBackupRestoresSitePasskeysButNotTheLast1IDOne() async throws {
+        let phrase = try generateRecoveryPhrase()
+        let model = try openWallet(phrase: phrase)
+        func register(_ rpID: String, _ algorithms: [Int]) throws -> PasskeyRecord {
+            try PasskeyProviderCeremony.register(
+                store: model.passkeyStore,
+                rpID: rpID,
+                userName: "pat",
+                userHandle: Data("pat".utf8),
+                clientDataHash: Data(repeating: 1, count: 32),
+                supportedAlgorithms: algorithms,
+                authenticationContext: nil
+            ).record
+        }
+        await model.backUpAutomatically(now: day0)
+        let standard = try register("example.com", [-7])
+        let postQuantum = try register("example.org", [-7, -49])
+        _ = try register("last1.id", [-49])
+        // A new passkey is a change, so the same day's backup is saved again.
+        await model.backUpAutomatically(now: day0.addingTimeInterval(60))
+        XCTAssertEqual(model.automaticBackup?.contents?.passkeys, 2)
+        XCTAssertEqual(model.automaticBackup?.contents?.isPartial, false)
+        let data = try AutomaticBackupFiles.read(root.appendingPathComponent(try XCTUnwrap(files().first)))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("example.com"))
+
+        let restored = makeModel()
+        try restored.restorePortableBackup(data: data, phrase: phrase)
+        let records = try restored.passkeyStore.list()
+        XCTAssertEqual(Set(records.map(\.credentialID)), [standard.credentialID, postQuantum.credentialID])
+        for old in [standard, postQuantum] {
+            let new = try XCTUnwrap(records.first { $0.credentialID == old.credentialID })
+            XCTAssertEqual(new.publicKey, old.publicKey)
+            XCTAssertEqual(new.userHandle, old.userHandle)
+            XCTAssertEqual(new.coseAlgorithm, old.coseAlgorithm)
+            XCTAssertEqual(
+                try restored.passkeyStore.keyBlob(credentialID: old.credentialID),
+                try model.passkeyStore.keyBlob(credentialID: old.credentialID)
+            )
+        }
+    }
+
     func testAnUnreadablePasswordListNeverReplacesABackup() async throws {
         let model = try openWallet()
         let vault = PasswordVault(environment: model.passkeyStore.environment)
@@ -152,6 +193,8 @@ final class AutomaticBackupTests: XCTestCase {
             BackupContents(passwords: 12, credentials: 2, profiles: 1, accounts: 3).summary,
             "12 passwords, 2 credentials, 1 AutoFill profile, and 3 Last1 IDs"
         )
+        XCTAssertEqual(BackupContents(passwords: 1, passkeys: 2).summary, "1 password and 2 passkeys")
+        XCTAssertNotNil(BackupContents(missingPasskeys: 1).missingPasswordsText)
         XCTAssertNil(BackupContents(passwords: 1).missingPasswordsText)
         XCTAssertNotNil(BackupContents(missingPasswords: 1).missingPasswordsText)
     }

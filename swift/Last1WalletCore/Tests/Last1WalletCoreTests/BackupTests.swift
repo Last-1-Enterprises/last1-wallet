@@ -195,6 +195,35 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try openPortableBackup(bundle: none, key: .bip39(phrase: phrase), walletID: "wallet-a").logins, [])
     }
 
+    func testPortableBackupCarriesSitePasskeysInsideTheCiphertext() throws {
+        let phrase = try generateRecoveryPhrase()
+        let passkey = BackupPasskey(
+            credentialId: Data(repeating: 1, count: 32),
+            site: "example.com",
+            userName: "pat",
+            userHandle: Data([2, 3]),
+            name: "Pat",
+            algorithm: -7,
+            createdAt: 5,
+            key: Data(repeating: 7, count: 32)
+        )
+        func export(_ passkeys: [BackupPasskey]) throws -> PortableBackup {
+            try exportPortableBackup(
+                credentials: [sampleBackupCredential()],
+                passkeys: passkeys,
+                exportedAt: 1_700_000_000,
+                walletID: "wallet-a",
+                key: .bip39(phrase: phrase)
+            )
+        }
+        let exported = try export([passkey])
+        let file = String(decoding: try jsonData(portableBackupObject(exported)), as: UTF8.self)
+        XCTAssertFalse(file.contains("example.com"))
+        XCTAssertFalse(file.contains(passkey.key.base64URLEncodedString()))
+        XCTAssertEqual(try openPortableBackup(bundle: exported, key: .bip39(phrase: phrase), walletID: "wallet-a").passkeys, [passkey])
+        XCTAssertEqual(try openPortableBackup(bundle: export([]), key: .bip39(phrase: phrase), walletID: "wallet-a").passkeys, [])
+    }
+
     func testPortableBackupListsSignedInAccountsInsideTheCiphertext() throws {
         let phrase = try generateRecoveryPhrase()
         let accounts = [

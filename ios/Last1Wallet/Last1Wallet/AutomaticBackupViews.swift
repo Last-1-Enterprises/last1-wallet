@@ -48,7 +48,7 @@ struct AutomaticBackupView: View {
                     .accessibilityIdentifier("backup.auto.now")
                 }
             } footer: {
-                Text("Your passwords, two-factor codes, credentials, AutoFill profiles and list of Last1 IDs are encrypted on this iPhone, then saved to your own iCloud Drive in the Last1 Wallet folder. The last \(AutomaticBackupFiles.keep) daily copies are kept. Last1 can't see them. A backup also runs after you change something and leave the app.")
+                Text("Your passwords, two-factor codes, passkeys for other sites, credentials, AutoFill profiles and list of Last1 IDs are encrypted on this iPhone, then saved to your own iCloud Drive in the Last1 Wallet folder. The last \(AutomaticBackupFiles.keep) daily copies are kept. Last1 can't see them. A backup also runs after you change something and leave the app.")
                     .font(BrandFont.footnote)
             }
             .listRowBackground(BrandColor.card)
@@ -60,9 +60,9 @@ struct AutomaticBackupView: View {
                             .foregroundStyle(BrandColor.foreground)
                     }
                 } header: {
-                    Text("Passwords this iPhone can't read")
+                    Text("Passwords and passkeys this iPhone can't read")
                 } footer: {
-                    Text("These are not in new backups. iOS deletes saved passwords when the iPhone's passcode is turned off. In the Logins tab, open each one and enter its password and two-factor code again, or delete it. Your older backups are kept until then.")
+                    Text("These are not in new backups. iOS deletes saved passwords and passkeys when the iPhone's passcode is turned off. In the Logins tab, open each password and enter it and its two-factor code again, or delete it. Delete a passkey there and add a new one on its site. Your older backups are kept until then.")
                         .font(BrandFont.footnote)
                 }
                 .listRowBackground(BrandColor.card)

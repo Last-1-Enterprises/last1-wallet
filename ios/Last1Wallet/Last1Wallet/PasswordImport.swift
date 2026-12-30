@@ -15,8 +15,7 @@ struct PasswordImportBatch: Equatable {
     /// The app the passwords came from, such as "Passwords", or "CSV file".
     var source: String
     var logins: [ImportedLogin] = []
-    /// Passkeys are left behind: Last1 Wallet makes only post-quantum
-    /// passkeys, and imported ones are classical.
+    /// Passkeys are left behind: this import takes passwords and codes only.
     var passkeysSkipped = 0
     /// Entries that are not a website password (notes, cards, Wi-Fi, app-only
     /// logins), or have no site or no password.

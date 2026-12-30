@@ -485,6 +485,14 @@ struct ScanView: View {
             scanning = false
             message = nil
             DesktopCenter.shared.pairLink = link
+        case .passkey(let url):
+            scanning = false
+            message = nil
+            Task {
+                if await UIApplication.shared.open(url) == false {
+                    message = "That is a site's passkey code. Scan it with your iPhone's Camera app, then choose Last1 Wallet."
+                }
+            }
         case .recoveryPiece(let text):
             scanning = false
             message = nil
