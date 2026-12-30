@@ -35,8 +35,9 @@ struct RoomsView: View {
     @ObservedObject var rooms = RoomsModel.shared
     @State private var newRoom = false
 
-    private var open: [RoomCopy] { mine.filter { !$0.hasEnded() } }
-    private var ended: [RoomCopy] { mine.filter { $0.hasEnded() } }
+    private var open: [RoomCopy] { mine.filter { !hasEnded($0) } }
+    private var ended: [RoomCopy] { mine.filter { hasEnded($0) } }
+    private func hasEnded(_ room: RoomCopy) -> Bool { room.hasEnded() || rooms.gone.contains(room.id) }
     private var mine: [RoomCopy] { rooms.book.rooms.filter { $0.accountID == account.identityId } }
 
     var body: some View {
@@ -78,7 +79,7 @@ struct RoomsView: View {
                     ForEach(ended) { room in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(room.terms.guestName).font(BrandFont.headline)
-                            Text("Ended \((room.closedAt ?? room.endsAt).formatted(date: .abbreviated, time: .shortened)). \(approvals(room)) approved.")
+                            Text("\(ending(room)). \(approvals(room)) approved.")
                                 .font(BrandFont.footnote)
                                 .foregroundStyle(BrandColor.mutedForeground)
                         }
@@ -101,6 +102,11 @@ struct RoomsView: View {
         .sheet(isPresented: $newRoom) {
             NewRoomView(model: model, account: account, rooms: rooms)
         }
+    }
+
+    private func ending(_ room: RoomCopy) -> String {
+        guard room.hasEnded() else { return "Ended" }
+        return "Ended \((room.closedAt ?? room.endsAt).formatted(date: .abbreviated, time: .shortened))"
     }
 
     private func approvals(_ room: RoomCopy) -> Int {
@@ -340,7 +346,7 @@ struct RoomView: View {
                 if let state = rooms.states[id] {
                     content(copy, state)
                 } else {
-                    Section { Text("Loading this room.").foregroundStyle(BrandColor.mutedForeground) }.brandRow()
+                    Section { Text(rooms.gone.contains(id) || copy.hasEnded() ? "This room has ended." : "Loading this room.").foregroundStyle(BrandColor.mutedForeground) }.brandRow()
                 }
             } else {
                 Section {
@@ -371,16 +377,16 @@ struct RoomView: View {
         } message: {
             Text(RoomCopyText.seeFirstOff)
         }
-        .alert("Invite another address", isPresented: $changeEmail) {
+        .alert("Make a new invitation", isPresented: $changeEmail) {
             TextField("Email", text: $newEmail)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
-            Button("Change with Face ID") {
+            Button("Invite with Face ID") {
                 act(.guestEmail(newEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()))
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The old invitation stops working.")
+            Text("It lasts 24 hours. The old one stops working, and anyone who joined with it is out.")
         }
     }
 
@@ -409,6 +415,7 @@ struct RoomView: View {
                 ForEach(state.drafts) { draft in
                     NavigationLink {
                         RoomApprovalView(rooms: rooms, room: id, draft: draft)
+                            .id(draft) // Another text starts over, so its end has to be seen too.
                     } label: {
                         Text(verbatim: draft.text).lineLimit(2)
                     }
@@ -454,8 +461,8 @@ struct RoomView: View {
         Section {
             if copy.confirmed == nil {
                 if let link = state.invitation { RoomInvitationLink(room: copy, link: link) }
-                Button("Invite another address") {
-                    newEmail = ""
+                Button("Make a new invitation") {
+                    newEmail = copy.terms.guestEmail
                     changeEmail = true
                 }
             }
@@ -547,8 +554,8 @@ struct RoomChecksSection: View {
                     LabeledContent("Room words", value: words.joined(separator: ", "))
                         .accessibilityIdentifier("rooms.words")
                 }
-                side("Your side", ["Your approval key", "Grok account connected", matched(handshake.yourAssistant)])
-                side(copy.terms.guestName, ["Invited email verified", "Grok account connected", matched(handshake.guestAssistant)])
+                side("Your side", ["Your approval key"] + connection(handshake.yourAssistant))
+                side(copy.terms.guestName, ["Invited email verified"] + connection(handshake.guestAssistant))
                 NavigationLink("What was checked?") { RoomChecksHelpView() }
             } footer: {
                 Text("These checks do not verify who else can use either account or whether messages are safe.")
@@ -574,15 +581,19 @@ struct RoomChecksSection: View {
                             .font(BrandFont.title)
                             .accessibilityIdentifier("rooms.assistantWords")
                         HStack {
-                            Button("They match") { act(.wordsMatch(true)) }
+                            Button("They match") { act(.words(words, match: true)) }
                                 .buttonStyle(.borderedProminent)
                                 .accessibilityIdentifier("rooms.wordsMatch")
-                            Button("They don't") { act(.wordsMatch(false)) }
+                            Button("They don't") { act(.words(words, match: false)) }
                                 .buttonStyle(.bordered)
                         }
                     }
                 }
-                if state.handshake != nil {
+                if let handshake = state.handshake {
+                    // The signature covers these, so they are shown before Face ID.
+                    side("Your side", connection(handshake.yourAssistant))
+                    side(copy.terms.guestName, ["Signed in as \(handshake.guestEmail)"] + connection(handshake.guestAssistant))
+                        .accessibilityIdentifier("rooms.checks.connections")
                     Button { act(.confirmHandshake) } label: { Label("Finish the checks", systemImage: "faceid") }
                         .accessibilityIdentifier("rooms.checks.finish")
                 }
@@ -594,15 +605,19 @@ struct RoomChecksSection: View {
         }
     }
 
-    private func matched(_ assistant: RoomHandshake.Assistant) -> String {
+    /// Which app is connected, as Last1 ID reported it, and when its words matched.
+    private func connection(_ assistant: RoomHandshake.Assistant) -> [String] {
         let time = Date(timeIntervalSince1970: TimeInterval(assistant.wordsMatchedAt))
-        return "Words matched \(time.formatted(date: .omitted, time: .shortened))"
+        return [
+            "Account connected through \(assistant.returnAddress)", "App \(assistant.client)",
+            "Words matched \(time.formatted(date: .omitted, time: .shortened))",
+        ]
     }
 
     private func side(_ title: String, _ lines: [String]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(BrandFont.subheadline.weight(.semibold))
-            ForEach(lines, id: \.self) { Text($0).font(BrandFont.subheadline).foregroundStyle(BrandColor.mutedForeground) }
+            ForEach(lines, id: \.self) { Text(verbatim: $0).font(BrandFont.subheadline).foregroundStyle(BrandColor.mutedForeground) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -612,7 +627,7 @@ struct RoomChecksHelpView: View {
     private let checks: [(String, String)] = [
         ("Your approval key", "The room was opened with the key on this iPhone, which needs Face ID or your passcode."),
         ("Invited email verified", "Your guest signed in to Last1 ID with the address you invited."),
-        ("Grok account connected", "The owner of each account allowed it in Last1 ID. The room records which app signed in."),
+        ("Account connected", "The owner of each account allowed it in Last1 ID. The web address and the app shown are where that sign-in went. Check that they belong to the assistant app you expect."),
         ("Words matched", "Each of you saw the same two words in your assistant's chat and here, or on the room's page."),
         ("Room words", "Four words made from all of the above. If you are on a call, compare them. The same words mean you are both looking at the same room."),
     ]
@@ -686,6 +701,13 @@ struct RoomApprovalView: View {
                 if rooms.book.approvalsToday() >= RoomBook.manyApprovals {
                     warning("You have approved \(rooms.book.approvalsToday()) messages today. Take a moment before the next one.")
                 }
+                if !draft.reason.isEmpty {
+                    Text(verbatim: "Your assistant's reason: \(draft.reason)")
+                        .font(BrandFont.subheadline)
+                        .foregroundStyle(BrandColor.mutedForeground)
+                        .accessibilityIdentifier("rooms.approval.reason")
+                }
+                ForEach(draft.labels, id: \.self) { warning($0) }
                 if !marked.isEmpty {
                     warning("Some words mix alphabets, which can make one word look like another: \(marked.joined(separator: ", "))")
                         .accessibilityIdentifier("rooms.approval.mixed")
@@ -792,6 +814,7 @@ struct RoomLinkSheet: View {
             Group {
                 if let draft {
                     RoomApprovalView(rooms: rooms, room: link.room, draft: draft)
+                        .id(draft) // Another text starts over, so its end has to be seen too.
                 } else if loaded {
                     RoomView(rooms: rooms, id: link.room)
                 } else {
