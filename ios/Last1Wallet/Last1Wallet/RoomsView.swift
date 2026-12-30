@@ -101,6 +101,7 @@ struct RoomsView: View {
         .refreshable { await rooms.refresh() }
         .sheet(isPresented: $newRoom) {
             NewRoomView(model: model, account: account, rooms: rooms)
+                .keepsOpenForCodeLinks()
         }
     }
 

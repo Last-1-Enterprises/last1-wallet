@@ -130,6 +130,7 @@ struct RelayAddressesView: View {
                     await create(site: site, label: label)
                 }
             }
+            .keepsOpenForCodeLinks()
         }
         .confirmationDialog(
             "Delete \(deleting?.address ?? "this address")?",

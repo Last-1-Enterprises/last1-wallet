@@ -259,6 +259,7 @@ struct SiteAccountView: View {
                     onChange()
                 }
             }
+            .keepsOpenForCodeLinks()
         }
     }
 
