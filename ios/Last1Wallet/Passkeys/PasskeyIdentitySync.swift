@@ -20,11 +20,22 @@ enum PasskeyIdentitySync {
         replace(adding: [], removing: [record])
     }
 
-    static func replaceAll(_ records: [PasskeyRecord]) {
-        let identities = records.map(identity(from:))
+    /// Everything iOS can suggest above the keyboard. Throws when a saved list
+    /// can't be read, so an unread list never clears the suggestions.
+    static func allIdentities(_ environment: PasskeyEnvironment) throws -> [any ASCredentialIdentity] {
+        let passkeys = try PasskeyStore(environment: environment).list()
+        let logins = try PasswordVault(environment: environment).readableList()
+        return passkeys.map { identity(from: $0) as any ASCredentialIdentity }
+            + LoginIdentitySync.identities(from: logins)
+    }
+
+    /// iOS takes no suggestions while Last1 Wallet is off in AutoFill & Passwords.
+    /// This sends what was saved before the person turned it on.
+    static func refreshAll(_ environment: PasskeyEnvironment = .live) {
         ASCredentialIdentityStore.shared.getState { state in
             guard state.isEnabled else { return }
             Task {
+                guard let identities = try? allIdentities(environment) else { return }
                 try? await ASCredentialIdentityStore.shared.replaceCredentialIdentities(identities)
             }
         }

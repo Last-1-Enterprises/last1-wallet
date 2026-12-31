@@ -208,7 +208,7 @@ struct LoginDetailView: View {
                         if revealed == nil { Task { await reveal(record) } } else { revealed = nil }
                     }
                     .accessibilityIdentifier("passwords.detail.reveal")
-                    Button("Copy password") { Task { await copy(record) } }
+                    CopyButton(title: "Copy password") { await copy(record) }
                         .accessibilityIdentifier("passwords.detail.copy")
                     Button("Edit") { editing = true }
                         .accessibilityIdentifier("passwords.detail.edit")
@@ -275,7 +275,7 @@ struct LoginDetailView: View {
         }
     }
 
-    private func copy(_ record: LoginRecord) async {
+    private func copy(_ record: LoginRecord) async -> Bool {
         do {
             try await LoginUserVerification.evaluate(site: record.site)
             let password = try vault.password(id: record.id)
@@ -286,11 +286,13 @@ struct LoginDetailView: View {
                 options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(90)]
             )
             message = "Copied. It clears from the clipboard in 90 seconds."
+            return true
         } catch let error as PasskeyError {
             message = error.message
         } catch {
             message = "The password could not be copied."
         }
+        return false
     }
 
     private func delete() {
@@ -322,6 +324,7 @@ struct LoginEditView: View {
     @State private var password = ""
     @State private var message: String?
     @State private var loaded = false
+    @State private var closing = false
 
     var body: some View {
         Form {
@@ -357,11 +360,13 @@ struct LoginEditView: View {
             .listRowBackground(BrandColor.card)
         }
         .brandList()
+        // A swipe would close the form with the password still in it. See close().
+        .interactiveDismissDisabled(!(username.isEmpty && password.isEmpty))
         .navigationTitle(record == nil ? "Add password" : "Edit password")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { onDone() }
+                Button("Cancel") { close() }
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save() }
@@ -376,7 +381,22 @@ struct LoginEditView: View {
         }
     }
 
+    /// iOS offers to keep a login in Apple Passwords when a form closes with the
+    /// password still filled in, so empty the fields first and close a moment later.
+    private func close() {
+        guard !closing else { return }
+        closing = true
+        site = ""
+        username = ""
+        password = ""
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            onDone()
+        }
+    }
+
     private func save() {
+        guard !closing else { return }
         do {
             if let record {
                 let updated = try vault.update(
@@ -397,7 +417,7 @@ struct LoginEditView: View {
                 if let old { LoginIdentitySync.replace(old, with: saved) } else { LoginIdentitySync.save(saved) }
                 onSaved(saved)
             }
-            onDone()
+            close()
         } catch let error as PasskeyError {
             message = error.message
         } catch {

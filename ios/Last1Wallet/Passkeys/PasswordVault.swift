@@ -57,6 +57,13 @@ final class PasswordVault: @unchecked Sendable {
         return ((try? loadForChange()) ?? []).sorted(by: Self.listOrder)
     }
 
+    /// Like `list()`, but throws when a saved list can't be read.
+    func readableList() throws -> [LoginRecord] {
+        lock.lock()
+        defer { lock.unlock() }
+        return try loadForChange()
+    }
+
     private static func listOrder(_ a: LoginRecord, _ b: LoginRecord) -> Bool {
         a.site == b.site ? a.username < b.username : a.site < b.site
     }

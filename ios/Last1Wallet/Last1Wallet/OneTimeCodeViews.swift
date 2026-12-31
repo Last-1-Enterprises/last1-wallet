@@ -22,8 +22,15 @@ struct OneTimeCodeSection: View {
                     Button("Show code") { Task { await use { code = $0 } } }
                         .accessibilityIdentifier("passwords.code.show")
                 }
-                Button("Copy code") { Task { await use(copy) } }
-                    .accessibilityIdentifier("passwords.code.copy")
+                CopyButton(title: "Copy code") {
+                    var copied = false
+                    await use { code in
+                        copy(code)
+                        copied = true
+                    }
+                    return copied
+                }
+                .accessibilityIdentifier("passwords.code.copy")
                 Button("Remove two-factor code", role: .destructive) { confirmRemove = true }
                     .accessibilityIdentifier("passwords.code.remove")
             } else {
@@ -91,6 +98,29 @@ struct OneTimeCodeSection: View {
             message = error.message
         } catch {
             message = "The code could not be removed."
+        }
+    }
+}
+
+/// Says "Copied" on the button itself. The note below it can sit behind the tab bar.
+struct CopyButton: View {
+    let title: String
+    let copy: () async -> Bool
+    @State private var copied = 0
+    @State private var showsCopied = false
+
+    var body: some View {
+        Button(showsCopied ? "Copied" : title) {
+            Task {
+                if await copy() {
+                    copied += 1
+                    showsCopied = true
+                }
+            }
+        }
+        .task(id: copied) {
+            guard copied > 0, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            showsCopied = false
         }
     }
 }
