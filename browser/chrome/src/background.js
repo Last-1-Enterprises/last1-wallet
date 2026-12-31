@@ -36,7 +36,7 @@ async function pairing() {
 
 /** Forgets the pairing and everything that came through it. */
 async function forgetPairing() {
-  await local.remove(["pairing", "list"]);
+  await local.remove(["pairing", "list", "listSentAt", "listUpdates", "listStopped", "trusted", "savesWaiting"]);
   await session.clear();
   await clearNotices();
 }
@@ -52,7 +52,9 @@ async function api(path, { method = "GET", body, token } = {}) {
     if ((await pairing())?.token === token) await forgetPairing();
     throw new Error("This browser was unpaired. Pair it with Last1 Wallet again.");
   }
-  if (!res.ok && res.status !== 404) throw new Error(data.error || "Last1 couldn't be reached.");
+  if (!res.ok && res.status !== 404) {
+    throw Object.assign(new Error(data.error || "Last1 couldn't be reached."), { status: res.status });
+  }
   return { status: res.status, data };
 }
 
@@ -108,6 +110,8 @@ async function readNotices() {
   const saved = await pairing();
   if (!saved) return null;
   const { status, data } = await api("/api/desktop/notices", { token: saved.token });
+  await local.set({ trusted: data.trusted === true, savesWaiting: Number(data.saves_waiting) || 0 });
+  if (typeof data.list === "string") await checkList(saved, data.list).catch(() => {}); // Tried again with the next check.
   // Unpaired, or paired again, while this was on its way.
   if ((await pairing())?.token !== saved.token) return null;
   return status === 200 && Array.isArray(data.notices) ? data.notices : [];
@@ -119,7 +123,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function askPhone(request) {
   const saved = await pairing();
-  if (!saved) throw new Error("Pair Chrome with Last1 Wallet first: click the Last1 icon in the toolbar.");
+  if (!saved) throw new Error("Pair this browser with Last1 Wallet first: click the Last1 icon in the toolbar.");
   const key = fromB64url(saved.key);
   const rid = b64url(crypto.getRandomValues(new Uint8Array(16)));
   const sealedRequest = await seal(key, "request", { v: 1, rid, at: Date.now(), ...request });
@@ -166,7 +170,13 @@ function syncList() {
       const reply = await askPhone({ type: "list" });
       if (reply.status !== "approved") throw new Error(DECLINED.message);
       if ((await pairing())?.token !== before?.token) throw new Error("This browser was paired again. Try once more.");
-      await local.set({ list: { ...cleanList(reply), at: Date.now() } });
+      await storeList(reply);
+      await local.remove("listStopped");
+      // Asked for again after it was removed here: a trusted computer gets updates again.
+      const { trusted, listUpdates } = await local.get(["trusted", "listUpdates"]);
+      if (trusted && listUpdates === "off") {
+        await api("/api/desktop/list", { method: "POST", token: before.token }).then(() => local.set({ listUpdates: "on" }), () => {});
+      }
       await session.remove("sync");
     } catch (error) {
       await session.set({ sync: { state: "failed", message: error?.message || "Your iPhone couldn't be asked." } });
@@ -175,6 +185,69 @@ function syncList() {
     }
   })();
   return syncing;
+}
+
+async function storeList(reply) {
+  await local.set({ list: { ...cleanList(reply), at: Date.now() }, ...(Number.isFinite(reply.at) ? { listSentAt: reply.at } : {}) });
+}
+
+/** Picks up a list the phone sent by itself. `state` is "off", "on" or "waiting". */
+async function checkList(saved, state) {
+  const { listStopped } = await local.get("listStopped");
+  if (listStopped) return stopListUpdates(saved);
+  await local.set({ listUpdates: state === "off" ? "off" : "on" });
+  if (state !== "waiting") return;
+  const { data } = await api("/api/desktop/list", { token: saved.token });
+  if (typeof data.sealed_list !== "string") return;
+  const sent = await open(fromB64url(saved.key), "list", data.sealed_list);
+  // Read last, so a removal, a newer list or a new pairing in the meantime wins.
+  const now = await local.get(["pairing", "listStopped", "listSentAt"]);
+  if (sent.v !== 1 || !Number.isFinite(sent.at) || sent.at <= (now.listSentAt || 0)) return;
+  if (now.listStopped || now.pairing?.token !== saved.token) return;
+  await storeList(sent);
+}
+
+/** Tells the server to refuse further lists, so a removed one doesn't come back. */
+async function stopListUpdates(saved) {
+  await api("/api/desktop/list", { method: "DELETE", token: saved.token });
+  await local.set({ listUpdates: "off" });
+  await local.remove("listStopped");
+}
+
+async function removeList() {
+  const saved = await pairing();
+  await local.remove("list");
+  if (!saved) return;
+  // Kept until the server has been told; every check tries again.
+  await local.set({ listStopped: true });
+  await stopListUpdates(saved).catch(() => {});
+}
+
+/**
+ * Leaves a new login, sealed, for the phone to pick up. False when it has to
+ * be approved there instead: not trusted, or it would change a saved login.
+ */
+async function leaveForPhone(host, username, password) {
+  if (!(await canSaveQuietly(host, username))) return false;
+  const saved = await pairing();
+  const sealedSave = await seal(fromB64url(saved.key), "save", {
+    v: 1, sid: b64url(crypto.getRandomValues(new Uint8Array(16))), at: Date.now(), host, username, password,
+  });
+  try {
+    await api("/api/desktop/saves", { method: "POST", token: saved.token, body: { sealed_save: sealedSave } });
+  } catch (error) {
+    if (error.status === 409) return false;
+    throw error;
+  }
+  const { savesWaiting } = await local.get("savesWaiting");
+  await local.set({ savesWaiting: (savesWaiting || 0) + 1 });
+  return true;
+}
+
+async function canSaveQuietly(host, username) {
+  const { trusted } = await local.get("trusted");
+  return trusted === true && Boolean(await pairing())
+    && !loginsFor(await savedList(), host).some((login) => login.username === username);
 }
 
 /** Keeps the list right after a fill or save, without asking the phone again. */
@@ -210,7 +283,7 @@ async function handle(message, sender) {
   const action = message && message.action;
   switch (action) {
     case "logins": {
-      if (!(await pairing())) return { ok: false, message: "Pair Chrome with Last1 Wallet first: click the Last1 icon in the toolbar." };
+      if (!(await pairing())) return { ok: false, message: "Pair this browser with Last1 Wallet first: click the Last1 icon in the toolbar." };
       const known = loginsFor(await savedList(), host);
       return {
         ok: true,
@@ -266,12 +339,18 @@ async function handle(message, sender) {
       const { filled } = await session.get("filled");
       const same = filled && filled.host === host && filled.username === (message.username || "")
         && filled.hash === (await digest(message.password || ""));
-      return { ok: true, state: same ? "same" : "new", phone: true };
+      return { ok: true, state: same ? "same" : "new", phone: true, quiet: await canSaveQuietly(host, String(message.username || "").trim()) };
     }
     case "save": {
       const username = typeof message.username === "string" ? message.username.trim().slice(0, 256) : "";
       const password = typeof message.password === "string" ? message.password.slice(0, 1024) : "";
       if (!password) return { ok: false, message: "Nothing to save." };
+      if (message.askPhone === false) {
+        if (!(await leaveForPhone(host, username, password))) return { ok: true, state: "ask" };
+        await rememberFilled(host, username, password);
+        await noteLogin(host, username);
+        return { ok: true, state: "waiting" };
+      }
       const reply = await askPhone({ type: "save", host, username, password });
       if (reply.status !== "saved") return { ok: false, message: "Not saved. It was declined on your iPhone." };
       await rememberFilled(host, username, password);
@@ -325,6 +404,9 @@ async function handleOwn(message) {
     case "syncList":
       // The popup may close while the person picks up their phone.
       syncList();
+      return { ok: true };
+    case "removeList":
+      await removeList();
       return { ok: true };
     case "checkNotices":
       await checkNotices(readNotices);

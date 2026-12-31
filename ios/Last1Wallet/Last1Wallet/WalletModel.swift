@@ -1866,7 +1866,7 @@ final class WalletModel: ObservableObject {
         }
         passkeyStore.reset()
         deletionRequests.removeAll()
-        DesktopPairingStore.live.removeAll()
+        DesktopTrust().erase()
         DesktopCenter.shared.forgetPushTokens()
         RoomsModel.shared.erase()
         RoomsModel.practice().erase()

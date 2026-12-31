@@ -36,7 +36,11 @@ async function waitForPhone() {
   }
 }
 
-$("name").value = navigator.userAgentData?.platform ? `Chrome on ${navigator.userAgentData.platform}` : "Chrome";
+// Browsers built on Chrome name themselves here, next to "Chromium" and a made-up brand.
+const { brands = [], platform } = navigator.userAgentData || {};
+const brand = brands.map((b) => b.brand).find((name) => name !== "Chromium" && !/not.*brand/i.test(name));
+const browser = brand?.replace("Google ", "") || "Chrome";
+$("name").value = platform ? `${browser} on ${platform}` : browser;
 
 $("go").addEventListener("click", async () => {
   $("error").textContent = "";

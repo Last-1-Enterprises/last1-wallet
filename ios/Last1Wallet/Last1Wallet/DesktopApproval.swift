@@ -59,6 +59,13 @@ struct DesktopPairing: Codable, Equatable, Identifiable, Sendable {
     /// 32-byte AES key, base64url.
     var key: String
     var pairedAt: Date
+    /// Set while the person trusts this computer (DesktopTrust).
+    var trustToken: String?
+    /// What was last sent to it as the list of accounts.
+    var listDigest: String?
+    var listSentAt: Date?
+    /// Logins from it that were already added or answered.
+    var handledSaves: [String]?
 
     var symmetricKey: SymmetricKey? {
         Data(base64URL: key).flatMap { $0.count == 32 ? SymmetricKey(data: $0) : nil }
@@ -108,6 +115,14 @@ struct DesktopPairingStore: Sendable {
         }
     }
 
+    /// Changes a pairing that is still here. One unpaired in the meantime stays gone.
+    func update(id: String, _ change: (inout DesktopPairing) -> Void) {
+        guard var pairing = pairing(id: id) else { return }
+        let before = pairing
+        change(&pairing)
+        if pairing != before { try? save(pairing) }
+    }
+
     func remove(id: String) {
         SecItemDelete(query(id) as CFDictionary)
     }
@@ -140,7 +155,7 @@ struct DesktopPendingRequest: Decodable, Equatable, Sendable {
 
 @MainActor
 struct DesktopClient {
-    static let allowedPaths = "^/api/desktop/(offers/[A-Za-z0-9_-]{43}|pairings(/[0-9a-fA-F-]{36})?|push-token|requests/pending|requests/[0-9a-fA-F-]{36}/reply)$"
+    static let allowedPaths = "^/api/desktop/(offers/[A-Za-z0-9_-]{43}|pairings(/[0-9a-fA-F-]{36}(/trust)?)?|push-token|requests/pending|requests/[0-9a-fA-F-]{36}/reply)$"
 
     let signed: WalletSignedRequest
 
@@ -197,6 +212,11 @@ struct DesktopClient {
     func revoke(id: String) async throws {
         let (data, status) = try await call("DELETE", "/api/desktop/pairings/\(id)")
         guard status == 204 || status == 404 else { throw WalletSignedRequest.failure(data, status: status) }
+    }
+
+    func startTrust(id: String, tokenHash: String) async throws {
+        let (data, status) = try await call("POST", "/api/desktop/pairings/\(id)/trust", json: ["token_hash": tokenHash])
+        guard status == 204 else { throw WalletSignedRequest.failure(data, status: status) }
     }
 
     func pending() async throws -> [DesktopPendingRequest] {
@@ -370,6 +390,11 @@ final class DesktopCenter: NSObject, ObservableObject {
 
     @Published var pairLink: DesktopPairLink?
     @Published var showRequests = false
+    /// Logins from trusted computers that would change a saved password.
+    @Published var changedLogins: [DesktopSavedLogin] = []
+    /// Taken off the screen until the wallet has been closed. A Face ID prompt
+    /// also makes the app active again, which must not ask a second time.
+    var putOffLogins: Set<String> = []
 
     @Published private(set) var deviceToken: String?
     private let sentTokenKey = "desktop.pushTokenSent"

@@ -202,6 +202,35 @@ test("Chrome: says it waits for the iPhone, offers another try, then confirms", 
   expect(await page.evaluate(() => globalThis.__saved)).toEqual([{ username: "bob", password: TYPED }]);
 });
 
+test("the waiting message closes by itself and with the X, and the save still finishes", async ({ page }) => {
+  await open(page, LOGIN, { phone: true });
+  const banner = page.locator("last1-wallet .banner");
+  const submit = async () => {
+    await page.fill("#user", "bob");
+    await page.fill("#pass", TYPED);
+    await page.click("#go");
+    await expect(banner).toContainText("Save this login?", { timeout: 5000 });
+  };
+  await submit();
+  // A question stays until it is answered.
+  await page.waitForTimeout(7000);
+  await expect(banner).toContainText("Save this login?");
+  await banner.locator(".primary").click();
+  await expect(banner).toContainText("Approve on your iPhone to save");
+  await page.mouse.move(5, 5);
+  await expect(banner).toHaveCount(0, { timeout: 8000 });
+  await page.evaluate(() => globalThis.__answerPhone("saved"));
+  await expect(banner).toContainText("Saved in Last1 Wallet");
+  await expect(banner).toHaveCount(0, { timeout: 6000 });
+
+  await submit();
+  await banner.locator(".primary").click();
+  await banner.getByRole("button", { name: "Close" }).click();
+  await expect(banner).toHaveCount(0);
+  await page.evaluate(() => globalThis.__answerPhone("expired"));
+  await expect(banner).toContainText("didn't answer in time");
+});
+
 // The kinds of login page people meet. Each must save the username too.
 const PASSWORD = `<input id="pass" type="password">`;
 const TWO_STEP = (email) => `
