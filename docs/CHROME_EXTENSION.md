@@ -30,10 +30,19 @@ along and can't read them. Protocol: `docs/DESKTOP_APPROVAL.md` in last1.id.
   never in it. It is kept in the extension's own storage, which web pages and
   content scripts can't read, until the person removes it or unpairs. A page
   learns only about logins for its own site.
+- **Trusted computer** (1.2.0, off by default). The person turns on "Trust this
+  computer" in the wallet, with Face ID. New logins are then saved without
+  asking: they wait at Last1 ID, sealed, and the wallet adds them the next time
+  it opens (within 30 days). The accounts list also updates by itself. Filling
+  still asks, and so does changing a saved password, so nobody at that computer
+  can read a password or replace one.
+- **Messages on the page** close by themselves after a few seconds and have an
+  X. "Save this login?" stays until it is answered, so a new password isn't lost.
 - **Waiting.** Once a minute the extension asks Last1 ID what is waiting:
   program milestones and Parley room alerts. The icon shows how many. Chrome
   notifications are off until the person turns them on, and don't name the
-  program, because others may see the screen.
+  program, because others may see the screen. Some browsers built on Chrome (Dia)
+  can't ask from the toolbar popup, so the extension then opens a tab to ask.
 - **Shortcut.** Alt+Shift+L opens the popup.
 
 Forms, codes, new relay addresses and the list need a wallet that knows those
@@ -76,8 +85,12 @@ and pick `browser/chrome/dist`.
   with the wallet's ML-DSA-65 passkey). A request that can't be opened with the
   computer's key, or is over two minutes old, is never shown. A fill lists only
   logins saved for that site and needs Face ID again; so does saving.
+- **Trust this computer** is a switch per computer on the same screen, also offered
+  on a save or list request. The wallet catches up with trusted computers when it
+  opens, when it closes, and when iOS gives it background time (`DesktopTrust`).
 - Keys for paired computers stay in this iPhone's keychain, not in the 24-word
-  backup. Erase this wallet removes them.
+  backup. Erase this wallet removes them. Erasing the wallet or signing out also
+  turns trust off at Last1 ID (when it can be reached), so the computer asks again.
 - Push: `aps-environment` is in the app's entitlements. Last1 ID sends
   "Login request" with the team APNs key when `APNS_*` is set on the server.
   The wallet sends its push token after pairing, once iOS hands it over, and
@@ -111,7 +124,7 @@ status (EU Digital Services Act) with the company's address and phone.
 ### Store listing
 
 - **Name**: Last1 (from the manifest)
-- **Summary** (132 max, from the manifest description): Your Last1 Wallet in Chrome: fill logins, codes and forms from your iPhone, see your accounts, and know what is waiting for you.
+- **Summary** (132 max, from the manifest description): Your Last1 Wallet in your browser: fill logins, codes and forms from your iPhone, see your accounts, and know what is waiting for you.
 - **Category**: Productivity > Tools (or Privacy & Security if offered)
 - **Language**: English (United States)
 - **Description**:
@@ -127,13 +140,13 @@ status (EU Digital Services Act) with the company's address and phone.
 > Each request and reply is sealed end to end with a post-quantum key (ML-KEM-768) that only your computer and your iPhone hold. Last1 passes the sealed message along and cannot read the site, the username or the password.
 >
 > SAVE NEW LOGINS
-> After you sign in with a login your phone doesn't have yet, Last1 offers to save it on the iPhone, again with Face ID.
+> After you sign in with a login your phone doesn't have yet, Last1 offers to save it on the iPhone, again with Face ID. If you trust the computer, new logins are saved without asking each time.
 >
 > FILL FORMS AND CODES
 > Fill your name, email, phone and address on a signup form, or the two-factor code saved with a login. You approve each one on your iPhone.
 >
 > SEE YOUR ACCOUNTS
-> Send your list of sites, usernames and relay email addresses from your iPhone, then search it in Chrome. Passwords are never in the list.
+> Send your list of sites, usernames and relay email addresses from your iPhone, then search it in Chrome. Passwords are never in the list. On a computer you trust, the list stays up to date by itself.
 >
 > NEW ACCOUNTS
 > Make a strong password and a relay email address right in the page.
@@ -151,8 +164,8 @@ status (EU Digital Services Act) with the company's address and phone.
 
 ### Privacy practices tab
 
-- **Single purpose**: Use the Last1 Wallet iPhone app from Chrome: fill and save what it holds, with each request approved on the phone, and see what is waiting there.
-- **storage**: Keeps the pairing key and token for the paired iPhone, the pending pairing offer, and the list of sites, usernames and relay addresses the user chose to send, in the extension's own storage.
+- **Single purpose**: Use the Last1 Wallet iPhone app from Chrome: fill and save what it holds, with requests approved on the phone, and see what is waiting there.
+- **storage**: Keeps the pairing key and token for the paired iPhone, the pending pairing offer, and the list of sites, usernames and relay addresses the user chose to send (or keeps up to date on a computer they trust), in the extension's own storage.
 - **alarms**: Checks once a minute whether something is waiting for the user.
 - **notifications** (optional, asked for when the user turns it on): Tells the user that a program milestone or a Parley room is waiting.
 - **Host permission `https://auth.last1.id/*`**: The extension's only server: it sends sealed pairing and login requests through Last1 ID to the user's iPhone and reads the sealed replies.

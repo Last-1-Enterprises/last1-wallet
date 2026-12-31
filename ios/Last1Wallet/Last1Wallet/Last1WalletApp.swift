@@ -97,6 +97,7 @@ final class StatusRefreshCoordinator: @unchecked Sendable {
         let work = Task { @MainActor () -> Bool? in
             guard let model = self.model else { return nil }
             await model.backUpInBackground()
+            await DesktopTrust.sync(model.last1Accounts)
             _ = await model.refreshStatusLists()
             return !Task.isCancelled
         }
@@ -129,18 +130,19 @@ private struct RootView: View {
         screens
             // A new, restored or just opened wallet.
             .onChange(of: model.stage) { _, stage in
-                if stage == .ready { Task { await model.backUpAutomatically() } }
+                if stage == .ready { Task { await catchUp() } }
             }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active:
                     PasskeyIdentitySync.refreshAll(model.passkeyStore.environment)
-                    Task { await model.backUpAutomatically() }
+                    Task { await catchUp() }
                 case .background:
                     // Catches anything changed while the wallet was open.
                     backupGrace.begin()
+                    desktop.putOffLogins = []
                     Task {
-                        await model.backUpAutomatically()
+                        await catchUp()
                         backupGrace.end()
                     }
                 default:
@@ -171,6 +173,45 @@ private struct RootView: View {
             .sheet(item: roomShown) { link in
                 RoomLinkSheet(rooms: rooms, link: link) { rooms.link = nil }
             }
+            .alert("Change a saved password?", isPresented: changedLoginShown, presenting: desktop.changedLogins.first) { login in
+                Button("Change with Face ID") { Task { await answer(login, change: true) } }
+                Button("Keep the old one", role: .destructive) { Task { await answer(login, change: false) } }
+                // Asked again the next time the wallet opens.
+                Button("Later", role: .cancel) { forget(login) }
+            } message: { login in
+                Text("\(login.computer) sent a different password for \(login.username.isEmpty ? login.host : "\(login.username) on \(login.host)"). Change it only if you just used it there.")
+            }
+    }
+
+    /// Trusted computers and the iCloud backup.
+    private func catchUp() async {
+        guard model.stage == .ready else { return }
+        // Side by side, so a slow network never holds up the backup.
+        async let trusted: Void = DesktopTrust.sync(model.last1Accounts)
+        await model.backUpAutomatically()
+        await trusted
+    }
+
+    private var changedLoginShown: Binding<Bool> {
+        Binding(
+            get: { model.stage == .ready && !desktop.showRequests && desktop.pairLink == nil && !desktop.changedLogins.isEmpty },
+            set: { _ in }
+        )
+    }
+
+    private func forget(_ login: DesktopSavedLogin) {
+        desktop.putOffLogins.insert(login.sid)
+        desktop.changedLogins.removeAll { $0.id == login.id }
+    }
+
+    private func answer(_ login: DesktopSavedLogin, change: Bool) async {
+        // Gone from the screen first. If Face ID is canceled, it's asked again next time.
+        forget(login)
+        if change {
+            guard let account = model.last1Accounts.first,
+                  (try? await PasskeyUserVerification.evaluate(rpID: account.rpID)) != nil else { return }
+        }
+        try? await DesktopTrust().resolve(login, change: change)
     }
 
     /// A computer's pairing QR, once the wallet is set up and open.

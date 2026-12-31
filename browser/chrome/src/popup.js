@@ -4,9 +4,13 @@ import { bySite, loginsFor, matches, normalHost } from "./accounts.js";
 const $ = (id) => document.getElementById(id);
 const SYNC_WAIT_MS = 130 * 1000;
 const NOTIFICATIONS = { permissions: ["notifications"] };
+const IN_TAB = "#waiting";
 
 let page = null; // What the content script says about the open tab.
 let list = null;
+let updates = null; // "on" when the iPhone keeps the list up to date by itself.
+let trusted = false;
+let savesWaiting = 0;
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -34,8 +38,9 @@ async function ask(message) {
 }
 
 async function openTab() {
+  // Some browsers built on Chrome don't count the popup as part of a window.
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab;
+  return tab || (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
 }
 
 async function askPage(message) {
@@ -165,6 +170,14 @@ function showAccounts() {
     : `${list.logins.length} ${list.logins.length === 1 ? "login" : "logins"}. From your iPhone ${when}.`;
 }
 
+function showUpdates() {
+  $("list-updates").textContent = updates === "on"
+    ? "Your iPhone keeps this list up to date."
+    : updates === "off" && !trusted ? "Tired of approving every update and save? In the newest Last1 Wallet, go to Me > Computers and turn on Trust this computer." : "";
+  $("saves-waiting").hidden = !savesWaiting;
+  $("saves-waiting").textContent = `${savesWaiting === 1 ? "1 new login is" : `${savesWaiting} new logins are`} waiting for your iPhone. Open Last1 Wallet within 30 days to add ${savesWaiting === 1 ? "it" : "them"}.`;
+}
+
 function showSync(sync) {
   const waiting = sync?.state === "waiting" && Date.now() - sync.at < SYNC_WAIT_MS;
   for (const button of document.querySelectorAll(".sync")) button.disabled = waiting;
@@ -175,7 +188,7 @@ function showSync(sync) {
 
 for (const button of document.querySelectorAll(".sync")) onClick(button, () => ask({ action: "syncList" }));
 $("search").addEventListener("input", showAccounts);
-onClick($("remove-list"), () => chrome.storage.local.remove("list"));
+onClick($("remove-list"), () => ask({ action: "removeList" }));
 
 // ---- Waiting ----------------------------------------------------------------
 
@@ -212,7 +225,15 @@ async function showAlertSetting() {
 }
 
 onClick($("alerts-on-button"), async () => {
-  await chrome.permissions.request(NOTIFICATIONS);
+  try {
+    await chrome.permissions.request(NOTIFICATIONS);
+  } catch {
+    // Some browsers built on Chrome (Dia) can't ask from the toolbar popup, only from a tab.
+    if (location.hash === IN_TAB) throw new Error("This browser can't turn on notifications for Last1. The number on the Last1 icon still shows what is waiting.");
+    await chrome.tabs.create({ url: chrome.runtime.getURL(`popup.html${IN_TAB}`) });
+    window.close();
+    return;
+  }
   await showAlertSetting();
 });
 onClick($("alerts-off-button"), async () => {
@@ -229,7 +250,7 @@ onClick($("pair"), async () => {
 onClick($("unpair"), async () => {
   if ($("unpair").dataset.sure !== "yes") {
     $("unpair").dataset.sure = "yes";
-    $("unpair").textContent = "Unpair and remove your list from Chrome?";
+    $("unpair").textContent = "Unpair and remove your list from this browser?";
     return;
   }
   await ask({ action: "unpair" });
@@ -242,11 +263,15 @@ async function show() {
   $("unpaired").hidden = status.paired;
   $("account").textContent = status.account;
   if (!status.paired) return;
-  const [saved, { sync }] = await Promise.all([chrome.storage.local.get(["list", "notices"]), chrome.storage.session.get("sync")]);
+  const [saved, { sync }] = await Promise.all([chrome.storage.local.get(["list", "notices", "listUpdates", "trusted", "savesWaiting"]), chrome.storage.session.get("sync")]);
   list = saved.list || null;
+  updates = saved.listUpdates || null;
+  trusted = saved.trusted === true;
+  savesWaiting = saved.savesWaiting || 0;
   page = await askPage({ action: "page" }).catch(() => null);
   showSite();
   showAccounts();
+  showUpdates();
   showSync(sync);
   showNotices(saved.notices);
   await showAlertSetting();
@@ -260,10 +285,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
     showSite();
     showAccounts();
   }
+  if (changes.listUpdates) updates = changes.listUpdates.newValue || null;
+  if (changes.trusted) trusted = changes.trusted.newValue === true;
+  if (changes.savesWaiting) savesWaiting = changes.savesWaiting.newValue || 0;
+  if (changes.listUpdates || changes.trusted || changes.savesWaiting) showUpdates();
   if (changes.notices) showNotices(changes.notices.newValue);
   if (changes.pairing) show();
 });
 
+if (location.hash === IN_TAB) {
+  select("waiting");
+  $("alerts-hint").textContent = "One more click: this browser can only turn on notifications from a tab like this one.";
+}
 show()
   .then(() => ask({ action: "checkNotices" }))
   .catch((error) => { $("error").textContent = error.message; });

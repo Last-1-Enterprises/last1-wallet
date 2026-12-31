@@ -73,6 +73,7 @@
 		CB0000000000000000003501 /* RoomsDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000035 /* RoomsDemo.swift */; };
 		CB000000000000000000A601 /* RoomClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB00000000000000000000A6 /* RoomClient.swift */; };
 		CB0000000000000000000013 /* DesktopViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000003 /* DesktopViews.swift */; };
+		CB00000000000000000000A3 /* DesktopTrust.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB00000000000000000000A4 /* DesktopTrust.swift */; };
 		CB0000000000000000000014 /* WalletSignedRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000004 /* WalletSignedRequest.swift */; };
 		CB0000000000000000003601 /* RoomsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000036 /* RoomsTests.swift */; };
 		CB0000000000000000000019 /* DesktopApprovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000000000000000000009 /* DesktopApprovalTests.swift */; };
@@ -240,6 +241,7 @@
 		CB0000000000000000000035 /* RoomsDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsDemo.swift; sourceTree = "<group>"; };
 		CB00000000000000000000A6 /* RoomClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomClient.swift; sourceTree = "<group>"; };
 		CB0000000000000000000003 /* DesktopViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopViews.swift; sourceTree = "<group>"; };
+		CB00000000000000000000A4 /* DesktopTrust.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopTrust.swift; sourceTree = "<group>"; };
 		CB0000000000000000000004 /* WalletSignedRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletSignedRequest.swift; sourceTree = "<group>"; };
 		CB0000000000000000000036 /* RoomsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsTests.swift; sourceTree = "<group>"; };
 		CB0000000000000000000009 /* DesktopApprovalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopApprovalTests.swift; sourceTree = "<group>"; };
@@ -400,6 +402,7 @@
 				CB0000000000000000000035 /* RoomsDemo.swift */,
 				CB00000000000000000000A6 /* RoomClient.swift */,
 				CB0000000000000000000003 /* DesktopViews.swift */,
+				CB00000000000000000000A4 /* DesktopTrust.swift */,
 				CB0000000000000000000004 /* WalletSignedRequest.swift */,
 				C90000000000000000000001 /* DeletionDirectory.swift */,
 				C90000000000000000000002 /* DeletionRequest.swift */,
@@ -745,6 +748,7 @@
 				CB0000000000000000003501 /* RoomsDemo.swift in Sources */,
 				CB000000000000000000A601 /* RoomClient.swift in Sources */,
 				CB0000000000000000000013 /* DesktopViews.swift in Sources */,
+				CB00000000000000000000A3 /* DesktopTrust.swift in Sources */,
 				CB0000000000000000000014 /* WalletSignedRequest.swift in Sources */,
 				C90000000000000000000011 /* DeletionDirectory.swift in Sources */,
 				C90000000000000000000012 /* DeletionRequest.swift in Sources */,
