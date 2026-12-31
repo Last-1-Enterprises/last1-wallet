@@ -134,6 +134,7 @@ private struct RootView: View {
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active:
+                    PasskeyIdentitySync.refreshAll(model.passkeyStore.environment)
                     Task { await model.backUpAutomatically() }
                 case .background:
                     // Catches anything changed while the wallet was open.

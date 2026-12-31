@@ -153,6 +153,13 @@ final class OneTimeCodeTests: XCTestCase {
         XCTAssertEqual(withCode.hasCode, true)
         XCTAssertEqual(try vault.code(id: login.id), code)
         XCTAssertEqual(LoginIdentitySync.identities(from: [withCode]).count, 2)
+        // Turning AutoFill on later sends every login and code, and a list that
+        // can't be read is not taken for an empty one.
+        XCTAssertEqual(try PasskeyIdentitySync.allIdentities(vault.environment).count, 2)
+        let saved = try Data(contentsOf: vault.url)
+        try Data("not a list".utf8).write(to: vault.url)
+        XCTAssertThrowsError(try PasskeyIdentitySync.allIdentities(vault.environment))
+        try saved.write(to: vault.url)
         // The list on disk never holds the setup.
         XCTAssertFalse(try String(contentsOf: vault.url, encoding: .utf8).contains(Base32.encode(code.key)))
 
