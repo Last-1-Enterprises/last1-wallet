@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bySite, cleanList, hasCodeFor, loginsFor, matches, withLogin } from "../src/accounts.js";
@@ -48,4 +49,10 @@ test("a saved login joins the list once", () => {
 test("relay addresses sit with their site, and siteless ones come last", () => {
   assert.deepEqual(bySite(list).map((g) => [g.site, g.logins.length, g.relays.length]), [["bank.example", 1, 0], ["shop.example", 1, 1], ["", 0, 1]]);
   assert.deepEqual(bySite(list, "newsl").map((g) => g.site), [""]);
+});
+
+test("the manifest fits the Chrome Web Store's limits", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../static/manifest.json", import.meta.url), "utf8"));
+  assert.ok(manifest.description.length <= 132, `description is ${manifest.description.length} characters`);
+  assert.ok(manifest.name.length <= 75);
 });

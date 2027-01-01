@@ -16,6 +16,12 @@ final class PasswordVaultTests: XCTestCase {
         XCTAssertEqual(PasswordVault.host(from: "https://www.Amazon.com/ap/signin?x=1"), "amazon.com")
         XCTAssertEqual(PasswordVault.host(from: " amazon.com "), "amazon.com")
         XCTAssertEqual(PasswordVault.host(from: "accounts.google.com"), "accounts.google.com")
+        XCTAssertEqual(PasswordVault.host(from: "www.www.bank.example"), "bank.example")
+        XCTAssertEqual(PasswordVault.host(from: "www.bank.example.."), "bank.example")
+        XCTAssertEqual(PasswordVault.host(from: "www.com"), "www.com")
+        for escaped in ["bank.example%2Fx", "x%40bank.example", "bank.example%3A80", "bank%252eexample"] {
+            XCTAssertNil(PasswordVault.host(from: escaped), escaped)
+        }
         XCTAssertNil(PasswordVault.host(from: ""))
         XCTAssertNil(PasswordVault.host(from: "not a site"))
     }

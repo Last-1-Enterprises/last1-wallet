@@ -57,11 +57,12 @@ final class PasswordVault: @unchecked Sendable {
         return ((try? loadForChange()) ?? []).sorted(by: Self.listOrder)
     }
 
-    /// Like `list()`, but throws when a saved list can't be read.
+    /// Like `list()`, but throws when a saved list can't be read, such as
+    /// while the iPhone is locked, instead of looking empty.
     func readableList() throws -> [LoginRecord] {
         lock.lock()
         defer { lock.unlock() }
-        return try loadForChange()
+        return try loadForChange().sorted(by: Self.listOrder)
     }
 
     private static func listOrder(_ a: LoginRecord, _ b: LoginRecord) -> Bool {
@@ -108,6 +109,33 @@ final class PasswordVault: @unchecked Sendable {
         now: Date = Date(),
         createdAt: Date? = nil
     ) throws -> LoginRecord {
+        switch try write(site: rawSite, username: rawUser, password: password, code: code, now: now, createdAt: createdAt, replacing: true) {
+        case .added(let record), .exists(let record): return record
+        }
+    }
+
+    enum AddResult: Equatable {
+        case added(LoginRecord)
+        /// The site and username already have a login. Nothing was changed.
+        case exists(LoginRecord)
+    }
+
+    /// Adds a login and never changes one that is already saved, for logins
+    /// the person hasn't approved one by one. The check uses the same site and
+    /// username the login would be saved under, under the same lock.
+    func add(site: String, username: String, password: String, now: Date = Date()) throws -> AddResult {
+        try write(site: site, username: username, password: password, code: nil, now: now, createdAt: nil, replacing: false)
+    }
+
+    private func write(
+        site rawSite: String,
+        username rawUser: String,
+        password: String,
+        code: OneTimeCode?,
+        now: Date,
+        createdAt: Date?,
+        replacing: Bool
+    ) throws -> AddResult {
         guard let site = Self.host(from: rawSite) else {
             throw PasskeyError(code: "site", message: "Enter the site, such as amazon.com.")
         }
@@ -120,6 +148,7 @@ final class PasswordVault: @unchecked Sendable {
         var records = try loadForChange()
         let index: Int
         if let found = records.firstIndex(where: { $0.site == site && $0.username == username }) {
+            guard replacing else { return .exists(records[found]) }
             index = found
             records[index].updatedAt = now
         } else {
@@ -131,7 +160,7 @@ final class PasswordVault: @unchecked Sendable {
         try write(password, account: Self.keychainAccount(record.id))
         if let code { try write(code.uri, account: Self.codeKeychainAccount(record.id)) }
         try saveLocked(records)
-        return record
+        return .added(record)
     }
 
     /// Edits a login. A nil password keeps the current one.
@@ -238,15 +267,20 @@ final class PasswordVault: @unchecked Sendable {
     // MARK: Sites
 
     /// "https://www.Amazon.com/ap/signin" -> "amazon.com". Also takes a bare
-    /// host. Returns nil for text that is not a host.
+    /// host. Returns nil for text that is not a host. Passing a result back in
+    /// gives the same result, so a site checked once is the site saved later.
     static func host(from raw: String) -> String? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !text.isEmpty else { return nil }
         if !text.contains("://") { text = "https://" + text }
         guard let host = URLComponents(string: text)?.host, !host.isEmpty, !host.contains(" ") else { return nil }
+        // An escaped "%2F" or "%40" comes back decoded and would read as another
+        // site the next time. Only an IPv6 address may hold a colon.
+        guard !host.contains(where: { "%/\\@?#".contains($0) }), host.hasPrefix("[") || !host.contains(":") else { return nil }
         var trimmed = host
-        if trimmed.hasPrefix("www.") { trimmed.removeFirst(4) }
-        if trimmed.hasSuffix(".") { trimmed.removeLast() }
+        while trimmed.hasSuffix(".") { trimmed.removeLast() }
+        // Never down to "com", which would match every .com site.
+        while trimmed.hasPrefix("www."), trimmed.dropFirst(4).contains(".") { trimmed.removeFirst(4) }
         return trimmed.isEmpty ? nil : trimmed
     }
 

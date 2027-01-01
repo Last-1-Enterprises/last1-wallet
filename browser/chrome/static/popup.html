@@ -13,7 +13,7 @@
   </header>
 
   <main id="unpaired" hidden>
-    <p>Pair Chrome with Last1 Wallet on your iPhone to fill logins and forms, see your accounts, and know what is waiting for you.</p>
+    <p>Pair this browser with Last1 Wallet on your iPhone to fill logins and forms, see your accounts, and know what is waiting for you.</p>
     <button id="pair">Pair with my iPhone</button>
   </main>
 
@@ -37,29 +37,31 @@
     <section role="tabpanel" id="panel-accounts" aria-labelledby="tab-accounts" hidden>
       <div id="no-list" hidden>
         <p>See every site you have a login for, with its username and relay addresses. Your iPhone sends the list after Face ID.</p>
-        <p class="quiet">The list stays in this Chrome until you remove it or unpair. Passwords are never in it.</p>
+        <p class="quiet">The list stays in this browser until you remove it or unpair. Passwords are never in it.</p>
         <button class="sync">Get my list from my iPhone</button>
       </div>
       <div id="has-list" hidden>
         <input id="search" type="search" placeholder="Search sites and usernames" aria-label="Search sites and usernames" autocomplete="off">
         <div id="accounts" class="list scroll"></div>
         <p id="list-info" class="quiet"></p>
+        <p id="list-updates" class="quiet"></p>
         <div class="actions">
           <button class="sync secondary">Update from my iPhone</button>
-          <button id="remove-list" class="secondary">Remove from Chrome</button>
+          <button id="remove-list" class="secondary">Remove from this browser</button>
         </div>
       </div>
+      <p id="saves-waiting" class="quiet" hidden></p>
       <p id="sync-note" role="status"></p>
     </section>
 
     <section role="tabpanel" id="panel-waiting" aria-labelledby="tab-waiting" hidden>
       <div id="notices" class="list scroll"></div>
       <div id="alerts-off" hidden>
-        <p class="quiet">Get a Chrome notification for program milestones and Parley rooms.</p>
+        <p id="alerts-hint" class="quiet">Get a notification for program milestones and Parley rooms.</p>
         <button id="alerts-on-button" class="secondary">Turn on notifications</button>
       </div>
       <div id="alerts-on" hidden>
-        <p class="quiet">Chrome notifications are on.</p>
+        <p class="quiet">Notifications are on.</p>
         <button id="alerts-off-button" class="secondary">Turn off notifications</button>
       </div>
     </section>

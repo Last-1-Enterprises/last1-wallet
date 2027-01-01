@@ -230,6 +230,8 @@ struct DesktopRequestsSheet: View {
             }
             requests = found
             message = nil
+            // A login saved on a trusted computer a moment ago may be the one asked for.
+            await DesktopTrust.sync(model.last1Accounts)
             await RoomAccess.shared.refreshIfDue(model.last1Accounts, store: model.passkeyStore, context: context)
         } catch {
             message = passkeyFlowMessage(error, fallback: "Last1 ID could not be reached.")
@@ -243,6 +245,7 @@ struct DesktopRequestsSheet: View {
         defer { loading = false }
         do {
             var signing = context
+            var trusting = false
             var body: [String: Any]
             switch choice {
             case .approve(let loginID):
@@ -251,7 +254,8 @@ struct DesktopRequestsSheet: View {
                     throw WalletError(code: "site", message: "That login isn't saved for this site.")
                 }
                 body = ["status": "approved", "username": record.username, "password": try vault.password(id: loginID)]
-            case .save:
+            case .save(let trust):
+                trusting = trust
                 guard case .save(let username, let password) = request.kind else { return }
                 signing = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
                 let record = try vault.save(site: request.host, username: username, password: password)
@@ -274,9 +278,11 @@ struct DesktopRequestsSheet: View {
                     .create(site: request.host, label: nil)
                 aliases.save([made] + aliases.load(account: account.identityId), account: account.identityId, label: account.label)
                 body = ["status": "approved", "address": made.address]
-            case .sendList:
+            case .sendList(let trust):
+                trusting = trust
                 signing = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
-                body = DesktopReplies.list(logins: vault.list(), aliases: aliases.load(account: account.identityId))
+                body = DesktopReplies.list(logins: try vault.readableList(), aliases: aliases.load(account: account.identityId))
+                body["at"] = Int(Date().timeIntervalSince1970 * 1000)
             case .alreadySaved:
                 body = ["status": "saved"]
             case .noLogin:
@@ -293,6 +299,15 @@ struct DesktopRequestsSheet: View {
                 : request.kind == .relay && status == "approved"
                     ? "The address was made, but the computer stopped waiting. It's on the Logins tab, under Emails."
                     : "That request expired. Try again on the computer."
+            if trusting {
+                do {
+                    try await DesktopTrust(pairings: pairings).turnOn(request.pairing, signed: client)
+                    answered[request.id, default: ""] += " This computer is now trusted."
+                    await DesktopTrust.sync(model.last1Accounts)
+                } catch {
+                    answered[request.id, default: ""] += " It couldn't be trusted yet. Try again under Me > Computers."
+                }
+            }
             message = nil
         } catch {
             message = passkeyFlowMessage(error, fallback: "The answer could not be sent.")
@@ -305,7 +320,8 @@ enum DesktopAnswer: Sendable {
     /// Fill: send this saved login (after Face ID).
     case approve(loginID: String)
     /// Save the login the computer sent (after Face ID).
-    case save
+    /// `trust` also trusts the computer from now on.
+    case save(trust: Bool)
     /// Send the current two-factor code of this login (after Face ID).
     case sendCode(loginID: String)
     /// Send the details in this AutoFill profile (after Face ID).
@@ -313,7 +329,8 @@ enum DesktopAnswer: Sendable {
     /// Make a relay address for the site and send it (after Face ID).
     case makeRelay
     /// Send sites, usernames and relay addresses (after Face ID).
-    case sendList
+    /// `trust` also trusts the computer from now on.
+    case sendList(trust: Bool)
     case alreadySaved
     case noLogin
     case decline
@@ -362,11 +379,14 @@ private struct DesktopRequestRow: View {
                         Button("OK") { answer(.alreadySaved) }
                     } else {
                         Button {
-                            answer(.save)
+                            answer(.save(trust: false))
                         } label: {
                             Label(state == "changed" ? "Update with Face ID" : "Save with Face ID", systemImage: "faceid")
                         }
                         .accessibilityIdentifier("desktop.request.save")
+                        if state == "new", request.pairing.trustToken == nil {
+                            faceIDButton("Save, and trust this computer", id: "desktop.request.save.trust") { answer(.save(trust: true)) }
+                        }
                     }
                     Button("Don't save", role: .destructive) { answer(.decline) }
                 case .code:
@@ -395,7 +415,10 @@ private struct DesktopRequestRow: View {
                     faceIDButton("Make a relay address", id: "desktop.request.relay") { answer(.makeRelay) }
                     Button("Decline", role: .destructive) { answer(.decline) }
                 case .list:
-                    faceIDButton("Send the list", id: "desktop.request.list") { answer(.sendList) }
+                    faceIDButton("Send the list", id: "desktop.request.list") { answer(.sendList(trust: false)) }
+                    if request.pairing.trustToken == nil {
+                        faceIDButton("Send, and trust this computer", id: "desktop.request.list.trust") { answer(.sendList(trust: true)) }
+                    }
                     Button("Decline", role: .destructive) { answer(.decline) }
                 }
             }
@@ -428,10 +451,11 @@ private struct DesktopRequestRow: View {
     private var explanation: String? {
         switch request.kind {
         case .fill, .code: return "Approve only if you're signing in on that computer right now."
-        case .save: return nil
+        case .save: return state == "new" && request.pairing.trustToken == nil ? DesktopComputersView.trustExplanation : nil
         case .profile: return "Sends the name, contact details, address and birthday saved in the profile you pick. Approve only if you're filling in a form on that computer right now."
         case .relay: return "Mail to the new address is forwarded to your Last1 ID email."
-        case .list: return "Sends your saved sites, usernames and relay addresses. No passwords. The list stays in that Chrome until you remove it or unpair."
+        case .list: return "Sends your saved sites, usernames and relay addresses. No passwords. The list stays in that browser until you remove it or unpair."
+            + (request.pairing.trustToken == nil ? " " + DesktopComputersView.trustExplanation : "")
         }
     }
 }
@@ -439,6 +463,8 @@ private struct DesktopRequestRow: View {
 // MARK: - Computers screen (Me tab)
 
 struct DesktopComputersView: View {
+    static let trustExplanation = "A trusted computer saves new logins and keeps its list of accounts up to date without asking. Filling a login and changing a saved password still need Face ID. Trust only a computer that is yours."
+
     @ObservedObject var model: WalletModel
     var pairings = DesktopPairingStore.live
 
@@ -486,9 +512,20 @@ struct DesktopComputersView: View {
                         Button("Unpair", role: .destructive) { removing = pairing }
                     }
                     .accessibilityIdentifier("desktop.computer")
+                    Toggle("Trust this computer", isOn: Binding(
+                        get: { pairing.trustToken != nil },
+                        set: { on in Task { await setTrust(pairing, on) } }
+                    ))
+                    .font(BrandFont.body)
+                    .accessibilityHint(pairing.label)
+                    .accessibilityIdentifier("desktop.computer.trust")
                 }
             } header: {
                 Text("Paired computers")
+            } footer: {
+                if !local.isEmpty {
+                    Text(Self.trustExplanation + " New logins arrive when you open the wallet.")
+                }
             }
             .listRowBackground(BrandColor.card)
             if !local.isEmpty {
@@ -527,9 +564,38 @@ struct DesktopComputersView: View {
         .disabled(working)
     }
 
+    private func setTrust(_ pairing: DesktopPairing, _ on: Bool) async {
+        working = true
+        defer {
+            working = false
+            local = pairings.all()
+        }
+        do {
+            if on {
+                guard let account = model.last1Accounts.first(where: { $0.identityId == pairing.identityId }) else {
+                    throw WalletError(code: "not_linked", message: "Sign in to Last1 ID on the Me tab first.")
+                }
+                let context = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
+                try await DesktopTrust(pairings: pairings).turnOn(
+                    pairing, signed: DesktopClient(account: account, store: model.passkeyStore, context: context)
+                )
+                await DesktopTrust.sync(model.last1Accounts)
+            } else {
+                // Logins still waiting are added first.
+                await DesktopTrust.sync(model.last1Accounts)
+                try await DesktopTrust(pairings: pairings).turnOff(pairing.id)
+            }
+            message = nil
+        } catch {
+            message = passkeyFlowMessage(error, fallback: "Last1 ID could not be reached. Try again.")
+        }
+    }
+
     private func unpair(_ pairing: DesktopPairing) async {
         working = true
         defer { working = false }
+        // Adds logins still waiting before the key that opens them goes.
+        await DesktopTrust.sync(model.last1Accounts)
         if let account = model.last1Accounts.first(where: { $0.identityId == pairing.identityId }) {
             do {
                 let context = try await PasskeyUserVerification.evaluate(rpID: account.rpID)
@@ -538,6 +604,7 @@ struct DesktopComputersView: View {
                 message = passkeyFlowMessage(error, fallback: "Last1 ID could not be reached. The computer was unpaired on this iPhone only.")
             }
         }
+        try? await DesktopTrust(pairings: pairings).turnOff(pairing.id)
         // Without its key here, the computer's requests can't be read anyway.
         pairings.remove(id: pairing.id)
         local = pairings.all()

@@ -52,7 +52,7 @@ const APPROVED = {
 
 // The server and the phone, in one. Mirrors docs/DESKTOP_APPROVAL.md.
 function fakeLast1({ approve = true } = {}) {
-  const state = { offers: new Map(), pairings: new Map(), requests: new Map(), seen: [], next: 1, key: null, token: null, notices: [] };
+  const state = { offers: new Map(), pairings: new Map(), requests: new Map(), seen: [], next: 1, key: null, token: null, notices: [], list: "off", sealedList: null, stopFails: false, trusted: false, saves: [] };
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   async function handler(route) {
     const request = route.request();
@@ -97,7 +97,22 @@ function fakeLast1({ approve = true } = {}) {
       if (!saved) return json(route, 404, { status: "unknown" });
       return json(route, 200, { status: "answered", sealed_reply: saved.reply });
     }
-    if (method === "GET" && url.pathname === "/api/desktop/notices") return json(route, 200, { notices: state.notices });
+    if (method === "GET" && url.pathname === "/api/desktop/notices") return json(route, 200, { notices: state.notices, list: state.sealedList ? "waiting" : state.list, trusted: state.trusted, saves_waiting: state.saves.length });
+    if (method === "POST" && url.pathname === "/api/desktop/saves") {
+      if (!state.trusted) return json(route, 409, { error: "ask" });
+      state.saves.push(await open(state.key, "save", request.postDataJSON().sealed_save));
+      return json(route, 201, { ok: true });
+    }
+    if (method === "GET" && url.pathname === "/api/desktop/list") {
+      const sealed_list = state.sealedList;
+      state.sealedList = null;
+      return json(route, 200, { sealed_list });
+    }
+    if (method === "DELETE" && url.pathname === "/api/desktop/list") {
+      if (state.stopFails) return json(route, 500, { error: "down" });
+      Object.assign(state, { list: "off", sealedList: null });
+      return route.fulfill({ status: 204 });
+    }
     if (method === "DELETE" && url.pathname === "/api/desktop/pairing") return route.fulfill({ status: 204 });
     return json(route, 404, { error: "not_found" });
   }
@@ -363,6 +378,131 @@ test.describe("Chrome extension", () => {
       last1.state.notices = [];
       await popup.reload();
       await expect.poll(badge).toBe("");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("keeps the list up to date by itself, until it is removed", async () => {
+    const { context, id } = await launch();
+    const last1 = fakeLast1();
+    await context.route("https://auth.last1.id/**", last1.handler);
+    // The phone sends a list after a change.
+    const send = async (site, at) => {
+      last1.state.list = "on";
+      last1.state.sealedList = await seal(last1.state.key, "list", { v: 1, at, logins: [{ site, username: "ana", password: SAVED }], relays: [], total: 1 });
+    };
+    try {
+      await pair(context, id);
+      await send("first.example", 1000);
+      const popup = await openPopup(context, id);
+      await popup.click("#tab-accounts");
+      const sites = popup.locator("#accounts h3");
+      await expect(sites).toHaveText(["first.example"]);
+      await expect(popup.locator("#list-updates")).toHaveText("Your iPhone keeps this list up to date.");
+      expect(await popup.evaluate(async () => JSON.stringify(await chrome.storage.local.get()))).not.toContain(SAVED);
+      const check = () => popup.evaluate(() => chrome.runtime.sendMessage({ action: "checkNotices" }));
+
+      await send("second.example", 2000);
+      await check();
+      await expect(sites).toHaveText(["second.example"]);
+      // An older list played back changes nothing.
+      await send("first.example", 1000);
+      await check();
+      await expect(sites).toHaveText(["second.example"]);
+      expect(last1.state.requests.size).toBe(0);
+
+      // Removed while the server can't be told: nothing comes back, and it is told later.
+      last1.state.stopFails = true;
+      await popup.click("#remove-list");
+      await expect(popup.locator("#no-list")).toBeVisible();
+      await send("third.example", 3000);
+      await check();
+      await expect(popup.locator("#no-list")).toBeVisible();
+      last1.state.stopFails = false;
+      await check();
+      expect(last1.state.list).toBe("off");
+      await expect(popup.locator("#no-list")).toBeVisible();
+
+      // Turned on again on the phone.
+      await send("fourth.example", 4000);
+      await check();
+      await expect(sites).toHaveText(["fourth.example"]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("asks for notifications from a tab when the browser can't ask from the popup", async () => {
+    const { context, id } = await launch();
+    const last1 = fakeLast1();
+    await context.route("https://auth.last1.id/**", last1.handler);
+    const refuse = (page) => page.evaluate(() => {
+      chrome.permissions.request = () => Promise.reject(new Error("Could not find an active window."));
+    });
+    try {
+      await pair(context, id);
+      const popup = await openPopup(context, id);
+      await popup.click("#tab-waiting");
+      await popup.evaluate(() => { window.close = () => {}; });
+      await refuse(popup);
+      const opened = context.waitForEvent("page");
+      await popup.click("#alerts-on-button");
+      const tab = await opened;
+      await expect(tab.locator("#alerts-on-button")).toBeVisible();
+      await expect(tab.locator("#alerts-hint")).toContainText("One more click");
+      await expect(popup.locator("#error")).toHaveText("");
+      // A browser that can't do it there either gets a plain answer, not another tab.
+      await refuse(tab);
+      const before = context.pages().length;
+      await tab.click("#alerts-on-button");
+      await expect(tab.locator("#error")).toContainText("This browser can't turn on notifications");
+      expect(context.pages().length).toBe(before);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("a trusted computer saves new logins without asking, but asks before changing one", async () => {
+    const { context, id } = await launch();
+    const last1 = fakeLast1();
+    await context.route("https://auth.last1.id/**", last1.handler);
+    await context.route("https://shop.example/**", (route) => route.fulfill({ contentType: "text/html", body: LOGIN }));
+    const signIn = async (page, username, done) => {
+      await page.goto("https://shop.example/login");
+      await page.fill("#user", username);
+      await page.fill("#pass", TYPED);
+      await page.click("#go");
+      await page.goto("https://shop.example/account");
+      const viewport = page.viewportSize();
+      await expect.poll(async () => {
+        await page.mouse.click(viewport.width / 2 + 75, viewport.height - 52);
+        return done();
+      }, { timeout: 10_000 }).toBe(1);
+    };
+    try {
+      await pair(context, id);
+      last1.state.trusted = true;
+      last1.state.list = "on";
+      last1.state.sealedList = await seal(last1.state.key, "list", { v: 1, at: 1000, logins: [{ site: "shop.example", username: "ana" }], relays: [], total: 1 });
+      const popup = await openPopup(context, id);
+      await popup.click("#tab-accounts");
+      await expect(popup.locator("#accounts")).toContainText("ana");
+      const page = await context.newPage();
+      await signIn(page, "bob", () => last1.state.saves.length);
+      expect(last1.state.saves[0]).toMatchObject({ v: 1, host: "shop.example", username: "bob", password: TYPED });
+      expect(last1.state.requests.size).toBe(0);
+      await expect(popup.locator("#accounts")).toContainText("bob");
+      await expect(popup.locator("#saves-waiting")).toContainText("1 new login is waiting");
+      expect(await popup.evaluate(async () => JSON.stringify(await chrome.storage.local.get()))).not.toContain(TYPED);
+
+      await signIn(page, "ana", () => asked(last1, "save").length);
+      expect(last1.state.saves).toHaveLength(1);
+
+      // Trust was turned off on the phone a moment ago: it asks instead.
+      last1.state.trusted = false;
+      await signIn(page, "carol", () => asked(last1, "save").length - 1);
+      expect(last1.state.saves).toHaveLength(1);
     } finally {
       await context.close();
     }
