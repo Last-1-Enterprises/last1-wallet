@@ -270,18 +270,31 @@ struct DesktopTrust {
         }
     }
 
-    /// Call `sync` first: turning this off deletes logins still waiting at Last1 ID.
-    func turnOff(_ id: String) async throws {
-        guard let token = pairings.pairing(id: id)?.trustToken else { return }
+    /// Turning this off deletes the logins still waiting at Last1 ID, so they
+    /// are added first. When that fails, trust stays on and nothing is lost.
+    /// One that would change a saved password doesn't hold this up.
+    func turnOff(_ id: String, now: Date = Date()) async throws {
+        guard let pairing = pairings.pairing(id: id), let token = pairing.trustToken else { return }
+        guard try await addWaiting(pairing, token: token, now: now) != nil else {
+            forgetTrust(id, token: token)
+            return
+        }
         try await client.stop(token: token)
         forgetTrust(id, token: token)
     }
 
+    /// Unpairing: adds what's waiting if it can, and stops trust either way, so
+    /// the computer doesn't go on saying "Saved". The caller removes the pairing.
+    func endForUnpairing(_ id: String) async {
+        guard let token = pairings.pairing(id: id)?.trustToken else { return }
+        do { try await turnOff(id) } catch { try? await client.stop(token: token) }
+    }
+
     /// Signing out: adds what's waiting, then turns trust off, so those
     /// computers ask again instead of saving logins this wallet won't pick up.
-    /// Their pairings stay.
+    /// Their pairings stay. If Last1 ID can't be reached, trust stays too, and
+    /// what's waiting is added after the next sign-in.
     func signOut(identityID: String) async {
-        _ = await sync(identityIDs: [identityID])
         for pairing in pairings.all() where pairing.identityId == identityID && pairing.trustToken != nil {
             try? await turnOff(pairing.id)
         }

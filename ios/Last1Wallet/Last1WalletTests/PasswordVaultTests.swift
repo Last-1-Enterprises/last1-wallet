@@ -19,7 +19,8 @@ final class PasswordVaultTests: XCTestCase {
         XCTAssertEqual(PasswordVault.host(from: "www.www.bank.example"), "bank.example")
         XCTAssertEqual(PasswordVault.host(from: "www.bank.example.."), "bank.example")
         XCTAssertEqual(PasswordVault.host(from: "www.com"), "www.com")
-        for escaped in ["bank.example%2Fx", "x%40bank.example", "bank.example%3A80", "bank%252eexample"] {
+        XCTAssertEqual(PasswordVault.host(from: "%42ank.example"), "bank.example")
+        for escaped in ["bank.example%2Fx", "x%40bank.example", "bank.example%3A80", "bank%252eexample", "bank.example%09", "bank.example%0A", "ba%00nk.example"] {
             XCTAssertNil(PasswordVault.host(from: escaped), escaped)
         }
         XCTAssertNil(PasswordVault.host(from: ""))

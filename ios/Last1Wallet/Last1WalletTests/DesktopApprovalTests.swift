@@ -333,7 +333,8 @@ final class DesktopApprovalTests: XCTestCase {
         let body: [String: Any] = ["v": 1, "sid": "s", "at": Date().timeIntervalSince1970 * 1000, "host": "shop.example", "username": "ana", "password": "fresh"]
         let settings = URLSessionConfiguration.ephemeral
         settings.protocolClasses = [FakeTrustServer.self]
-        FakeTrustServer.reset(saves: [["id": "new", "sealed_save": try DesktopCrypto.seal(body, key: key, purpose: "save")]])
+        let waiting = [["id": "new", "sealed_save": try DesktopCrypto.seal(body, key: key, purpose: "save")]]
+        FakeTrustServer.reset(saves: waiting)
         let trust = DesktopTrust(
             client: DesktopTrustClient(session: URLSession(configuration: settings)),
             pairings: store, vault: vault, aliases: RelayAliasCache(directory: environment.directory)
@@ -342,6 +343,17 @@ final class DesktopApprovalTests: XCTestCase {
         // Another account signing out changes nothing here.
         await trust.signOut(identityID: "someone")
         XCTAssertTrue(FakeTrustServer.trusted)
+
+        // The waiting login can't be fetched: trust stays on, so it isn't deleted.
+        FakeTrustServer.savesFail = true
+        await trust.signOut(identityID: "me")
+        XCTAssertTrue(FakeTrustServer.trusted)
+        XCTAssertEqual(FakeTrustServer.saves.count, 1)
+        XCTAssertNotNil(store.pairing(id: mac.id)?.trustToken)
+        // Unpairing stops it all the same.
+        await trust.endForUnpairing(mac.id)
+        XCTAssertFalse(FakeTrustServer.trusted)
+        FakeTrustServer.reset(saves: waiting)
 
         // The waiting login is added before trust ends. The pairing stays.
         await trust.signOut(identityID: "me")
@@ -364,11 +376,13 @@ private final class FakeTrustServer: URLProtocol {
     nonisolated(unsafe) static var saves: [[String: String]] = []
     nonisolated(unsafe) static var lists: [String] = []
     nonisolated(unsafe) static var trusted = true
+    nonisolated(unsafe) static var savesFail = false
 
     static func reset(saves: [[String: String]]) {
         self.saves = saves
         lists = []
         trusted = true
+        savesFail = false
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -383,6 +397,8 @@ private final class FakeTrustServer: URLProtocol {
             status = 401
         } else {
             switch (request.httpMethod ?? "", request.url?.path ?? "") {
+            case ("GET", "/api/desktop/trust/saves") where Self.savesFail:
+                status = 503
             case ("GET", "/api/desktop/trust/saves"):
                 status = 200
                 answer = (try? JSONSerialization.data(withJSONObject: ["saves": Self.saves])) ?? Data()
