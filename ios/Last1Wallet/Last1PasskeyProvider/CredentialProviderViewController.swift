@@ -7,6 +7,8 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     private let store = PasskeyStore(environment: .live)
     private let vault = PasswordVault(environment: .live)
     private var hosting: UIHostingController<AnyView>?
+    private var isShown = false
+    private var whenShown: (() -> Void)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -15,6 +17,20 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 ? UIColor(red: 10 / 255, green: 12 / 255, blue: 15 / 255, alpha: 1)
                 : UIColor(red: 246 / 255, green: 247 / 255, blue: 249 / 255, alpha: 1)
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        isShown = true
+        let action = whenShown
+        whenShown = nil
+        action?()
+    }
+
+    /// iOS refuses Face ID while this screen isn't showing yet, and it calls the
+    /// prepare methods before then. A tapped suggestion has to wait for the screen.
+    private func afterShowing(_ action: @escaping () -> Void) {
+        if isShown { action() } else { whenShown = action }
     }
 
     override func prepareInterfaceForExtensionConfiguration() {
@@ -145,7 +161,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 fail("That password is not on this iPhone.")
                 return
             }
-            fillPassword(record)
+            afterShowing { [weak self] in self?.fillPassword(record) }
             return
         }
         if let codeRequest = credentialRequest as? ASOneTimeCodeCredentialRequest {
@@ -155,7 +171,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 fail("That two-factor code is not on this iPhone.")
                 return
             }
-            fillCode(record)
+            afterShowing { [weak self] in self?.fillCode(record) }
             return
         }
         guard let request = credentialRequest as? ASPasskeyCredentialRequest,
@@ -206,8 +222,10 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         let entries = AutofillProfileStore.live.loadBook().entries + RelayAliasCache.live.autofillEntries()
         show(AutofillTextPickerScreen(
             entries: entries,
+            codes: vault.list().filter { $0.hasCode == true },
             onCancel: { [weak self] in self?.cancel() },
-            onSelect: { [weak self] entry in self?.insertText(entry) }
+            onSelect: { [weak self] entry in self?.insertText(entry) },
+            onSelectCode: { [weak self] record in self?.insertCode(record) }
         ))
     }
 
@@ -234,6 +252,20 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 try await LoginUserVerification.evaluate(reason: "Confirm it is you to use your two-factor code for \(record.site).")
                 let credential = ASOneTimeCodeCredential(code: try vault.code(id: record.id).code())
                 _ = await extensionContext.completeOneTimeCodeRequest(using: credential)
+            } catch let error as PasskeyError {
+                fail(error.message)
+            } catch {
+                fail("Last1 Wallet could not fill that code.")
+            }
+        }
+    }
+
+    /// The same code, for a field that iOS treats as plain text.
+    private func insertCode(_ record: LoginRecord) {
+        Task { @MainActor in
+            do {
+                try await LoginUserVerification.evaluate(reason: "Confirm it is you to use your two-factor code for \(record.site).")
+                _ = await extensionContext.completeRequest(withTextToInsert: try vault.code(id: record.id).code())
             } catch let error as PasskeyError {
                 fail(error.message)
             } catch {
