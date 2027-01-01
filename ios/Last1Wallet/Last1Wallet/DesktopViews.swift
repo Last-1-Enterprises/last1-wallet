@@ -604,7 +604,7 @@ struct DesktopComputersView: View {
                 message = passkeyFlowMessage(error, fallback: "Last1 ID could not be reached. The computer was unpaired on this iPhone only.")
             }
         }
-        try? await DesktopTrust(pairings: pairings).turnOff(pairing.id)
+        await DesktopTrust(pairings: pairings).endForUnpairing(pairing.id)
         // Without its key here, the computer's requests can't be read anyway.
         pairings.remove(id: pairing.id)
         local = pairings.all()

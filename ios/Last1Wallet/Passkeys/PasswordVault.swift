@@ -270,14 +270,24 @@ final class PasswordVault: @unchecked Sendable {
     /// host. Returns nil for text that is not a host. Passing a result back in
     /// gives the same result, so a site checked once is the site saved later.
     static func host(from raw: String) -> String? {
+        // Text that would read as another site the second time is refused, such
+        // as an escaped tab at the end, which the second pass would trim off.
+        guard let site = readHost(raw), readHost(site) == site else { return nil }
+        return site
+    }
+
+    private static func readHost(_ raw: String) -> String? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !text.isEmpty else { return nil }
         if !text.contains("://") { text = "https://" + text }
-        guard let host = URLComponents(string: text)?.host, !host.isEmpty, !host.contains(" ") else { return nil }
+        guard let host = URLComponents(string: text)?.host, !host.isEmpty,
+              !host.unicodeScalars.contains(where: { $0.properties.isWhitespace || $0.properties.generalCategory == .control })
+        else { return nil }
         // An escaped "%2F" or "%40" comes back decoded and would read as another
         // site the next time. Only an IPv6 address may hold a colon.
         guard !host.contains(where: { "%/\\@?#".contains($0) }), host.hasPrefix("[") || !host.contains(":") else { return nil }
-        var trimmed = host
+        // Lowercased again: an escaped "%41" comes back as a capital A.
+        var trimmed = host.lowercased()
         while trimmed.hasSuffix(".") { trimmed.removeLast() }
         // Never down to "com", which would match every .com site.
         while trimmed.hasPrefix("www."), trimmed.dropFirst(4).contains(".") { trimmed.removeFirst(4) }
