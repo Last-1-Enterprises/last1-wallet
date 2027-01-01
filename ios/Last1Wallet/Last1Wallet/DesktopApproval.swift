@@ -413,7 +413,6 @@ final class DesktopCenter: NSObject, ObservableObject {
 
     /// Asks for notifications (iOS shows the question once). False when they're off.
     private func askForNotifications() async -> Bool {
-        UNUserNotificationCenter.current().delegate = self
         let granted = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { @Sendable granted, _ in
                 done.resume(returning: granted)
@@ -451,7 +450,6 @@ final class DesktopCenter: NSObject, ObservableObject {
 
     /// Registers again on launch when notifications were allowed before.
     func registerIfAllowed() {
-        UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             guard settings.authorizationStatus == .authorized else { return }
             Task { @MainActor in UIApplication.shared.registerForRemoteNotifications() }
@@ -522,8 +520,18 @@ extension DesktopCenter: UNUserNotificationCenterDelegate {
     }
 }
 
-/// Hands the APNs device token to DesktopCenter.
+/// Takes notification taps, and hands the APNs device token to DesktopCenter.
 final class WalletAppDelegate: NSObject, UIApplicationDelegate {
+    /// Set here and not when the first screen appears: iOS hands over the tap
+    /// that opened a closed wallet right after launch, and drops it if nobody listens.
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = DesktopCenter.shared
+        return true
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Task { @MainActor in DesktopCenter.shared.receive(deviceToken: deviceToken) }
     }

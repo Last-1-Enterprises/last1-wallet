@@ -7,6 +7,8 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     private let store = PasskeyStore(environment: .live)
     private let vault = PasswordVault(environment: .live)
     private var hosting: UIHostingController<AnyView>?
+    private var isShown = false
+    private var whenShown: (() -> Void)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -15,6 +17,20 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 ? UIColor(red: 10 / 255, green: 12 / 255, blue: 15 / 255, alpha: 1)
                 : UIColor(red: 246 / 255, green: 247 / 255, blue: 249 / 255, alpha: 1)
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        isShown = true
+        let action = whenShown
+        whenShown = nil
+        action?()
+    }
+
+    /// iOS refuses Face ID while this screen isn't showing yet, and it calls the
+    /// prepare methods before then. A tapped suggestion has to wait for the screen.
+    private func afterShowing(_ action: @escaping () -> Void) {
+        if isShown { action() } else { whenShown = action }
     }
 
     override func prepareInterfaceForExtensionConfiguration() {
@@ -145,7 +161,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 fail("That password is not on this iPhone.")
                 return
             }
-            fillPassword(record)
+            afterShowing { [weak self] in self?.fillPassword(record) }
             return
         }
         if let codeRequest = credentialRequest as? ASOneTimeCodeCredentialRequest {
@@ -155,7 +171,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 fail("That two-factor code is not on this iPhone.")
                 return
             }
-            fillCode(record)
+            afterShowing { [weak self] in self?.fillCode(record) }
             return
         }
         guard let request = credentialRequest as? ASPasskeyCredentialRequest,
