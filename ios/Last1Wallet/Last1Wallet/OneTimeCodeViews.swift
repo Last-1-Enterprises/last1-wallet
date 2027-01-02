@@ -128,11 +128,12 @@ struct CopyButton: View {
 /// The current code, counting down to the next one.
 struct OneTimeCodeRow: View {
     let code: OneTimeCode
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             LabeledContent("Code") {
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                     Text(code.code(at: context.date))
                         .font(.title2.monospacedDigit())
                         .textSelection(.enabled)
@@ -211,7 +212,7 @@ struct OneTimeCodeAddView: View {
             .listRowBackground(BrandColor.card)
         }
         .brandList()
-        .navigationTitle("Add two-factor code")
+        .navigationTitle("Add code")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -372,7 +373,7 @@ struct NewOneTimeCodeView: View {
                     .listRowBackground(BrandColor.card)
             }
             .brandList()
-            .navigationTitle("Add two-factor code")
+            .navigationTitle("Add code")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
